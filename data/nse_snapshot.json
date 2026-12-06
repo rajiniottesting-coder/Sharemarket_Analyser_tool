@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-11-29T12:29:05+05:30",
+ "fetched_at": "2026-12-06T09:57:24+05:30",
  "pledge": {},
  "shareholding": {
   "360ONE": {
@@ -932,11 +932,6 @@
    "fii_pct": 0.0,
    "promoter_pct": 60.72
   },
-  "HEGRAPHITE": {
-   "dii_pct": 0.0,
-   "fii_pct": 0.0,
-   "promoter_pct": 56.28
-  },
   "HEROMOTOCO": {
    "dii_pct": 0.0,
    "fii_pct": 0.0,
@@ -1460,7 +1455,7 @@
   "MINDACORP": {
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 64.84
+   "promoter_pct": 65.93
   },
   "MMTC": {
    "dii_pct": 0.0,
