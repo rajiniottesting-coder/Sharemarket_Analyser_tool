@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-12-06T09:57:24+05:30",
+ "fetched_at": "2026-12-13T10:21:24+05:30",
  "pledge": {},
  "shareholding": {
   "360ONE": {
@@ -245,7 +245,7 @@
   "AUBANK": {
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 22.67
+   "promoter_pct": 20.91
   },
   "AUROPHARMA": {
    "dii_pct": 0.0,
@@ -1735,7 +1735,7 @@
   "POONAWALLA": {
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.01
+   "promoter_pct": 55.09
   },
   "POWERGRID": {
    "dii_pct": 0.0,
@@ -2090,7 +2090,7 @@
   "TECHM": {
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 34.96
+   "promoter_pct": 34.95
   },
   "TECHNOE": {
    "dii_pct": 0.0,
