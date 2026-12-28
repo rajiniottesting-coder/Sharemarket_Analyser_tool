@@ -155,19 +155,19 @@ TIPS: Dict[str, Tuple[str, str]] = {
                    "Weighted composite (0-100):\n"
                    "Fundamental 35% + Technical 30% + EarlyEntry 15%\n"
                    "+ Sentiment 10% + Safety 10% + MoS adj (−10 to +12)\n"
-                   "+ Spike bonus (max +10) + Early Mover +5 − Risk −10.\n"
+                   "+ Early Mover +5 − Risk −10.\n"
+                   "Spike Score is shown beside it and is NOT part of it.\n"
                    "v10.9 Forensic Quality Adjustment (max +8, min −10):\n"
                    "  Altman Z ≥3: +3 | <1.8: −5\n"
                    "  Earn Quality HIGH: +2 | LOW: −3\n"
                    "  ND/EBITDA <1: +1 | >5: −2\n"
                    "  Int Coverage >5x: +2 | <1.5x: −3\n"
                    "BUY cutoffs by cap: LARGE≥60, MID≥63, SMALL≥66, MICRO≥70.\n"
-                   "Session 24: sentiment redistributes when no paid signals;\n"
-                   "spike bonus capped at +3 if fundamental<55."),
+                   "Sentiment redistributes when no paid signals."),
     "Early Entry /100": ("≥50 Early Mover · ≥35 Ahead of Consensus",
                          "Detects stocks 4–12 weeks BEFORE institutional coverage.\n"
                          "Key triggers: Vol+RSI, Trend Confluence, Momentum,\n"
-                         "52W Breakout, Deep Value+BUY, Inst Footprint,\n"
+                         "52W Breakout, Inst Footprint,\n"
                          "Score Convergence, FII/Promoter Accum, Dual-Listed.\n"
                          "≥50 EARLY MOVER, ≥35 Ahead of Consensus, <35 Emerging.\n"
                          "Low EE on Gold is OK — two archetypes: MOMENTUM and VALUE.\n"
@@ -215,8 +215,11 @@ TIPS: Dict[str, Tuple[str, str]] = {
                    "≥70% strong institutional conviction. 40–70% mixed.\n"
                    "<40% mostly speculative — caution.\n"
                    "Sentiment impact: >70%: +4, >60%: +2, <30%: −3."),
-    "Beta": ("<0.8 defensive | >1.2 volatile",
-            "Beta<0.8: Less volatile — good in downturns (+2 Storm)."),
+    "Beta": ("1.0 = moves with the market | <0.8 defensive | >1.5 volatile",
+            "How far the stock tends to move when the Nifty 50 moves 1 %.\n"
+            "Regression on the last 252 trading days, pulled one third toward 1.\n"
+            "<0.8: +2 Storm, +5 Safety | >1.5: −5 Safety. Sets the DCF rate (6 % + beta × 5.5 %).\n"
+            "'—' = under 60 usable days; scored as 1.0."),
     "Chg% [2-Weekly]": ("2-week return | >3% strong momentum",
                         ">2%: EE Momentum signal fires. 2W>4W = accelerating (bullish)."),
     "Chg% [4-Weekly]": ("4-week return | 2W>4W = acceleration",
@@ -573,6 +576,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
                  "inventory; loans aren't 'receivables' in the same sense).\n"
                  "TATACAP showed 7,739 days, FUSION 3,216 in prior runs."),
     "Div Yield %": (">2% good income | >4% check sustainability",
+                    "Yearly dividend per share ÷ price, in percent.\n"
                     ">2%: +1 Storm Score.\n"
                     "Display: '—' means company pays no dividend (v10.9).\n"
                     "Zero vs '—' distinction: '—' = no dividend policy;\n"

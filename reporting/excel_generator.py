@@ -285,7 +285,7 @@ GLOSSARY_DATA = [
      "the displayed Quick Pick disagreed with the post-bonus EE in the same row (3 stocks affected: MOCAPITAL, KIRLFER, KAMAHOLD). "
      "The recompute runs only when the bonus actually fires, so non-trigger stocks see zero change.",
      "All sheets"),
-    ("SCORES","Score /100","Composite: Fundamental 35% + Technical 30% + Early 15% + Sentiment 10% + Safety 10%. Session 24: if no paid/AI sentiment signals fired (no FII/Promoter/DII QoQ, no insider buy, no news sentiment, no pledge direction), the 10% sentiment weight redistributes proportionally to the other 4 sub-scores (Fundamental→0.389, Technical→0.333, Early→0.167, Safety→0.111) — no 'free 5 points' for missing data. Spike bonus (+2 per trigger, max +10) is gated on fundamental quality: only awards full +10 when fundamental_score ≥ 55; capped at +3 for weaker stocks to prevent momentum masking weak fundamentals. v10.17: a high composite score alone does not guarantee BUY — the verdict also requires at least 3 of 5 sub-score dimensions to be 'informed' (real data fired, not just sat at base). Otherwise BUY is demoted to WATCHLIST with a 'thin data' annotation. See the Verdict tooltip for details.","All sheets"),
+    ("SCORES","Score /100","Composite: Fundamental 35% + Technical 30% + Early 15% + Sentiment 10% + Safety 10%. Session 24: if no paid/AI sentiment signals fired (no FII/Promoter/DII QoQ, no insider buy, no news sentiment, no pledge direction), the 10% sentiment weight redistributes proportionally to the other 4 sub-scores (Fundamental→0.389, Technical→0.333, Early→0.167, Safety→0.111) — no 'free 5 points' for missing data. Spike Score is shown beside it and is NOT part of it. v10.17: a high composite score alone does not guarantee BUY — the verdict also requires at least 3 of 5 sub-score dimensions to be 'informed' (real data fired, not just sat at base). Otherwise BUY is demoted to WATCHLIST with a 'thin data' annotation. See the Verdict tooltip for details.","All sheets"),
     ("SCORES","Early Entry /100","12-signal system measuring how early vs consensus. ≥50 = EARLY MOVER badge | ≥35 = AHEAD OF CONSENSUS. Session 23: low EE on a Gold-sheet stock is not a bug — Gold admits two archetypes: MOMENTUM (high EE from firing trend/volume signals) and VALUE (low EE but high Score + MoS + clean safety; quietly accumulating without momentum triggers yet)","All sheets"),
     ("SCORES","Spike Score /6","Count of active triggers from 6 IF-THEN spike conditions (Section 3H). Session 23: low Spike on a Gold stock is OK — VALUE-archetype candidates may be accumulating quietly without hot momentum triggers","All sheets"),
     ("SCORES","Storm Score /10","Volatility resilience score. Higher = more defensive in downturns (VIX>18)","Full Dashboard"),
@@ -294,7 +294,7 @@ GLOSSARY_DATA = [
     ("PRICE & MARKET","52W Low","Lowest closing price in past 52 weeks","Full Dashboard"),
     ("PRICE & MARKET","Vol Spike (×50D)","Today's volume ÷ 50-day average. >3× = institutional activity","Full Dashboard"),
     ("PRICE & MARKET","Delivery %","Share of traded volume with actual delivery. >60% = conviction","Full Dashboard"),
-    ("PRICE & MARKET","Beta","Beta vs Nifty 50. <1 = defensive. >1.5 = volatile","Full Dashboard"),
+    ("PRICE & MARKET","Beta","How far the stock tends to move when the Nifty 50 moves 1 % (regression on the last 252 trading days, pulled one third toward 1). <0.8 = defensive (+2 Storm, +5 Safety). >1.5 = volatile (−5 Safety). Also sets the DCF discount rate. — = under 60 usable days, scored as 1.0","Full Dashboard"),
     ("WEEKLY CHANGE %","Chg% [2-Weekly]","Price change % over past 2 weeks (10 trading days)","All sheets"),
     ("WEEKLY CHANGE %","Chg% [4-Weekly]","Price change % over past 4 weeks (20 trading days)","All sheets"),
     ("WEEKLY CHANGE %","Chg% [6-Weekly]","Price change % over past 6 weeks (30 trading days)","All sheets"),
@@ -829,7 +829,7 @@ GLOSSARY_DATA = [
     ("CAP ALLOC","Div Yield %",
      "Annual dividend ÷ CMP × 100. Income return on investment. "
      ">4% = high yield (income stock) | 1–4% = moderate | 0–1% = growth-focused | "
-     "0% = no dividend (all profits reinvested). Normalised from yfinance fractions.","All sheets"),
+     "— = no dividend (all profits reinvested).","All sheets"),
     ("CAP ALLOC","Payout Ratio %",
      "Dividends ÷ Net Profit × 100. Percentage of earnings paid as dividends. "
      "<30% = growth company (retains earnings) | 30–60% = balanced | "

@@ -578,7 +578,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.21"
+GOLD_RULE_VERSION = "v17.23"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -1204,6 +1204,19 @@ def run_master_pipeline():
             except Exception as _gfe:
                 print(f"   ⚠️  Gap fill error (non-critical): {_gfe}")
 
+        # ── Section 1.4b (v17.23): delivery % for stored days that lack it ────
+        if _price_dates_ok:
+            try:
+                import sqlite3 as _sq_dl
+                from database.delivery_history import refill_delivery
+                _dl_conn = _sq_dl.connect("market_data.db")
+                try:
+                    refill_delivery(_dl_conn)
+                finally:
+                    _dl_conn.close()
+            except Exception as _dhe:
+                print(f"   ⚠️  Delivery history refill skipped (non-critical): {_dhe}")
+
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 1.5 (v12.7 #12 FIX): DAILY TECHNICAL RECOMPUTE
         # Pre-v12.7 the daily flow saved today's NSE+BSE prices to
@@ -1228,19 +1241,6 @@ def run_master_pipeline():
                 _daily_conn.close()
             except Exception as _rfe:
                 print(f"   ⚠️  Daily technical refresh skipped (non-critical): {_rfe}")
-
-        # ── Section 1.4b (v17.23): delivery % for stored days that lack it ────
-        if _price_dates_ok:
-            try:
-                import sqlite3 as _sq_dl
-                from database.delivery_history import refill_delivery
-                _dl_conn = _sq_dl.connect("market_data.db")
-                try:
-                    refill_delivery(_dl_conn)
-                finally:
-                    _dl_conn.close()
-            except Exception as _dhe:
-                print(f"   ⚠️  Delivery history refill skipped (non-critical): {_dhe}")
 
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 0: PRE-SCREENING FUNNEL (STAGES 1–3)
@@ -1888,35 +1888,21 @@ def run_master_pipeline():
                 for k in ["2w_chg", "4w_chg", "6w_chg", "8w_chg", "3d_roc"]:
                     stock[k] = 0
 
-            # Beta — read from weekly_momentum.beta_90d (computed by backfill)
-            # Falls back to volatility-based estimate if not available
+            # v17.23: regression beta (analysis/market_beta.py). No volatility
+            # stand-in: unknown stays "—" and every consumer reads it as 1.0.
             if not stock.get("beta") or stock.get("beta") == "—":
+                _beta_v = None
                 try:
                     import sqlite3 as _sq2
+                    from analysis.market_beta import stored_beta
                     _bc = _sq2.connect("market_data.db")
-                    _beta_row = _bc.execute(
-                        """SELECT beta_90d FROM weekly_momentum
-                           WHERE symbol=? ORDER BY date DESC LIMIT 1""", (sym,)
-                    ).fetchone()
-                    _bc.close()
-                    if _beta_row and _beta_row[0] and float(_beta_row[0]) > 0:
-                        stock["beta"] = round(float(_beta_row[0]), 2)
-                    else:
-                        # Volatility-based estimate from price history
-                        import sqlite3 as _sq2b
-                        _bc2 = _sq2b.connect("market_data.db")
-                        _pr = _bc2.execute(
-                            """SELECT close FROM daily_prices WHERE symbol=?
-                               AND exchange='NSE' ORDER BY date DESC LIMIT 91""", (sym,)
-                        ).fetchall()
-                        _bc2.close()
-                        if len(_pr) >= 20:
-                            import pandas as _pd2
-                            _rets = _pd2.Series([r[0] for r in reversed(_pr)]).pct_change().dropna()
-                            if len(_rets) >= 10:
-                                stock["beta"] = round(float(_rets.std() * (252**0.5) / 0.15), 2)
-                except Exception:
-                    pass
+                    try:
+                        _beta_v = stored_beta(_bc, sym)
+                    finally:
+                        _bc.close()
+                except Exception as _bte:
+                    print(f"   ⚠️  beta not read for {sym}: {_bte}")
+                stock["beta"] = _beta_v if _beta_v is not None else "—"
 
             # Enrich from symbol_master (+ parse EPS/mcap from updated_on tag)
             if sym in _sm_map:
