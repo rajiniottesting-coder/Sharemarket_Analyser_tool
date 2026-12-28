@@ -13,6 +13,7 @@ Key fixes:
 
 import pandas as pd
 from analysis.forensics_engine import ForensicsEngine
+from ingestion.instrument_type import instrument_type, FUND, COMPANY
 
 
 # ─── SECTION 0A: STAGE 1 FILTER ──────────────────────────────────────────────
@@ -43,6 +44,18 @@ def stage_1_filter(all_stocks: list) -> list:
             dropped.setdefault("etf_mf", 0)
             dropped["etf_mf"] += 1
             continue
+
+        # v17.24: the ISIN decides when there is one. Fund units (INF…) reached
+        # the top 100 whenever their ticker matched no keyword below (8 of 100 on
+        # 26-Nov-2026), and the keywords also dropped real companies (EDELWEISS,
+        # ICICIAMC, any share closing at ₹995–1,005). The keyword checks remain
+        # for rows without a usable ISIN.
+        kind = instrument_type(stock.get("isin"))
+        if kind == FUND:
+            dropped.setdefault("etf_mf", 0)
+            dropped["etf_mf"] += 1
+            continue
+        by_name = kind != COMPANY
 
         # Symbol-based ETF/MF detection (catches NSE-listed funds)
         sym_up = sym.upper()
@@ -82,10 +95,10 @@ def stage_1_filter(all_stocks: list) -> list:
             "GSEC10YEAR","NIFTY1","HDFCSML250","HDFCNIFTY",
             "AXISILVER","ICICIAMC",
         )
-        if any(sym_up.startswith(k) for k in _etf_kw) or \
+        if by_name and (any(sym_up.startswith(k) for k in _etf_kw) or \
            sym_up.endswith("ETF") or sym_up.endswith("BEES") or \
            sym_up.endswith("LIQUID") or sym_up.endswith("ADD") or \
-           sym_up.endswith("INDEX") or sym_up in _etf_kw:
+           sym_up.endswith("INDEX") or sym_up in _etf_kw):
             dropped.setdefault("etf_mf", 0)
             dropped["etf_mf"] += 1
             continue
@@ -105,16 +118,16 @@ def stage_1_filter(all_stocks: list) -> list:
             "FUND OF FUND", "NIFTY 50 ETF", "SENSEX ETF",
             "BOND ETF", "LIQUID ETF", "G-SEC ETF",
         )
-        if any(m in _name_up for m in _name_etf_markers):
+        if by_name and any(m in _name_up for m in _name_etf_markers):
             dropped.setdefault("etf_mf", 0)
             dropped["etf_mf"] += 1
             continue
 
         # Liquid fund NAV pattern: CMP ≈ ₹1000 exactly (liquid fund NAV)
         close_pre = float(stock.get("close", 0) or 0)
-        if 995 <= close_pre <= 1005 and str(stock.get("company_name","")).upper() in (
-            "","NONE") or (995 <= close_pre <= 1005 and
-            any(k in sym_up for k in ("LIQUID","LIQ","CASH"))):
+        if by_name and 995 <= close_pre <= 1005 and (
+                str(stock.get("company_name", "")).upper() in ("", "NONE")
+                or any(k in sym_up for k in ("LIQUID", "LIQ", "CASH"))):
             dropped.setdefault("etf_mf", 0)
             dropped["etf_mf"] += 1
             continue
@@ -165,7 +178,8 @@ def stage_1_filter(all_stocks: list) -> list:
         f"✅ Stage 1 Complete: {total} → {len(candidates)} candidates "
         f"(dropped: no_vol={dropped['no_volume']}, penny={dropped['penny']}, "
         f"low_deliv={dropped['low_delivery']}, circuit={dropped['circuit']}, "
-        f"sme_illiquid={dropped['illiquid_sme']}, suspended={dropped['suspended']})"
+        f"sme_illiquid={dropped['illiquid_sme']}, suspended={dropped['suspended']}, "
+        f"etf_fund={dropped.get('etf_mf', 0)})"
     )
     return candidates
 
