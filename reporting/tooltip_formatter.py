@@ -609,7 +609,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
                  "  10–20%: Watch → −7\n"
                  "  >20%: RED FLAG → −15, plus suppresses ALL spike signals.\n"
                  "Source: NSE bulk pledge data (percSharesPledged). NSE does not\n"
-                 "serve cloud runners, so the value arrives via the weekly local\n"
+                 "serve cloud runners, so the value arrives via the local\n"
                  "snapshot (data/nse_snapshot.json) — used only when ≤ 14 days old,\n"
                  "and only to fill blanks. Row 2 of the Full Dashboard shows when\n"
                  "the snapshot was fetched and how old it is.\n"

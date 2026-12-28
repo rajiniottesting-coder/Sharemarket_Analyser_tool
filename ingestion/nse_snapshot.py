@@ -63,7 +63,7 @@ def load_snapshot(path: str = SNAPSHOT_PATH, max_age_days: int = None,
         return {}
     if age > max_age_days:
         _say(f"   ⚠️  NSE snapshot: {age}d old (> {max_age_days}d) — ignored as stale; "
-              f"pledge/DII stay —. Run fetch_nse_local.py to refresh.")
+              f"pledge/DII stay —. Run fetch_nse_now.bat on the laptop to refresh.")
         return {}
     n_pl, n_sh = len(snap["pledge"]), len(snap["shareholding"])
     if n_pl == 0 and n_sh == 0:
