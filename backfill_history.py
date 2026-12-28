@@ -1556,6 +1556,29 @@ def _nse_quote(symbol: str, session) -> dict:
         return {}
 
 
+def _consecutive_filings(rows):
+    """(newest filing, the filing one quarter earlier, their as-on dates).
+
+    v17.24: matched on NSE's own as-on date ("date": "30-JUN-2026"), not on the
+    position in the list. A company can file twice for one quarter (a revision)
+    or off-quarter (after a merger), and the second row was then taken for the
+    previous quarter. Rows for the same date keep NSE's order (newest broadcast
+    first). Without a dated pair 80-100 days apart there is no prior filing."""
+    def _d(rec):
+        try:
+            return datetime.datetime.strptime(str(rec.get("date") or "").strip().title(), "%d-%b-%Y").date()
+        except ValueError:
+            return None
+    dated = sorted(((_d(r), r) for r in rows if _d(r)), key=lambda x: x[0], reverse=True)
+    if not dated:
+        return rows[0] or {}, {}, None, None
+    d0, latest = dated[0]
+    for d1, rec in dated[1:]:
+        if 80 <= (d0 - d1).days <= 100:
+            return latest, rec, d0, d1
+    return latest, {}, d0, None
+
+
 def _nse_shareholding(symbol: str, session) -> dict:
     """Fetch shareholding pattern from NSE (corporate-share-holdings-master
     since v17.13.3; the corp-info API described below is retired).
@@ -1599,8 +1622,7 @@ def _nse_shareholding(symbol: str, session) -> dict:
         if not sh_rows:
             return {}
 
-        latest = sh_rows[0] or {}
-        prior  = sh_rows[1] if len(sh_rows) > 1 else {}
+        latest, prior, as_on, prior_as_on = _consecutive_filings(sh_rows)
 
         def _f(rec, *keys):
             for k in keys:
@@ -1623,6 +1645,11 @@ def _nse_shareholding(symbol: str, session) -> dict:
             "dii_pct":      _f(latest, "diisTotal"),          # 0 on live API
             "public_float": _f(latest, "public_val", "publicTotal"),
         }
+
+        if as_on:
+            out["as_on"] = as_on.isoformat()
+        if prior_as_on:
+            out["prior_as_on"] = prior_as_on.isoformat()
 
         # v13.0: QoQ deltas — only compute when prior quarter is fully
         # populated (not zero — zero would falsely yield a huge delta).

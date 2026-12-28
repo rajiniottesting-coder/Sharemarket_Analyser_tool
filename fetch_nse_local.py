@@ -155,11 +155,18 @@ def fetch_snapshot() -> dict:
                            for k in ("promoter_pct", "fii_pct", "dii_pct")):
                 share[sym] = {k: round(float(rec.get(k, 0) or 0), 2)
                               for k in ("promoter_pct", "fii_pct", "dii_pct")}
+                # v17.24: the change between two consecutive filings, with
+                # their dates, so the pipeline never has to compare sources.
+                for k in ("promoter_qoq", "as_on", "prior_as_on"):
+                    if k in rec:
+                        share[sym][k] = rec[k]
         except Exception:
             pass
         if i % 25 == 0:
             print(f"   … {i}/{len(syms)}  ({len(share)} with data)")
     print(f"   shareholding records: {len(share)}")
+    print(f"   promoter change against the previous quarter: "
+          f"{sum('promoter_qoq' in r for r in share.values())}")
 
     return {
         "version": SNAPSHOT_VERSION,

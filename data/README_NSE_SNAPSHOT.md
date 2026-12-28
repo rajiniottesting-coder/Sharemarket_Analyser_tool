@@ -3,8 +3,9 @@
 NSE serves your home/office IP but blocks GitHub's datacenter runners, so
 pledge % and promoter % cannot be fetched on Actions. `fetch_nse_local.py` runs on
 **your laptop** (by hand, on a weekday), writes `data/nse_snapshot.json`, and pushes it. The
-pipeline validates the file (schema + ≤ 14 days old) and uses it only to fill
-blanks — it never overwrites live data and never raises.
+pipeline validates the file (schema + ≤ 14 days old) and uses it to fill
+blanks. Promoter % is the exception: the company's NSE filing replaces Yahoo's
+estimate (v17.24). It never raises.
 
 ## One-time setup
 
@@ -56,6 +57,7 @@ To remove the old scheduled task, in Command Prompt:
 |---|---|---|
 | Pledge % | `corporate-pledgedata` → `percSharesPledged` | ✅ live |
 | Promoter % | `corporate-share-holdings-master` → `pr_and_prgrp` | ✅ live |
+| Promoter change vs the previous quarter | same → two filings 80–100 days apart, matched by date (v17.24) | ✅ live; snapshots fetched before v17.24 do not have it, so run the fetch once after updating |
 | Public % | same → `public_val` | ✅ live |
 | **DII % / FII %** | — | ❌ **NSE's free API no longer exposes these separately**; the old `corp-info` endpoint that had `diisTotal`/`fiisTotal` is retired (404). DII stays `—`; the dashboard's FII % is yfinance's institutional holding (FII + DII combined), used as a proxy. Neither is derived from the public bucket — that would be a fabricated number. |
 
@@ -63,9 +65,8 @@ To remove the old scheduled task, in Command Prompt:
 
 - **Full Dashboard, row 2:** `Pledge/Promoter data as of DD-Mon-YYYY HH:MM IST (Nd old)`.
   More than 7 days old: run `fetch_nse_now.bat` in the next few days.
-- **Pledge Direction** needs a quarter of stored history. Snapshot pledge is
-  written into the `shareholding` history on every run (since v17.13.7, real
-  history from 17-Sep-2026), so the column starts filling from about mid-December 2026.
+- **Pledge Direction** compares today's pledge with the value stored 80–130 days
+  ago (real history from 17-Sep-2026). Until v17.24 every such stock read FALLING.
 
 ## What the file is
 

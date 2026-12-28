@@ -11,9 +11,11 @@ CONTRACT — "exists, validates, then use; else ignore":
   3. fetched_at older than MAX_AGE_DAYS → ignore, log the age, stay —
      (a stale figure fed to the spike guard would look like data while
       quietly going out of date — the exact failure this guard prevents)
-  4. Valid + fresh           → FILL ONLY BLANKS. A stock whose pledge/DII
-     the pipeline already obtained live is never overwritten. The snapshot
-     is a fallback, not an override.
+  4. Valid + fresh           → FILL ONLY BLANKS for pledge / FII / DII. A
+     value the pipeline already obtained live is never overwritten.
+     Promoter % is the one exception (v17.24): the snapshot holds the
+     company's own filing with NSE, the live value is Yahoo's "insiders"
+     estimate, so the filing always wins.
 
 Every applied value is tagged with its source so the origin is visible.
 This module never raises: any error degrades to "ignore".
@@ -93,8 +95,9 @@ def _blank(v) -> bool:
 
 
 def apply_snapshot(stocks: list, snap: dict) -> dict:
-    """Fill pledge_pct / promoter_pct / fii_pct / dii_pct ONLY where the stock
-    currently has no value. Returns counts. Never raises."""
+    """Fill pledge_pct / fii_pct / dii_pct ONLY where the stock currently has
+    no value; promoter_pct is replaced by the NSE filing (v17.24). Returns
+    counts. Never raises."""
     out = {"pledge": 0, "dii": 0, "fii": 0, "promoter": 0}
     if not snap or not stocks:
         return out
@@ -111,8 +114,14 @@ def apply_snapshot(stocks: list, snap: dict) -> dict:
                 out["pledge"] += 1
             rec = share.get(sym)
             if rec:
-                for key, cnt in (("dii_pct", "dii"), ("fii_pct", "fii"),
-                                 ("promoter_pct", "promoter")):
+                if not _blank(rec.get("promoter_pct")):
+                    st["promoter_pct"] = float(rec["promoter_pct"])
+                    st["promoter_pct_source"] = "NSE filing"
+                    out["promoter"] += 1
+                    # keep Public Float % consistent with the new promoter %
+                    fii = 0.0 if _blank(st.get("fii_pct")) else float(st["fii_pct"])
+                    st["public_float"] = round(max(0.0, 100 - st["promoter_pct"] - fii), 2)
+                for key, cnt in (("dii_pct", "dii"), ("fii_pct", "fii")):
                     if _blank(st.get(key)) and not _blank(rec.get(key)):
                         st[key] = float(rec[key])
                         st[f"{key}_source"] = "snapshot"
