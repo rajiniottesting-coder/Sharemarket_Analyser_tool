@@ -42,6 +42,7 @@ from screening.pre_screener import stage_1_filter, stage_2_fundamental_scorer
 from screening.priority_ranker import get_top_100_candidates
 from analysis.v7_analysis_engine import V7AnalysisEngine
 from analysis.ownership_tracker import analyze_ownership_trends
+from ingestion.instrument_type import instrument_type, COMPANY
 from analysis.forensics_engine import ForensicsEngine
 from analysis.rotation_engine import SectorRotationRadar
 from database.db_maintenance import enforce_circular_queue
@@ -2016,6 +2017,10 @@ def run_master_pipeline():
                     )
                     if not any(_cn_check.endswith(s) for s in _amc_parent_suffixes):
                         _hit_marker = "ASSET MANAGEMENT (no parent-co suffix)"
+
+            # v17.24: a company ISIN (INE…) outranks any word in the name.
+            if _hit_marker and instrument_type(stock.get("isin")) == COMPANY:
+                _hit_marker = None
 
             if _hit_marker:
                 stock["_v158_etf_filtered"] = True
