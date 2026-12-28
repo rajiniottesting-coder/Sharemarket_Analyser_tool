@@ -62,7 +62,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (identical to the scheduled run)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (114 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (118 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -300,7 +300,7 @@ Sub-scores
   ↓
 Composite = Fund×0.35 + Tech×0.30 + EE×0.15 + Sent×0.10 + Safe×0.10
   (sentiment weight redistributed only when no informed sentiment signal exists)
-  + MoS adjustment, spike bonus, early-mover bonus, anti-trigger penalty
+  + MoS adjustment, early-mover bonus, anti-trigger penalty (Spike Score is shown, not added)
   + forensic quality adjustment (Altman Z, earnings quality, ND/EBITDA, interest cover)
   → cap-aware verdict + confidence dots
   ↓
@@ -404,6 +404,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.23** | **Beta is a real beta; delivery history is stored; tiny dividend yields are no longer shown 100× too high.** Audit of 28-Dec-2026. (1) "Beta" was volatility × 15 and came out below 0.8 on 1,884 of 1,912 dashboard rows, so nearly every stock collected the defensive Storm +2 and Safety +5 and the DCF rate sat on its 10 % floor. It is now a regression beta against the Nifty 50; unknown shows "—" and counts as 1.0. (2) Every daily-saved price bar had delivery % = 0; new days store it and missing days are refilled. (3) Yields below about 0.13 % were multiplied by 100 (KEI 0.11 % shown as 11 %), which also earned Storm +1 and a dividend-model value. (4) The pledge / Altman / Beneish risk guard now runs before the scores that use it. (5) The report's FII figure is a contract count, not ₹ Cr. New picks carry rule version v17.23. Also adds the order-flow / volatility factor study (`backtest/factor_study.py`). Guards G63–G66 |
 | **v17.22.5** | **Run-log lines tell the truth; ETF rows are not sent to the news LLM.** From the full 27-Nov run log: the news "not informed" line showed only its 4 most common reasons (82 of 84 stocks), so a failed LLM call could hide there — it now lists every reason, counts failed calls and names the stocks; rows already flagged as ETF / fund (8 on 26-Nov, pruned before the Excel) are no longer sent to the news LLM; the stale NSE-snapshot warning printed twice (`quiet` now silences it); the Stage 3 line no longer prints an empty `Verdicts: {}`; Section 1.5 counts the stored symbols from the DB instead of 8,711 − N; the workflow sets `PYTHONUNBUFFERED=1` so each log line carries its real time (11 minutes of output arrived in one burst). Scores, picks and the Excel are unchanged. New guard G62 (12 mutants, all killed); suite 114/114 on Linux, Windows-like and Python 3.11 with production's libraries. |
 | **v17.22.4** | **A position closed in the run is not shown as held; the preview shows the real email subject.** On 25-Nov HEROMOTOCO's 14-Oct position hit its Target in the run, but the Gold sheet still showed it as "Held since 2026-10-14" with a Target below the price — held levels were applied before the outcome tracker. They are now applied after it; a stock whose position closed in the run shows today's levels with "Previous pick (…) closed in this run: …" (logging unchanged). The Delivery Preview's subject line showed a subject never sent ("… \| Top: — +0.0% Upside"); it now shows the real one, built in one place, with the India date instead of the runner's UTC clock. requirements.txt caps every package below its next major version (resolves to exactly production's 27-Nov versions). New guard G61 runs the real block with the real tracker (12 mutants, all killed); suite 113/113 on Linux and Windows. |
 | **v17.22.3** | **An LLM reply is never paid for twice.** News sentiment had no cache: every run and re-run sent every stock's headlines to the LLM again (at least 69 calls on the 25-Nov run). The card cache used one key for the whole stock list, dated by the runner's UTC clock, so one changed stock, a re-run after 00:00 UTC or a "Re-run jobs" attempt regenerated every card. Now news replies are cached per exact headline set (model + prompt + headlines), cards per stock for the trading date; only new or changed stocks go to the LLM, failures are never stored, and the workflow cache key includes the run attempt. New guard G60 runs the real code with only HTTP stubbed and counts the calls (18 mutants, all killed); suite 112/112 on Linux and Windows. |
