@@ -1208,6 +1208,19 @@ def run_master_pipeline():
             except Exception as _rfe:
                 print(f"   ⚠️  Daily technical refresh skipped (non-critical): {_rfe}")
 
+        # ── Section 1.4b (v17.23): delivery % for stored days that lack it ────
+        if _price_dates_ok:
+            try:
+                import sqlite3 as _sq_dl
+                from database.delivery_history import refill_delivery
+                _dl_conn = _sq_dl.connect("market_data.db")
+                try:
+                    refill_delivery(_dl_conn)
+                finally:
+                    _dl_conn.close()
+            except Exception as _dhe:
+                print(f"   ⚠️  Delivery history refill skipped (non-critical): {_dhe}")
+
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 0: PRE-SCREENING FUNNEL (STAGES 1–3)
         # ─────────────────────────────────────────────────────────────────────
