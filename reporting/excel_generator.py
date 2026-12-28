@@ -539,7 +539,7 @@ GLOSSARY_DATA = [
      "Promoter holding share. <25% = low conviction (consider Ownership "
      "red flag); 0% = Hard Drop from Gold filter. "
      "Source: yfinance heldPercentInsiders; blanks filled from NSE "
-     "shareholding (pr_and_prgrp) via the weekly local snapshot. "
+     "shareholding (pr_and_prgrp) via the local snapshot. "
      "Rising over time = promoter conviction signal.",
      "All sheets"),
     ("SHAREHOLDING","Pro QoQ Δ",
@@ -555,7 +555,7 @@ GLOSSARY_DATA = [
      "0% = clean capital structure (Safety +4); 10–20% = watch (−7); "
      ">20% = RED FLAG (Safety −15 + suppresses all spike signals). "
      "Source: NSE bulk pledge data (percSharesPledged). NSE does not serve "
-     "cloud runners, so the value comes from the weekly local snapshot "
+     "cloud runners, so the value comes from the local snapshot "
      "(data/nse_snapshot.json, used only when ≤ 14 days old, fills blanks "
      "only). Shows '—' when NSE has no record (most stocks pledge nothing) "
      "or the snapshot is stale. Score gates fire on numeric values; '—' "
@@ -1250,7 +1250,7 @@ NO_FREE_SOURCE_COLS = {
     # retired, 404). FII % happens to arrive via yfinance; DII does not.
     "DII %", "DII QoQ Δ",
     # Pledge Direction needs a PRIOR snapshot to compare against; populates
-    # from the second weekly fetch onward. Kept red until history exists.
+    # from the second fetch onward. Kept red until history exists.
     "Pledge Direction",
     # Intelligence / pipeline (company-specific filed data — no free source)
     "OB/Bill Ratio", "Pipeline Vis", "L1 Wins 90D", "L1 Est (₹Cr)", "New Mkt Entry",
@@ -1844,7 +1844,7 @@ class ExcelGeneratorV6:
         age_s = f" ({age}d old)" if isinstance(age, int) else ""
         return (f"   |  Pledge/Promoter data as of {m['fetched']}{age_s} "
                 f"· {m.get('pledge_n',0)} pledge / {m.get('share_n',0)} shareholding records "
-                f"(NSE via weekly local fetch)")
+                f"(NSE via local fetch)")
 
     def _gold_sheet(self,wb):
         ws=wb.create_sheet("⭐ Gold – Early Movers"); self._gold_ws(ws)
