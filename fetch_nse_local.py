@@ -21,18 +21,13 @@ market_data.db exists only as a GitHub Actions artifact; this machine cannot
 write into it. A small committed JSON is the one channel that flows from
 your residential IP into the runner.
 
-HOW TO SCHEDULE (Windows Task Scheduler — weekly is enough; these figures
-change quarterly):
-    Program : python
-    Args    : fetch_nse_local.py --push
-    Start in: <repo folder>
-    Trigger : Weekly, Sunday 09:33 (owner's choice), "Run only when user is
-              logged on" (the laptop must be ON; Task Scheduler does not
-              wake a sleeping machine by default). NSE's pledge list came
-              back empty on both Sunday runs so far (27-Sep, 11-Oct-2026);
-              since v17.20.1 such a run keeps the previous file and exits 3
-              (Task Scheduler: 0x3). If the Sunday run is missed or shows
-              0x3, the owner runs fetch_nse_now.bat ad hoc during the week.
+HOW TO RUN (v17.23.1: by hand, there is no scheduled task any more)
+Double-click fetch_nse_now.bat on any weekday. It runs
+    python fetch_nse_local.py --push --interactive
+The pipeline uses a snapshot for 14 days, so about once a week is enough
+(these figures change quarterly). Avoid Sundays: NSE's pledge list came back
+empty on every Sunday fetch checked; such a run keeps the previous file and
+exits 3 (v17.20.1).
 
 REUSE, NOT REIMPLEMENTATION
 Parsing is delegated to the pipeline's own functions
@@ -49,6 +44,9 @@ SAFETY
     It keeps its own fetched_at, so it still expires after 14 days.
   · --push only commits when the file actually changed.
   · Any failure leaves the previous snapshot untouched.
+  · --push alone never opens a sign-in window (v17.13.5). --interactive
+    (v17.23.1) is for a run with a person at the keyboard: if the quiet push
+    fails, it pushes once more with the GitHub sign-in allowed.
 """
 
 import os
@@ -63,6 +61,7 @@ sys.path.insert(0, _HERE)
 
 SNAPSHOT_PATH = os.path.join(_HERE, "data", "nse_snapshot.json")
 SNAPSHOT_VERSION = 1
+PIPELINE_BRANCH = "main"      # the branch the daily pipeline checks out
 
 
 def _universe_symbols(with_names: bool = False):
@@ -277,10 +276,89 @@ def _probe() -> int:
     return 0
 
 
+def _git(*args, **kw):
+    # v17.13.5: GIT_TERMINAL_PROMPT=0 + GCM_INTERACTIVE=Never stop git /
+    # Credential Manager from opening a "Sign in to GitHub" window that an
+    # unattended run can never answer: the push fails fast with a clear
+    # message instead of hanging behind a popup.
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never",
+               GCM_PROMPT="false")
+    return subprocess.run(["git", "-C", _HERE, *args], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", env=env, **kw)
+
+
+def _git_out(r) -> str:
+    return ((r.stdout or "") + (r.stderr or "")).strip()
+
+
+def _push_with_sign_in() -> int:
+    """v17.23.1: push with a person at the keyboard. Nothing is captured and
+    no prompt is disabled, so a sign-in window can open and be answered."""
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "GCM_PROMPT")}
+    return subprocess.run(["git", "-C", _HERE, "push"], env=env).returncode
+
+
+def _wrong_branch() -> str:
+    """Name of the checked-out branch when it is not the pipeline's, else ''."""
+    r = _git("rev-parse", "--abbrev-ref", "HEAD")
+    name = (r.stdout or "").strip()
+    return "" if r.returncode != 0 or name == PIPELINE_BRANCH else name
+
+
+def _push_snapshot(snap, interactive: bool = False) -> int:
+    """Commit the snapshot, rebase onto the remote, push. 0 = it is on GitHub."""
+    n_pl, n_sh = len(snap["pledge"]), len(snap["shareholding"])
+    rel = os.path.relpath(SNAPSHOT_PATH, _HERE).replace("\\", "/")
+    # 1. Stage and commit ONLY the snapshot (the pathspec keeps anything else
+    #    the owner has staged out of this commit), BEFORE the rebase: the
+    #    other order failed with "cannot pull with rebase: unstaged changes".
+    r = _git("add", "--", rel)
+    if r.returncode == 0:
+        r = _git("commit", "-m", f"chore(nse-snapshot): pledge {n_pl} / shareholding {n_sh} "
+                                 f"@ {snap['fetched_at'][:10]}", "--", rel)
+    if r.returncode != 0:
+        if "nothing to commit" in _git_out(r) or "no changes added" in _git_out(r):
+            print("ℹ️  snapshot unchanged — nothing new to commit")
+        else:
+            print(f"⚠️  git commit failed:\n{_git_out(r)}")
+            return 1
+    # 2. Rebase onto the remote (dodges the keep-alive bot); other unstaged
+    #    edits are left alone via --autostash. On a conflict, undo the rebase
+    #    so the checkout is usable and the next run can start clean.
+    r = _git("pull", "--rebase", "--autostash", "--quiet")
+    if r.returncode != 0:
+        _git("rebase", "--abort")
+        print(f"⚠️  git pull --rebase failed (the fetched data is safe on this "
+              f"computer, not on GitHub):\n{_git_out(r)}")
+        return 1
+    # 3. Push quietly; with a person present, once more with sign-in allowed.
+    r = _git("push")
+    if r.returncode != 0:
+        out = _git_out(r)
+        print(f"⚠️  git push failed (the fetched data is safe on this computer, "
+              f"not on GitHub):\n{out}")
+        if not interactive:
+            if any(k in out.lower() for k in ("authentication", "could not read username",
+                                              "terminal prompts disabled", "403", "permission")):
+                print("   GitHub sign-in is not saved for unattended use. "
+                      "Double-click fetch_nse_now.bat and sign in once.")
+            return 1
+        print("\n🔑 Trying once more. If a GitHub sign-in window opens, sign in there.")
+        if _push_with_sign_in() != 0:
+            print("⚠️  the upload failed again — send a screenshot of this window.")
+            return 1
+    print("🚀 pushed")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--push", action="store_true",
                     help="git add/commit/push the snapshot if it changed")
+    ap.add_argument("--interactive", action="store_true",
+                    help="with --push: a person is at the keyboard, so a failed push is "
+                         "tried once more with the GitHub sign-in window allowed")
     ap.add_argument("--dry-run", action="store_true",
                     help="fetch and report, but do not write the file")
     ap.add_argument("--probe", action="store_true",
@@ -290,6 +368,15 @@ def main():
 
     if args.probe:
         return _probe()
+
+    if args.push and not args.dry_run:
+        # Before the 4-minute fetch: a push from another branch would succeed
+        # but never reach the pipeline.
+        other = _wrong_branch()
+        if other:
+            print(f"❌ This folder is on branch '{other}', but the pipeline reads "
+                  f"'{PIPELINE_BRANCH}'. Run  git checkout {PIPELINE_BRANCH}  and start again.")
+            return 1
 
     snap = fetch_snapshot()
     n_pl, n_sh = len(snap["pledge"]), len(snap["shareholding"])
@@ -334,62 +421,16 @@ def main():
           f"{n_pl} pledge + {n_sh} shareholding · fetched_at {snap['fetched_at']}")
 
     if args.push:
-        rel = os.path.relpath(SNAPSHOT_PATH, _HERE).replace("\\", "/")
-
-        def _git(*args, check=True, **kw):
-            # v17.13.5: GIT_TERMINAL_PROMPT=0 + GCM_INTERACTIVE=Never stop git /
-            # Credential Manager from opening a "Sign in to GitHub" window that
-            # an unattended scheduled task can never answer. If credentials are
-            # not already cached, the push FAILS FAST with a clear message
-            # instead of hanging forever behind a popup.
-            env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never",
-                       GCM_PROMPT="false")
-            return subprocess.run(["git", "-C", _HERE, *args], check=check,
-                                  capture_output=True, text=True, env=env, **kw)
-
-        try:
-            # 1. Stage ONLY the snapshot. The owner's checkout may have other
-            #    uncommitted edits; we never touch them and never require a
-            #    clean tree.
-            _git("add", rel)
-            # 2. Commit the snapshot FIRST. The previous order (rebase, then
-            #    commit) failed with "cannot pull with rebase: unstaged changes"
-            #    because the snapshot itself was the unstaged change.
-            msg = (f"chore(nse-snapshot): pledge {n_pl} / shareholding {n_sh} "
-                   f"@ {snap['fetched_at'][:10]}")
-            r = _git("commit", "-m", msg, check=False)
-            if r.returncode != 0:
-                if "nothing to commit" in (r.stdout + r.stderr):
-                    print("ℹ️  snapshot unchanged — nothing to commit")
-                    return 0
-                print(f"⚠️  git commit failed:\n{(r.stdout + r.stderr).strip()}")
-                return 1
-            # 3. Now rebase onto the remote (dodges the keep-alive bot). With
-            #    the snapshot committed, the only thing rebased is our commit;
-            #    other unstaged edits are left alone via --autostash.
-            r = _git("pull", "--rebase", "--autostash", "--quiet", check=False)
-            if r.returncode != 0:
-                print(f"⚠️  git pull --rebase failed (commit is safe locally):\n"
-                      f"{(r.stdout + r.stderr).strip()}\n"
-                      f"   Fix: open the repo, resolve, then `git push`.")
-                return 1
-            # 4. Push, non-interactive.
-            r = _git("push", check=False)
-            if r.returncode != 0:
-                out = (r.stdout + r.stderr).strip()
-                hint = ""
-                if any(k in out.lower() for k in ("authentication", "could not read username",
-                                                  "terminal prompts disabled", "403", "permission")):
-                    hint = ("\n   Credentials are not cached for unattended use. One-time fix:"
-                            "\n     git config --global credential.helper manager"
-                            "\n     git push          <- sign in ONCE interactively; GCM stores the token"
-                            "\n   After that, scheduled runs push silently.")
-                print(f"⚠️  git push failed (commit is safe locally):\n{out}{hint}")
-                return 1
-            print("🚀 pushed")
-        except subprocess.CalledProcessError as e:
-            print(f"⚠️  git step failed: {e} — snapshot is written locally; push manually")
-            return 1
+        rc = _push_snapshot(snap, interactive=args.interactive)
+        if rc != 0:
+            return rc
+    from ingestion.nse_snapshot import MAX_AGE_DAYS as _keep
+    last = _dt.datetime.fromisoformat(snap["fetched_at"]) + _dt.timedelta(days=_keep)
+    if n_pl == 0 or n_sh == 0:
+        print(f"⚠️  NSE returned no {'pledge' if n_pl == 0 else 'shareholding'} records "
+              f"this time, so that data stays blank. Run again on another weekday.")
+    print(f"📅 The pipeline can use this data until {last:%a %d-%b-%Y}. "
+          f"Run again on a weekday before then.")
     return 0
 
 
