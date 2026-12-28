@@ -105,11 +105,9 @@ TIPS: Dict[str, Tuple[str, str]] = {
                    "2. DEEP VALUE (green)\n"
                    "    elif MoS > 25% AND Score > 70\n"
                    "    → Cheap vs fair value, no breakout yet.\n"
-                   "    v17.22: Gold picks with this label are ON PROBATION —\n"
-                   "    shown apart, tracked, not recommended (replay of\n"
-                   "    23-Nov-2026: 22% won, −17.2 R on 32 closed;\n"
-                   "    re-run 24-Nov on corrected price dates: 24% won,\n"
-                   "    −15.4 R on 34 closed).\n"
+                   "    Since v17.24 this label keeps a stock OUT of Gold: 42 closed\n"
+                   "    picks won 29% and lost 14.8 R; the others won 67%. Still\n"
+                   "    tracked for comparison (Performance sheet).\n"
                    "\n"
                    "3. EARLY MOVER (gold)\n"
                    "    elif EarlyEntry ≥ 70 AND Score > 55\n"
@@ -588,21 +586,18 @@ TIPS: Dict[str, Tuple[str, str]] = {
 
     # ── Ownership ───────────────────────────────────────────────────────────
     "Promoter %": (">50% aligned | <20% concern",
-                   "Score: >50% = +5 | >35% = +2 | <20% = −3"),
+                   "Score: >50% = +5 | >35% = +2 | <20% = −3\n"
+                   "From the NSE filing for NIFTY 500 stocks; Yahoo's estimate for the rest."),
     "Pro QoQ Δ": (">0.3% buying signal | negative = selling",
-                  "Promoter shareholding change vs previous quarter.\n"
+                  "Newest promoter filing with NSE minus the filing one quarter earlier.\n"
                   "Sentiment score impact:\n"
                   "  >+0.5%: Promoters buying → +5\n"
                   "  <−0.5%: Promoters selling → −5\n"
                   "Storm score also +1 if >0.3%.\n"
-                  "Display: '—' when no real delta can be computed.\n"
-                  "v10.15 FIX #5: three states clearly distinguished —\n"
-                  "  Real number (incl. 0.0) = measured delta\n"
-                  "  '—' = no ≥90-day history OR prior value was the\n"
-                  "       backfill literal 0.0 (yfinance cannot supply\n"
-                  "       real QoQ; populates after ~3 months of runs).\n"
-                  "Pre-v10.15 showed 0 for 83/86 stocks indistinguishably —\n"
-                  "now honestly '—' unless backed by computed data."),
+                  "0 = measured, no change.\n"
+                  "'—' = outside the NIFTY 500, or no pair of filings in the snapshot.\n"
+                  "v17.24: Yahoo's insider estimate is no longer used for this; it was\n"
+                  "more than 1 point off the filing on 84 of 130 stocks."),
     "Pledge %": ("0% ideal | >10% watch | >20% RED FLAG",
                  "Safety score impact:\n"
                  "  0%: Clean cap structure → +4 (rewarded, not just neutral)\n"
@@ -621,16 +616,15 @@ TIPS: Dict[str, Tuple[str, str]] = {
                           "FALLING: Pledge dropped — promoters repaying loans (positive).\n"
                           "RISING: Pledge rose — more shares pledged (risk).\n"
                           "STABLE: Pledge unchanged at a non-zero level.\n"
-                          "— : No pledge data or no prior history to compare against.\n"
-                          "v13.0: vocabulary aligned across pipeline (was IMPROVING/\n"
-                          "DETERIORATING in master_funnel — silently mismatched the\n"
-                          "FALLING/RISING check in scoring_engine sentiment gate)."),
+                          "Compares today's NSE pledge % with the one stored 80–130 days ago.\n"
+                          "— : either value is missing or 0.\n"
+                          "Before v17.24 every pledged stock with 90 days of history read FALLING."),
     "FII %": (">15% institutional backed",
               ">25%: High global interest | Rising FII = strong signal."),
     "FII QoQ Δ": (">1% accumulation | <−1% selling",
                   "+8 EE if >1% | +1 Storm if >0.3%.\n"
-                  "Display: '—' when no ≥90-day history in shareholding\n"
-                  "table (v10.4/v10.9). Populates after ~3 months of runs."),
+                  "Yahoo's institutional holding (FII + DII) now minus the same figure\n"
+                  "stored 80–130 days ago. '—' when none is stored (v17.24)."),
     "DII %": (">10% domestic confidence",
               "Rising DII + FII = dual institutional accumulation = bullish.\n"
               "No free source today: NSE's public shareholding endpoint gives\n"
@@ -946,6 +940,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
     "Action Required": ("What to do with this stock today",
                         "CONSIDER ENTRY: BUY + MoS>10% + Score≥65.\n"
                         "MONITOR FOR ENTRY: BUY, weaker conviction.\n"
+                        "MONITOR ONLY — DEEP VALUE: BUY with that label; not recommended (v17.24).\n"
                         "STRONG STOCK — WAIT FOR PULLBACK: OVERVALUED verdict.\n"
                         "VOLUME ALERT — INVESTIGATE: vol spike ≥ 3× avg.\n"
                         "EARLY MOVER — ACCUMULATE: early_entry ≥ 70.\n"
@@ -961,10 +956,10 @@ TIPS: Dict[str, Tuple[str, str]] = {
     # Keeping Glossary + Tooltip Reference sheet in sync matters — both are
     # discovery surfaces for the same knowledge.
     "Gold-Tier Filter": (
-        "Market-regime gate + 15 conditions for the Gold – Early Movers sheet",
+        "Market-regime gate + 16 conditions for the Gold – Early Movers sheet",
         "Regime gate first: no Gold picks when the Nifty is more than 2%\n"
         "below its 20-day SMA (data missing → gate stays open).\n"
-        "Then ALL 15 conditions must be true:\n"
+        "Then ALL 16 conditions must be true:\n"
         "1. Verdict = BUY (not WATCHLIST).\n"
         "2. Composite Score ≥ 70.\n"
         "3. 15% ≤ MoS ≤ 100% (real upside, not phantom).\n"
@@ -980,6 +975,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
         "13. PEG ≤ 8, missing or ≤ 0.\n"
         "14. 3-day price momentum (ROC) ≥ 0.\n"
         "15. Sector cycle OK (weak sectors pass only with a positive 4-week move).\n"
+        "16. Quick Pick label is not plain DEEP VALUE (v17.24).\n"
         "Missing forensic data passes gates 9–13 so small caps without\n"
         "forensic feeds aren't unfairly excluded. Daily count varies 0–10."),
     "CFV Safety Cap": (
@@ -999,7 +995,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
     # v14.0: PERFORMANCE SHEET column tooltips (cell-hover variants)
     # ────────────────────────────────────────────────────────────────────
     "TOTAL TRACKED": ("All Gold-sheet picks ever logged",
-                       "Counts every stock that has ever made it through the 15-condition\n"
+                       "Counts every stock that has ever made it through the\n"
                        "Gold-tier filter and been logged to gold_recommendations. Includes\n"
                        "both currently-open positions and historically-closed ones.\n"
                        "First-appearance rule: a stock is logged once when it FIRST appears\n"

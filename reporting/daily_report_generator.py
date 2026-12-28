@@ -1,6 +1,8 @@
 import pandas as pd
 from datetime import datetime
 
+from analysis.deep_value_probation import is_on_probation
+
 class DailyReportGenerator:
     # All columns this generator accesses — filled with safe defaults if absent
     REQUIRED_COLS = {
@@ -88,6 +90,9 @@ class DailyReportGenerator:
         # variants like "BUY ●●●" / "BUY ○○" emitted by ScoringEngine.
         _buy_only = self.df[self.df['verdict'].astype(str).str.contains(
             'BUY', case=False, na=False, regex=False)]
+        # v17.24: plain DEEP VALUE is not recommended (see the Gold sheet).
+        if 'label' in _buy_only.columns:
+            _buy_only = _buy_only[~_buy_only['label'].apply(is_on_probation).astype(bool)]
         top_buys = _buy_only.sort_values(
             by=['spike_count', 'mos_pct'], ascending=[False, False]).head(5)
         report.append("SECTION B — TOP 5 BUY CANDIDATES")

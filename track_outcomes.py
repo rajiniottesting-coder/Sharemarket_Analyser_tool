@@ -1155,6 +1155,8 @@ def main():
         rec_date = rec["recommendation_date"]
         # v14.1: surface horizon + expiry window in output
         horizon = str(rec.get("time_horizon", "") or "—")
+        if rec.get("track_group") == "CONTROL":   # v17.24: measured, not a Gold pick
+            horizon += " · DEEP VALUE comparison"
         expiry_d = int(rec.get("expiry_days") or DEFAULT_EXPIRY_DAYS)
         try:
             r = _walk_forward(rec)

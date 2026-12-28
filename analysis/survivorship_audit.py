@@ -80,13 +80,14 @@ def audit_open_positions(db_path: str = "market_data.db") -> Dict[str, Any]:
         try:
             c = conn.cursor()
             # Get all OPEN gold positions with rec_date for context
-            c.execute("""
+            from database.track_group import gold_only   # v17.24
+            c.execute(f"""
                 SELECT r.symbol, r.recommendation_date
                 FROM gold_recommendations r
                 INNER JOIN gold_outcomes o
                   ON r.symbol = o.symbol
                   AND r.recommendation_date = o.recommendation_date
-                WHERE o.outcome_type = 'OPEN'
+                WHERE o.outcome_type = 'OPEN'{gold_only(conn)}
             """)
             open_rows = c.fetchall()
             if not open_rows:

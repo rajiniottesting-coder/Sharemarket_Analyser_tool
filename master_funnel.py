@@ -579,7 +579,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.23"
+GOLD_RULE_VERSION = "v17.24"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -1280,7 +1280,7 @@ def run_master_pipeline():
         try:
             from database.data_bridge import get_open_recommendations as _gor_hm
             _in_top = {str(x.get("symbol", "")).strip() for x in final_100_list}
-            _want = [str(r.get("symbol", "")).strip() for r in (_gor_hm() or [])]
+            _want = [str(r.get("symbol", "")).strip() for r in (_gor_hm(gold_only=True) or [])]
             _want = [x for x in dict.fromkeys(_want) if x and x not in _in_top]
             if _want:
                 _cols = list(final_100_df.columns)
@@ -3805,7 +3805,7 @@ def run_master_pipeline():
         # Reference log ONLY. On a bearish day, record stocks whose trailing
         # 3-day return BEAT the Nifty's (rel strength > 0) — they are bucking
         # a falling market. Nothing here is ever logged as a Gold pick; a
-        # listed stock enters Gold only by independently passing all 15 gates
+        # listed stock enters Gold only by independently passing all 16 gates
         # on a future run. Writes to gold_resilience_watch only. Wrapped so a
         # failure here can never abort the pipeline.
         try:
@@ -3974,12 +3974,18 @@ def run_master_pipeline():
             )
             from datetime import datetime as _dt_v14, timedelta as _td_v14
             _gold_df = excel_gen._get_gold()
+            # v17.24: stocks that passed every gate except "not plain DEEP VALUE"
+            # are logged after the Gold picks as a comparison group. They are not
+            # recommended, sized or carded; the tracker only measures them.
+            _ctrl_df = excel_gen._gold_control()
+            _ctrl_logged = 0
             _today_iso = target_date.strftime("%Y-%m-%d")
             _logged = 0
             _skipped_open = 0
             _skipped_err = 0
             _reappeared = 0   # v14.1: count of skipped re-appearances tracked
-            for _, _grow in _gold_df.iterrows():
+            for _group, _grow in ([("GOLD", _r) for _, _r in _gold_df.iterrows()]
+                                  + [("CONTROL", _r) for _, _r in _ctrl_df.iterrows()]):
                 _sym_g = str(_grow.get("symbol", "") or "").strip()
                 if not _sym_g:
                     _skipped_err += 1
@@ -3987,7 +3993,13 @@ def run_master_pipeline():
                 # First-appearance only: skip if already being tracked.
                 # v14.1: when skipping, also increment the reappearance
                 # counter on the original row for diagnostic visibility.
-                if has_open_recommendation(_sym_g):
+                if _group == "CONTROL":
+                    if has_open_recommendation(_sym_g):
+                        continue          # already measured as a Gold position
+                    if has_open_recommendation(_sym_g, "CONTROL"):
+                        increment_reappearance(_sym_g, _today_iso, "CONTROL")
+                        continue
+                elif has_open_recommendation(_sym_g):
                     _skipped_open += 1
                     if increment_reappearance(_sym_g, _today_iso):
                         _reappeared += 1
@@ -4038,7 +4050,8 @@ def run_master_pipeline():
                 _alloc_v = _num(_grow.get("suggested_alloc_pct", 0))
                 _why_v = str(_grow.get("alloc_rationale", "") or "")
                 try:
-                    _a_new, _w_new = _alloc_for_log(dict(_grow))
+                    _a_new, _w_new = (_alloc_for_log(dict(_grow)) if _group == "GOLD"
+                                      else (None, None))
                     if _a_new is not None:
                         _alloc_v, _why_v = float(_a_new), str(_w_new)
                         for _ix in excel_gen.df.index[excel_gen.df["symbol"] == _sym_g]:
@@ -4091,9 +4104,13 @@ def run_master_pipeline():
                     "suggested_alloc_pct":   _alloc_v,   # v17.21: log-time sizing
                     "alloc_rationale":       _why_v,
                     "rule_version":          GOLD_RULE_VERSION,   # v17.21
+                    "track_group":           _group,               # v17.24
                 }
                 if insert_gold_recommendation(_rec):
-                    _logged += 1
+                    if _group == "CONTROL":
+                        _ctrl_logged += 1
+                    else:
+                        _logged += 1
                 else:
                     _skipped_err += 1
             # v14.1: enriched console output — adds reappearance count
@@ -4105,6 +4122,11 @@ def run_master_pipeline():
                 _msg += f", {_skipped_err} error"
             _msg += ")"
             print(_msg)
+            if len(_ctrl_df):
+                print(f"   🧪 v17.24 DEEP VALUE: {len(_ctrl_df)} stock(s) passed the other "
+                      f"{len(excel_gen._gold_gates()) - 1} gates — not Gold picks, tracked as the "
+                      f"comparison group ({_ctrl_logged} new): "
+                      + ", ".join(str(x) for x in _ctrl_df["symbol"].tolist()[:12]))
         except Exception as _v14e:
             print(f"   ⚠️  v14.0 Gold logging skipped: {_v14e}")
         # ── v17.22.4: positions open BEFORE the tracker ─────────────────────
@@ -4128,15 +4150,6 @@ def run_master_pipeline():
                 print(_gl)
         except Exception as _gfe:
             print(f"   ⚠️  Gold-empty reason not logged (non-fatal): {type(_gfe).__name__}: {_gfe}")
-        # ── v17.22: DEEP VALUE probation — display only ─────────────────────
-        # Names the Gold picks shown apart as "on probation" (plain DEEP VALUE).
-        # They were logged above like every other Gold pick; nothing here
-        # changes the gates, the logging or the AI-card scope.
-        try:
-            for _pl in excel_gen.gold_probation_log_lines():
-                print(_pl)
-        except Exception as _ple:
-            print(f"   ⚠️  Gold probation line not logged (non-fatal): {type(_ple).__name__}: {_ple}")
         # ─────────────────────────────────────────────────────────────────────
         # v14.1.3 — RUN OUTCOME TRACKER before Excel build
         # ─────────────────────────────────────────────────────────────────────
@@ -4237,7 +4250,7 @@ def run_master_pipeline():
         _held_recs = {}   # symbol -> tracker row (for held stocks NOT in top-100)
         try:
             from database.data_bridge import get_open_recommendations
-            for _orec in (get_open_recommendations() or []):
+            for _orec in (get_open_recommendations(gold_only=True) or []):
                 _hs = str(_orec.get("symbol", "")).strip()
                 if _hs:
                     _card_syms.add(_hs)
