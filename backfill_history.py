@@ -1785,10 +1785,11 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                 "mcap_cr":       round(mcap_inr / 1e7, 2),
                 "sector":        str(info.get("sector") or ""),
                 "company_name":  str(info.get("longName") or ""),
-                # dividendYield: yfinance ALWAYS returns true fraction (0.0224 = 2.24%)
-                # Store as-is (fraction). master_funnel converts to % for display.
-                # Never multiply by 100 here — that caused 224% bug.
-                "div_yield":     _yf("dividendYield"),   # stored as fraction e.g. 0.0224
+                # v17.23: stored in PERCENT. dividendRate (Rs per share) / price is
+                # unambiguous; dividendYield is the fallback and yfinance 1.x gives it
+                # in percent (0.11 = 0.11 %), not as the fraction assumed before.
+                "div_yield":     (round(_yf("dividendRate") / float(_price) * 100, 4)
+                                  or _yf("dividendYield")),
                 "roe":           _yf("returnOnEquity", m=100),
                 "roa":           _yf("returnOnAssets", m=100),
                 "debt_equity":   _yf("debtToEquity"),
