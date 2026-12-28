@@ -59,14 +59,14 @@ class DailyReportGenerator:
         # FII can be legitimately negative (net selling); render "—" only if 0
         # (no record in fo_participant_data) or non-numeric.
         if isinstance(fii, (int, float)) and fii != 0:
-            fii_disp = f"₹{fii}Cr"
+            fii_disp = f"{fii:+,.0f} contracts"   # v17.23: a contract count, was printed as ₹ Cr
         else:
             fii_disp = "—"
 
         header = (
             f"HEADER: NSE/BSE Research | {self.today_str} | {mood}\n"
             f"Nifty: {nifty_disp} | Sensex: {sensex_disp} | "
-            f"VIX: {vix_disp} | FII: {fii_disp}\n"
+            f"VIX: {vix_disp} | FII F&O net: {fii_disp}\n"
         )
         report.append(header + "=" * 60 + "\n")
 
