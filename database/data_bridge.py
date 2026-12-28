@@ -884,7 +884,8 @@ def save_to_database(df=None, nse_data=None, bse_data=None,
             # they contain DELIV_PER not OHLCV, so standardize_to_v7_schema
             # produces volume=0 rows that contaminate the price universe
             # and cause Stage 1 to drop all stocks as no_vol.
-            # Delivery pct is applied separately in get_today_consolidated_data.
+            # v17.23: the NSE delivery % is written onto the stored NSE bars below;
+            # before, every bar this function stored had delivery_pct = 0.
             streams = [
                 (nse_data, "NSE"),
                 (bse_data, "BSE"),
@@ -925,6 +926,10 @@ def save_to_database(df=None, nse_data=None, bse_data=None,
                 except Exception:
                     pass
                 _safe_insert(combined, "daily_prices", conn)
+                from database.delivery_history import delivery_map, store_delivery
+                _dmap = delivery_map(nse_del)
+                if _dmap:
+                    store_delivery(conn, today_str, _dmap)
 
         if (participant_data is not None
                 and isinstance(participant_data, pd.DataFrame)
@@ -1180,7 +1185,8 @@ def get_historical_quarter_data(symbols: list) -> dict:
 
 
 def get_latest_fii_net_cash() -> float:
-    """Latest FII net cash flow from F&O participant data."""
+    """FII futures + options contracts bought minus sold on the latest day
+    (NSE participant VOLUME file). A contract count, not rupees and not cash."""
     conn = sqlite3.connect("market_data.db")
     try:
         r = pd.read_sql_query(
