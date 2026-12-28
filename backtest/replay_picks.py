@@ -158,6 +158,7 @@ def load_picks(csv_path: str | None, db_path: str) -> pd.DataFrame:
             finally:
                 conn.close()
             miss = allp["cap_category"].isna() | (allp["cap_category"].astype(str).str.strip() == "")
+            allp["cap_category"] = allp["cap_category"].astype(object)   # pandas 3: an all-empty column is not text
             allp.loc[miss, "cap_category"] = allp.loc[miss, "symbol"].map(caps)
         except Exception as e:
             print(f"⚠️  symbol_master cap categories not read: {e}")
