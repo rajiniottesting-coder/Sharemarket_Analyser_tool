@@ -122,8 +122,12 @@ def fetch_bulk_pledge_data(session, target_date: Optional[datetime.date] = None,
                 else:
                     # Nothing matched. Say what the payload DID contain, or the
                     # next person debugging this has only "0 symbols" to go on.
-                    print(f"   ℹ️  Pledge: 200 OK but no known record key. "
-                          f"Payload keys: {sorted(data.keys())[:8]}")
+                    if isinstance(data.get("data"), list):
+                        print("   ℹ️  Pledge: 200 OK but NSE's list is empty today "
+                              "(seen on every Sunday fetch) — try again on a weekday")
+                    else:
+                        print(f"   ℹ️  Pledge: 200 OK but no known record key. "
+                              f"Payload keys: {sorted(data.keys())[:8]}")
             else:
                 records = []
 
