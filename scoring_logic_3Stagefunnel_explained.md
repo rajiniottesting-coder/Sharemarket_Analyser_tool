@@ -304,7 +304,7 @@ Every stock enters scoring with 5 sub-scores already computed upstream (in `mast
 | **Technical** | `t_raw` | Price trend health | RSI, MACD, Supertrend, ADX, MFI, Stoch |
 | **Early Entry** | `e_raw` | Momentum before consensus | 12 signals: vol spike, MACD+ST confluence, 52W breakout, FII accum |
 | **Sentiment** | `sent_raw` | Informed market mood | FII 3Q trend, insider buy, news sentiment, pledge direction |
-| **Safety** | `safe_raw` | Defensive quality | Beta, D/E, FCF positive, BS Health flag |
+| **Safety** | `safe_raw` | Defensive quality | Beta (regression vs Nifty 50 since v17.23), D/E, FCF positive, BS Health flag |
 
 ## 2.2 Stage A — Base Weighted Score
 
@@ -343,12 +343,14 @@ The `weights_used` field in the output tells you which branch was taken: `"canon
 
 ## 2.3 Stage B — Adjustments & Bonuses
 
-Four modifiers applied after the base score:
+Four modifiers were designed for this stage; three are live:
+
+> **Correction (v17.23 audit, 28-Dec-2026):** the spike bonus described below has never reached the live score, because the spike count is computed after the composite. The worked examples that add it are too high by that amount. It stays off until there is evidence for it.
 
 | Modifier | Range | Trigger |
 |---|---|---|
 | **MoS Adjustment** | −10 to +12 | From `fair_value_engine.py` based on CFV-CMP gap: `>40%: +12`, `>25%: +8`, `>10%: +4`, `<−15%: −5`, `<−30%: −10` |
-| **Spike Bonus** | 0 to +10 | `spike_count × 2` (6 triggers × 2 pts each). Capped at **+3** if `f_raw < 55` — momentum can't rescue weak fundamentals |
+| **Spike Bonus (not live)** | 0 to +10 | `spike_count × 2` (6 triggers × 2 pts each). Capped at **+3** if `f_raw < 55` — momentum can't rescue weak fundamentals |
 | **Early Mover Bonus** | 0 or +5 | `+5` if `early_entry_score ≥ 50` |
 | **Anti-Trigger Penalty** | 0 or −10 | `−10` if `risk_flag_active` (pledge + Beneish/Altman + CFO/PAT mismatch) |
 
@@ -633,7 +635,7 @@ These core pieces of the scoring system are unchanged from v10.0 (Session 24):
 
 - **Canonical weights 35/30/15/10/10** — still the base
 - **Sentiment informedness logic** — same redistribution rule
-- **Spike bonus fundamental gate** — still +3 cap if `f_raw < 55`
+- **Spike bonus fundamental gate** — in the code, not live (see Stage B note)
 - **Early Mover bonus** — still +5 at EE ≥ 50
 - **Anti-trigger penalty** — still −10 on risk flag
 - **MoS score adjustment** — same tiers from `fair_value_engine`

@@ -887,7 +887,7 @@ def test_fix4_header_dashes_when_data_missing():
     assert 'Sensex: —' in header_lines[1], f"Sensex should be '—': {header_lines[1]}"
     assert 'VIX: —' in header_lines[1], f"VIX should be '—': {header_lines[1]}"
     # FII (real data) should still show numerically
-    assert '₹817' in header_lines[1], f"FII should still display: {header_lines[1]}"
+    assert 'FII F&O net: +817 contracts' in header_lines[1] and '₹' not in header_lines[1], f"FII should still display: {header_lines[1]}"
     
     return "✅ Header renders '—' for placeholder Nifty/Sensex/VIX, keeps real FII"
 
@@ -4312,7 +4312,7 @@ def test_g32_v16_4_beneish_threshold_recalibration():
 
     # ── Check 2: master_funnel.py refresh block uses -1.78 ──
     src_mf = open('master_funnel.py', 'r', encoding='utf-8').read()
-    assert "_ben_re > -1.78" in src_mf, (
+    assert "beneish > -1.78" in src_mf, (
         "v16.4: master_funnel.py v12.9 refresh block must use threshold -1.78"
     )
     assert 'append("Beneish M > -1.78")' in src_mf, (
@@ -4326,7 +4326,7 @@ def test_g32_v16_4_beneish_threshold_recalibration():
         "v16.4: stale 'beneish_m > -2.22' check must be removed from pre_screener.py"
     )
     # In master_funnel.py the OLD '> -2.22' check must be gone
-    assert "_ben_re > -2.22" not in src_mf, (
+    assert "beneish > -2.22" not in src_mf, (
         "v16.4: stale '_ben_re > -2.22' check must be removed from master_funnel.py"
     )
 
@@ -6707,7 +6707,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.21"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.23"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -7906,6 +7906,12 @@ def test_g63_factor_study_is_honest():
     assert p["close"].loc[days[5], "S00"] > 10, "B: a BSE row was read"
     f, uni, _, _ = fs.build_factors(p)
     assert uni.iloc[-1].all(), "B: liquid stocks with history must be in the universe"
+    blank = {**p, "delivery_pct": p["delivery_pct"] * float("nan")}
+    fb, ub, _, _ = fs.build_factors(blank)
+    assert ub.iloc[-1].all() and fb["momentum_60_5"].iloc[-1].notna().all(), "B: no delivery history must not empty the price-only tests"
+    low = {**p, "delivery_pct": p["delivery_pct"].copy()}
+    low["delivery_pct"]["S01"] = 20.0
+    assert not fs.build_factors(low)[1]["S01"].iloc[-1], "B: the 40 % delivery gate must still apply when history exists"
     q = {k: (v.copy() if hasattr(v, "copy") else v) for k, v in p.items()}
     for k in ("open", "high", "low", "close", "volume", "delivery_pct"):
         q[k].iloc[131:] *= rng.uniform(.5, 2, q[k].iloc[131:].shape)
@@ -7935,6 +7941,207 @@ def test_g63_factor_study_is_honest():
     import shutil
     shutil.rmtree(tmp, ignore_errors=True)
     return "✅ factor study: tracker-like fills, no look-ahead, two-part pass rule, read-only workflow (A–D)"
+
+
+def _source_block(path, start, end):
+    """Dedented source between two unique markers, to run the real pipeline lines."""
+    import textwrap
+    s = open(_src_path(path), encoding="utf-8").read()
+    assert s.count(start) == 1, f"marker not unique: {start}"
+    i = s.rindex("\n", 0, s.index(start)) + 1
+    return textwrap.dedent(s[i:s.rindex("\n", 0, s.index(end, i)) + 1])
+
+
+def test_g64_v17_23_beta_is_a_beta():
+    """v17.23: "beta" was std(returns) x 15 — a volatility figure below 0.8 for
+    98 % of stocks, each of which collected the defensive bonuses."""
+    import numpy as np
+    import analysis.market_beta as mb
+    import backfill_history as bf
+    from analysis.scoring_engine import ScoringEngine
+    rng = np.random.default_rng(3)
+    days = pd.bdate_range("2025-10-01", periods=260).strftime("%Y-%m-%d")
+    m = pd.Series(rng.normal(0, .009, 260), index=days)
+    px = lambda r: 100 * np.cumprod(1 + np.asarray(r))
+    adj = lambda b: 0.67 * b + 0.33
+
+    # A. known slopes; a wild but unrelated stock is NOT high-beta, a late mover is not defensive
+    near = lambda got, want, tol=.03: got is not None and abs(got - want) <= tol
+    assert near(mb.compute_beta(days, px(1.5 * m), m), adj(1.5)), "A: slope 1.5"
+    assert near(mb.compute_beta(days, px(0.4 * m), m), adj(0.4)), "A: slope 0.4"
+    assert near(mb.compute_beta(days, px(1.4 * m.shift(1).fillna(0)), m), adj(1.4)), "A: a stock that reacts a day late"
+    calm = mb.compute_beta(days, px(1.2 * m), m)
+    wild = mb.compute_beta(days, px(1.2 * m + rng.normal(0, .02, 260)), m)
+    assert abs(wild - calm) < .35, f"A: own noise must not set beta ({calm} vs {wild})"
+    split = px(1.2 * m); split[130:] /= 2
+    assert near(mb.compute_beta(days, split, m), adj(1.2)), "A: an unadjusted split must be dropped"
+    keep = np.arange(260) % 7 != 3
+    assert near(mb.compute_beta(days[keep], px(1.2 * m)[keep], m), adj(1.2)), "A: missing bars"
+    assert mb.compute_beta(days[-50:], px(m[-50:]), m) is None and mb.compute_beta(days, px(m), None) is None, "A: too little data → None"
+
+    # B. the daily indicator refresh stores it (also into a DB from before v17.23)
+    test_db, original = _setup_temp_db("g64")
+    saved = mb._nifty_returns
+    try:
+        c = sqlite3.connect("market_data.db")
+        c.execute("CREATE TABLE weekly_momentum (symbol TEXT, date TEXT, beta_90d REAL DEFAULT 0, PRIMARY KEY (symbol, date))")
+        bf.init_all_tables(c)
+        def add(s, r, n=260):
+            for d, x in list(zip(days, px(r)))[-n:]:
+                c.execute("INSERT INTO daily_prices (symbol, date, exchange, open, high, low, close, volume) "
+                          "VALUES (?,?,'NSE',?,?,?,?,100000)", (s, d, x, x * 1.01, x * .99, x))
+        add("HIGH", 1.6 * m); add("LOW", 0.4 * m); add("NEW", m, 40)
+        c.commit()
+        mb._nifty_returns = lambda: m
+        bf._compute_all_indicators(c)
+        got = {s: mb.stored_beta(c, s) for s in ("HIGH", "LOW", "NEW", "NONE")}
+        assert near(got["HIGH"], adj(1.6)) and near(got["LOW"], adj(0.4)), f"B: stored {got}"
+        assert got["NEW"] is None and got["NONE"] is None, f"B: unknown must stay unknown {got}"
+        # Nifty not available, or not covering the stored days → own-DB market, named in the log
+        mb._nifty_returns = lambda: None
+        assert mb.load_market_returns(c)[1].startswith("50 most-traded"), "B: fallback"
+        mb._nifty_returns = lambda: m[:100]
+        assert mb.load_market_returns(c)[1].startswith("50 most-traded"), "B: a stale Nifty series must not be used"
+
+        # C. master_funnel's own lines
+        block = _source_block("master_funnel.py", "# v17.23: regression beta (analysis/market_beta.py)", "# Enrich from symbol_master (+ parse EPS")
+        def run(sym):
+            ns = {"stock": {}, "sym": sym}
+            exec(compile(block, "mf_beta", "exec"), ns)
+            return ns["stock"]["beta"]
+        assert near(run("HIGH"), adj(1.6)) and run("NEW") == "—", f"C: {run('HIGH')}, {run('NEW')}"
+        c.close()
+    finally:
+        mb._nifty_returns = saved
+        _restore(original, test_db)
+    storm = lambda b: ScoringEngine().calculate_storm_score({"beta": b}, 12, 3)["storm_score"]
+    assert storm("—") == storm(1.0) == storm(0.6) - 2, "C: unknown beta must not earn the defensive +2"
+
+    # D. no volatility stand-in anywhere
+    for f in ("backfill_history.py", "master_funnel.py"):
+        s = open(_src_path(f), encoding="utf-8").read()
+        assert "std() * 15" not in s and "/ 0.15" not in s, f"D: {f} still derives beta from volatility"
+    return "✅ v17.23: beta is a regression beta, unknown stays unknown (A–D)"
+
+
+def test_g65_v17_23_delivery_history_is_stored():
+    """v17.23: every bar saved by the daily run had delivery_pct = 0."""
+    import database.delivery_history as dh
+    from database.data_bridge import save_to_database
+
+    # A. both NSE file layouts; EQ wins over other series; '-' and nonsense left out
+    bhav = pd.DataFrame({"SYMBOL": ["AAA", "AAA", "BBB", "CCC", "DDD"], " SERIES": [" BE", " EQ", " EQ", " EQ", " EQ"],
+                         " DELIV_PER": [" 99.0", " 51.5", " -", " 140", " 62"]})
+    assert dh.delivery_map(bhav) == {"AAA": 51.5, "DDD": 62.0}, f"A: {dh.delivery_map(bhav)}"
+    assert dh.delivery_map(pd.DataFrame({"symbol": ["aaa"], "series": ["EQ"], "delivery_pct": [40.0]})) == {"AAA": 40.0}
+    assert dh.delivery_map(None) == {} and dh.delivery_map(pd.DataFrame({"x": [1]})) == {}
+
+    test_db, original = _setup_temp_db("g65")
+    try:
+        # B. the daily save writes it on NSE bars only, under the trading date
+        bars = lambda: pd.DataFrame({"SYMBOL": ["AAA", "BBB", "DDD"], "OPEN": [10., 20, 30], "HIGH": [11., 21, 31],
+                                     "LOW": [9., 19, 29], "CLOSE": [10., 20, 30], "TOTTRDQTY": [100, 100, 100]})
+        for _ in range(2):                                   # a same-day re-run must not lose it
+            save_to_database(nse_data=bars(), bse_data=bars(), nse_del=bhav, trade_date="2026-12-24")
+        c = sqlite3.connect("market_data.db")
+        q = lambda ex, d: dict(c.execute("SELECT symbol, delivery_pct FROM daily_prices WHERE exchange=? AND date=?", (ex, d)))
+        assert q("NSE", "2026-12-24") == {"AAA": 51.5, "BBB": 0.0, "DDD": 62.0}, f"B: {q('NSE', '2026-12-24')}"
+        assert set(q("BSE", "2026-12-24").values()) == {0.0}, "B: BSE bars must not get NSE delivery"
+        save_to_database(nse_data=bars(), trade_date="2026-12-23")     # no delivery file that day
+        save_to_database(nse_data=bars(), trade_date="2026-12-22")
+
+        # C. refill: only the days that lack it, newest first, and nothing twice
+        asked = []
+        def dl(day, ok=("2026-12-23", "2026-12-22")):
+            asked.append(day)
+            return bhav if day in ok else None
+        assert dh.missing_days(c) == ["2026-12-23", "2026-12-22"], dh.missing_days(c)
+        r = dh.refill_delivery(c, dl, pause=0)
+        assert asked == ["2026-12-23", "2026-12-22"] and r["filled"] == 2 and r["left"] == 0, f"C: {asked} {r}"
+        assert q("NSE", "2026-12-22")["AAA"] == 51.5
+        dh.refill_delivery(c, dl, pause=0)
+        assert len(asked) == 2, "C: filled days must not be downloaded again"
+        for i in range(1, 13):
+            c.execute("INSERT INTO daily_prices (symbol, date, exchange, close) VALUES ('AAA', ?, 'NSE', 1)", (f"2026-11-{i:02d}",))
+        c.commit(); asked.clear()
+        r = dh.refill_delivery(c, lambda d: dl(d, ()), max_misses=4, pause=0)
+        assert len(asked) == 4 and r["left"] == 12, f"C: must stop after repeated failures: {asked}"
+        c.close()
+    finally:
+        _restore(original, test_db)
+
+    # D. wired: after gap-fill, before the indicators; the study fills its own copy
+    mf = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    assert mf.index("SECTION 1.4: GAP-FILL") < mf.index("refill_delivery(_dl_conn)") < mf.index("SECTION 1.5 (v12.7"), "D: order"
+    wf = open(_src_path(".github/workflows/factor_study.yml"), encoding="utf-8").read()
+    assert wf.index("database.delivery_history") < wf.index("backtest/factor_study.py --db"), "D: study fills first"
+
+    # E. replay: an all-empty cap column (text from the DB) must be filled — pandas 3 refused
+    from backtest.replay_picks import load_picks
+    tmp = _tempfile.mkdtemp(prefix="g65_")
+    try:
+        db, csv = os.path.join(tmp, "m.db"), os.path.join(tmp, "p.csv")
+        src = pd.read_csv(_src_path("backtest/picks_2026H2.csv")).head(3)
+        src["cap_category"] = float("nan")
+        src.to_csv(csv, index=False)
+        c = sqlite3.connect(db)
+        c.execute("CREATE TABLE symbol_master (symbol TEXT, cap_category TEXT)")
+        c.executemany("INSERT INTO symbol_master VALUES (?, 'SMALL')", [(s,) for s in src["symbol"].unique()])
+        c.commit(); c.close()
+        got = load_picks(csv, db)
+        assert (got["cap_category"] == "SMALL").all(), f"E: {got['cap_category'].tolist()}"
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+    return "✅ v17.23: delivery % is stored with each day and missing days are refilled (A–E)"
+
+
+def test_g66_v17_23_yield_guard_order_fii_unit():
+    """v17.23: 0.11 % yield shown as 11 %; risk guard refreshed after the scores
+    that read it; FII contract count printed as rupees."""
+    import types
+    import backfill_history as bf
+    import master_funnel as mf
+    from analysis.scoring_engine import ScoringEngine
+
+    # A. source: Rs per share / price, else Yahoo's own percent figure
+    def fetch(**info):
+        yf = types.ModuleType("yfinance")
+        yf.Ticker = lambda s: types.SimpleNamespace(info={"currentPrice": 400.0, **info})
+        old = sys.modules.get("yfinance")
+        sys.modules["yfinance"] = yf
+        try:
+            return bf._fetch_yfinance_data(["AAA"])["AAA"]["div_yield"]
+        finally:
+            sys.modules.pop("yfinance") if old is None else sys.modules.__setitem__("yfinance", old)
+    assert fetch(dividendRate=0.44, dividendYield=99) == 0.11, "A: rate / price"
+    assert fetch(dividendYield=0.11) == 0.11 and fetch() == 0, "A: fallback is already percent"
+
+    # B. master_funnel's own lines, over the whole range
+    block = _source_block("master_funnel.py", "# v17.23: stored in percent and used as it is.", 'stock.setdefault("payout_ratio"')
+    def shown(raw):
+        ns = {"stock": {}, "dy": raw, "_fvn": lambda v: float(v or 0)}
+        exec(compile(block, "mf_dy", "exec"), ns)
+        return ns["stock"]["div_yield"]
+    assert [shown(x) for x in (0.02, 0.11, 0.5, 1.0, 2.24, 13.5, 0, None)] == [0.02, 0.11, 0.5, 1.0, 2.24, 13.5, "—", "—"]
+    src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    assert "_dy_pre" not in src and "_dy_raw * 100" not in src, "B: a second conversion is back"
+
+    # C. guard on fresh data, before the scores that read it
+    s = {"pledge_pct": 25, "altman_z": "—", "beneish_m": -2.5, "risk_flag_active": False}
+    mf._refresh_risk_guard(s)
+    assert s["risk_flag_active"] and s["spike_suppressed"] and s["guard_reasons"] == "Pledge > 20%"
+    base = {"fundamental_score": 70, "technical_score": 70, "early_entry_score": 20, "safety_score": 60, "cap_category": "LARGE"}
+    comp = lambda f: ScoringEngine().calculate_composite_score({**base, "risk_flag_active": f})["composite_score"]
+    assert abs(comp(False) - comp(True) - 10) < .01, "C: the flag must cost 10 points"
+    s = {"pledge_pct": "—", "altman_z": 3.0, "beneish_m": -2.5, "risk_flag_active": True, "spike_suppressed": True}
+    mf._refresh_risk_guard(s)
+    assert not s["risk_flag_active"] and s["guard_reasons"] == "", "C: a stale flag must clear"
+    i = [src.index(x) for x in ("SECTION 5A.5: FORENSICS RE-RUN", "            _refresh_risk_guard(stock)",
+                                'stock["safety_score"] = max', "scoring.calculate_composite_score(stock)\n            stock.update")]
+    assert i == sorted(i), "C: guard must run after the forensics re-run and before the scores"
+    return "✅ v17.23: dividend yield unit, risk-guard order (A–C)"
+
 
 # ════════════════════════════════════════════════════════════════════════
 # RUN
@@ -8141,6 +8348,9 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g61_v17_22_4_closed_in_run_not_shown_as_held_and_subject_matches))
     v14_1_results.append(_run_one_test(test_g62_v17_22_5_run_log_lines_tell_the_truth))
     v14_1_results.append(_run_one_test(test_g63_factor_study_is_honest))
+    v14_1_results.append(_run_one_test(test_g64_v17_23_beta_is_a_beta))
+    v14_1_results.append(_run_one_test(test_g65_v17_23_delivery_history_is_stored))
+    v14_1_results.append(_run_one_test(test_g66_v17_23_yield_guard_order_fii_unit))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))
