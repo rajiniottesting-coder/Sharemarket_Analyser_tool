@@ -181,7 +181,8 @@ def init_all_tables(conn):
             chg_6w          REAL    DEFAULT 0,
             chg_8w          REAL    DEFAULT 0,
             vol_spike_50d   REAL    DEFAULT 0,
-            beta_90d        REAL    DEFAULT 0,
+            beta_90d        REAL    DEFAULT 0,  -- not beta (volatility x 15); no longer read or written
+            beta_1y         REAL,               -- v17.23: regression beta, NULL = not known
             PRIMARY KEY (symbol, date)
         )
     """)
@@ -933,10 +934,12 @@ def compute_technicals(hist):
     }
 
 
-def compute_weekly_momentum(hist):
+def compute_weekly_momentum(hist, market=None):
+    """`market` = daily market returns by date (analysis.market_beta). beta_1y is
+    None when it cannot be computed — never 0 or a volatility figure (v17.23)."""
     if hist is None or len(hist) < 11:
         return {'chg_2w': 0, 'chg_4w': 0, 'chg_6w': 0, 'chg_8w': 0,
-                'vol_spike_50d': 0, 'beta_90d': 1.0}
+                'vol_spike_50d': 0, 'beta_1y': None}
     df   = hist.sort_values('date')
     curr = float(df['close'].iloc[-1])
 
@@ -949,8 +952,8 @@ def compute_weekly_momentum(hist):
     vol_now  = float(df['volume'].iloc[-1])
     vol_50d  = df['volume'].tail(50).mean()
     spike    = round(vol_now / vol_50d, 2) if vol_50d > 0 else 0
-    returns  = df['close'].pct_change().dropna().tail(90)
-    beta     = round(float(returns.std() * 15), 2) if len(returns) > 20 else 1.0
+    from analysis.market_beta import compute_beta
+    beta     = compute_beta(df['date'], df['close'], market)
 
     return {
         'chg_2w':       _chg(11),
@@ -958,7 +961,7 @@ def compute_weekly_momentum(hist):
         'chg_6w':       _chg(31),
         'chg_8w':       _chg(41),
         'vol_spike_50d': spike,
-        'beta_90d':     beta,
+        'beta_1y':      beta,
     }
 
 
@@ -1315,6 +1318,11 @@ def _compute_all_indicators(conn):
     _ti_errors = 0
     _ti_err_samples = []
 
+    # v17.23: real beta needs the market's daily returns (loaded once).
+    from analysis.market_beta import ensure_column, load_market_returns
+    ensure_column(conn)
+    _mkt, _mkt_src = load_market_returns(conn)
+
     for chunk_syms in chunks:
         placeholders = ",".join(["?"] * len(chunk_syms))
         chunk_hist = pd.read_sql(
@@ -1384,7 +1392,7 @@ def _compute_all_indicators(conn):
                     row['symbol'] = sym
                     ti_hist_rows.append(row)
 
-                wm = compute_weekly_momentum(hist)
+                wm = compute_weekly_momentum(hist, _mkt)
                 wm['symbol'] = sym
                 wm['date']   = latest_date
                 wm_rows.append(wm)
@@ -1430,6 +1438,10 @@ def _compute_all_indicators(conn):
     if wm_rows:
         upsert(pd.DataFrame(wm_rows), 'weekly_momentum', conn)
         print(f"   ✅ weekly_momentum: {len(wm_rows)} rows")
+        _b = [w['beta_1y'] for w in wm_rows if w.get('beta_1y') is not None]
+        print(f"   ✅ beta: {len(_b)} of {len(wm_rows)} symbols vs {_mkt_src}"
+              + (f" · median {sorted(_b)[len(_b)//2]:.2f} · below 0.8: "
+                 f"{sum(b < 0.8 for b in _b) / len(_b) * 100:.0f} %" if _b else ""))
 
 
 
