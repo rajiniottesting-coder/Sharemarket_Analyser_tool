@@ -231,7 +231,8 @@ def score_factors(obs: pd.DataFrame) -> pd.DataFrame:
             if sub.empty:
                 good = False
                 continue
-            ic = sub.groupby("date")[[k, "fwd"]].apply(lambda g: g[k].corr(g["fwd"], method="spearman")) * sign
+            ic = sub.groupby("date")[[k, "fwd"]].apply(lambda g: g[k].rank().corr(g["fwd"].rank()))   # Spearman; pandas' own needs scipy, not installed on Actions
+            ic = ic * sign
             pr = sub.groupby("date")[k].rank(pct=True, method="average")
             pr = pr if sign > 0 else 1 - pr
             top, bot = sub[pr > 0.8], sub[pr <= 0.2]
