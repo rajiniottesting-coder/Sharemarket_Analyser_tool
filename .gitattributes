@@ -1,0 +1,2 @@
+# Windows runs .bat files; keep Windows line endings in every checkout
+*.bat text eol=crlf
