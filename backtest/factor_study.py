@@ -11,6 +11,9 @@ not a search:
   Universe   NSE rows, close >= 20, 20-day median turnover >= Rs 1 crore,
              20-day mean delivery >= 40 % (the pipeline's Stage 1 gate),
              ETFs / funds / index products excluded, >= 61 bars of history.
+             The delivery gate applies only on days whose delivery history is
+             stored; other days count for the price-only factors (the first run,
+             28-Dec-2026, had delivery on 12 test dates only and proved nothing).
   Dates      every 5th trading day with a full forward window.
   Entry      NEXT day's open (the first price a reader of the report can get).
   Exit       stop = 3 x ATR-14 %, clamped to 4.5-15 %; Target = 1.5 x stop;
@@ -114,8 +117,11 @@ def build_factors(p: dict) -> tuple[dict, pd.DataFrame, pd.DataFrame, pd.Series]
 
     turnover20 = roll(turn, 20, "median")
     bars = c.notna().rolling(MIN_BARS, min_periods=1).sum()
-    uni = ((c >= MIN_PRICE) & (turnover20 >= MIN_TURNOVER) & (bars >= MIN_BARS * 0.95)
-           & (roll(d, 20) >= MIN_DELIVERY) & atr.notna())
+    uni = (c >= MIN_PRICE) & (turnover20 >= MIN_TURNOVER) & (bars >= MIN_BARS * 0.95) & atr.notna()
+    d20 = roll(d, 20)
+    has_delivery = (d20.notna() & uni).sum(axis=1) >= 0.5 * uni.sum(axis=1)
+    gate = (d20 >= MIN_DELIVERY).to_numpy() | ~has_delivery.to_numpy()[:, None]
+    uni = uni & gate
 
     # Market = equal-weighted mean return of the PREVIOUS day's universe, clipped
     # so one unadjusted split cannot move it.
@@ -274,25 +280,34 @@ def pick_view(picks_csv: str, p: dict, f: dict, uni: pd.DataFrame) -> pd.DataFra
 
 
 def stored_beta_check(db: str, true_beta: pd.Series) -> list[str]:
-    """`weekly_momentum.beta_90d` against a regression beta on the same stocks."""
+    """Old "beta" (volatility x 15) and the live one (analysis/market_beta.py) against
+    this study's 60-day regression beta, on the last day's universe."""
     try:
         conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
         try:
-            w = pd.read_sql("SELECT symbol, date, beta_90d FROM weekly_momentum", conn)
+            from analysis.market_beta import compute_beta, load_market_returns
+            mkt, src = load_market_returns(conn)
+            px = pd.read_sql("SELECT symbol, date, close FROM daily_prices WHERE exchange='NSE' "
+                             "AND close > 0 ORDER BY symbol, date", conn)
+            px = px[px["symbol"].isin(true_beta.index)]
+            old, new = {}, {}
+            for s, g in px.groupby("symbol"):
+                old[s] = g["close"].pct_change().dropna().tail(90).std() * 15
+                new[s] = compute_beta(g["date"], g["close"], mkt)
         finally:
             conn.close()
     except Exception as e:
         return [f"Stored beta not readable: {e}"]
-    w = w.sort_values("date").drop_duplicates("symbol", keep="last").set_index("symbol")["beta_90d"]
-    j = pd.concat([w, true_beta.rename("true")], axis=1).dropna()
-    if j.empty:
-        return ["No overlap between stored and regression beta."]
-    wacc = 6.0 + 5.5 * j["true"].clip(lower=0)
-    return [f"Stocks compared: {len(j)}",
-            f"Stored `beta_90d`: median {j.beta_90d.median():.2f}, below 0.8 for {(j.beta_90d < .8).mean() * 100:.0f} %",
-            f"Regression beta: median {j.true.median():.2f}, below 0.8 for {(j.true < .8).mean() * 100:.0f} %",
-            f"DCF discount rate above the 10 % floor: stored {(6 + 5.5 * j.beta_90d > 10).mean() * 100:.0f} %, "
-            f"regression {(wacc > 10).mean() * 100:.0f} % (median {wacc.clip(lower=10).median():.1f} %)"]
+    j = pd.DataFrame({"old": old, "new": pd.Series(new, dtype=float)}).join(true_beta.rename("true")).dropna()
+    if len(j) < 3:
+        return ["Too few stocks to compare."]
+    out = [f"Stocks compared: {len(j)} · market = {src}"]
+    for k, name in (("old", "Old figure (volatility x 15)"), ("new", "New beta")):
+        rate = 6 + 5.5 * j[k]
+        out.append(f"{name}: median {j[k].median():.2f}, below 0.8 for {(j[k] < .8).mean() * 100:.0f} %, "
+                   f"DCF rate above its 10 % floor for {(rate > 10).mean() * 100:.0f} %, "
+                   f"rank correlation with the 60-day regression beta {j[k].rank().corr(j['true'].rank()):+.2f}")
+    return out
 
 
 def table(df: pd.DataFrame, fmt: dict) -> list[str]:
@@ -311,7 +326,7 @@ def report(p, obs, res, picks, beta_lines) -> str:
     deliv = p["delivery_pct"].notna().sum(axis=1)
     out = ["# Order-flow / volatility factor study", "",
            f"Prices: {c.index[0]} to {c.index[-1]}, {len(c)} trading days, {c.shape[1]} NSE symbols "
-           f"({p['n_funds']} ETF / fund / index symbols left out). Median symbols with delivery % per day: {int(deliv.median())}.",
+           f"({p['n_funds']} ETF / fund / index symbols left out). Days with delivery history: {int((deliv >= 0.5 * c.notna().sum(axis=1)).sum())} of {len(c)}.",
            f"Test: {len(obs):,} simulated trades on {res.attrs['dates']} dates; holdout starts {res.attrs['cut']}.",
            "Rules, factors and the pass rule are fixed in the script's header.", "",
            "Trades on one date share the same market, so the trade count overstates the evidence; "
@@ -324,7 +339,7 @@ def report(p, obs, res, picks, beta_lines) -> str:
             "Top fifth = the predicted good side.", ""]
     for part, title in (("disc", "Discovery"), ("hold", "Holdout")):
         out += [f"### {title}", ""] + table(res, {
-            "Factor": ("factor", ""), "Group": ("group", ""), "IC": (f"{part}_ic", "+.3f"), "t": (f"{part}_t", "+.2f"),
+            "Factor": ("factor", ""), "Group": ("group", ""), "Dates": (f"{part}_dates", ".0f"), "IC": (f"{part}_ic", "+.3f"), "t": (f"{part}_t", "+.2f"),
             "Win % all": (f"{part}_win", ".1f"), "Win % top": (f"{part}_top_win", ".1f"), "Win % bottom": (f"{part}_bot_win", ".1f"),
             "R all": (f"{part}_r", "+.3f"), "R top": (f"{part}_top_r", "+.3f"), "R bottom": (f"{part}_bot_r", "+.3f")}) + [""]
     ok = res[res.passes].factor.tolist()
@@ -338,7 +353,7 @@ def report(p, obs, res, picks, beta_lines) -> str:
             if q is not None:
                 g = by.groupby(q, observed=True).agg(dates=("r", "size"), win=("win", "mean"), r=("r", "mean")).reset_index(names="state")
                 out += [f"### {name}", ""] + table(g, {"State": ("state", ""), "Dates": ("dates", "d"), "Win %": ("win", ".1f"), "Net R": ("r", "+.3f")}) + [""]
-    out += ["## Stored beta check", ""] + [f"- {x}" for x in beta_lines] + [""]
+    out += ["## Beta check", ""] + [f"- {x}" for x in beta_lines] + [""]
     if picks is not None and len(picks):
         cl = picks[picks.outcome != "OPEN"]
         w, lo = cl[cl.pnl_pct > 0], cl[cl.pnl_pct <= 0]
