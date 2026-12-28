@@ -1049,11 +1049,12 @@ def save_fo_data(df: pd.DataFrame, target_date) -> None:
 
 def get_historical_quarter_data(symbols: list) -> dict:
     """
-    Sections 3F, 3K & 4: Quarterly baseline per symbol for QoQ-Δ computation.
+    Sections 3F, 3K & 4: the stored holdings about one quarter ago, per symbol.
 
-    Returns the shareholding snapshot closest to 90 days old for each symbol.
-    If no row exists older than 90 days, returns the oldest available row for
-    that symbol (better than None — at least gives a baseline to compare to).
+    v17.24: the row closest to 90 days old, and only if it is 80-130 days old
+    (analysis/ownership_change.py). Before, a symbol without a 90-day-old row was
+    compared with its OLDEST row, whatever its age, and one with only a very old
+    row with that. No row in the window -> no holdings, so no change is shown.
     """
     import sqlite3
     import pandas as pd
@@ -1065,56 +1066,24 @@ def get_historical_quarter_data(symbols: list) -> dict:
     try:
         placeholders = ", ".join(["?"] * len(symbols))
 
-        # Primary source: shareholding table (has all 4 holding categories)
+        from analysis.ownership_change import BASELINE_MIN_DAYS, BASELINE_MAX_DAYS
         try:
             df = pd.read_sql_query(
                 f"""
-                SELECT sh.symbol, sh.date,
-                       sh.promoter_pct, sh.fii_pct, sh.dii_pct, sh.pledge_pct
-                FROM shareholding sh
-                INNER JOIN (
-                    SELECT symbol, MAX(date) AS md
-                    FROM shareholding
-                    WHERE symbol IN ({placeholders})
-                      AND date <= date('now', '-90 days')
-                    GROUP BY symbol
-                ) lt
-                  ON sh.symbol = lt.symbol AND sh.date = lt.md
+                SELECT symbol, date, promoter_pct, fii_pct, dii_pct, pledge_pct
+                FROM shareholding
+                WHERE symbol IN ({placeholders})
+                  AND date BETWEEN date('now', '-{BASELINE_MAX_DAYS} days')
+                               AND date('now', '-{BASELINE_MIN_DAYS} days')
+                ORDER BY symbol, ABS(julianday('now') - julianday(date) - 90)
                 """,
                 conn, params=symbols,
-            )
+            ).drop_duplicates("symbol")
         except Exception:
             df = pd.DataFrame()
 
-        # Fallback: if no 90-day-old row exists, take the oldest available row
-        # per symbol. This gives SOME baseline even for recently-added stocks.
-        missing = [s for s in symbols if s not in set(df["symbol"]) if not df.empty] \
-                  if not df.empty else list(symbols)
-        if missing:
-            try:
-                placeholders2 = ", ".join(["?"] * len(missing))
-                fallback_df = pd.read_sql_query(
-                    f"""
-                    SELECT sh.symbol, sh.date,
-                           sh.promoter_pct, sh.fii_pct, sh.dii_pct, sh.pledge_pct
-                    FROM shareholding sh
-                    INNER JOIN (
-                        SELECT symbol, MIN(date) AS md
-                        FROM shareholding
-                        WHERE symbol IN ({placeholders2})
-                        GROUP BY symbol
-                    ) lt
-                      ON sh.symbol = lt.symbol AND sh.date = lt.md
-                    """,
-                    conn, params=missing,
-                )
-                if not fallback_df.empty:
-                    df = pd.concat([df, fallback_df], ignore_index=True) \
-                         if not df.empty else fallback_df
-            except Exception:
-                pass
-
-        # Final fallback: v7_intelligence (legacy; no dii_pct so dii_qoq stays 0)
+        # v7_intelligence (legacy): balance-sheet history only. Its holdings are
+        # not used: they come from another source than today's (v17.24).
         still_missing = [s for s in symbols
                          if df.empty or s not in set(df.get("symbol", []))]
         v7_df = pd.DataFrame()
@@ -1160,11 +1129,8 @@ def get_historical_quarter_data(symbols: list) -> dict:
                 if sym in out:
                     continue
                 out[sym] = {
-                    "promoter_pct": float(r.get("promoter_pct", 0) or 0),
-                    "fii_pct":      float(r.get("fii_pct", 0)      or 0),
-                    "dii_pct":      0.0,
-                    "pledge_pct":   float(r.get("pledge_pct", 0)   or 0),
-                    "fii_holding":  float(r.get("fii_pct", 0)      or 0),
+                    "promoter_pct": 0.0, "fii_pct": 0.0, "dii_pct": 0.0,
+                    "pledge_pct": 0.0, "fii_holding": 0.0,
                     "total_debt":   float(r.get("total_debt", 0)   or 0),
                     "networth":     float(r.get("networth", 1)     or 1),
                     "dio":          float(r.get("dio", 0)          or 0),

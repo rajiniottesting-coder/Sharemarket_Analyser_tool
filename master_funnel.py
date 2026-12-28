@@ -1346,57 +1346,10 @@ def run_master_pipeline():
             sym = stock.get("symbol", "")
             h_data = historical_map.get(sym) or {}   # None-safe: key exists with None value
 
-            # v10.4: QoQ deltas show "—" when no historical data, rather than
-            # returning -current% (the bug caused by default=0). Only compute
-            # a real delta when the shareholding table has a prior-quarter row.
-            def _qoq(curr_key, hist_key):
-                cv = stock.get(curr_key, 0)
-                if h_data and hist_key in h_data and h_data[hist_key] is not None:
-                    try:
-                        pv = float(h_data[hist_key])
-                        if pv > 0:   # real historical value available
-                            return round(float(cv) - pv, 2)
-                    except (ValueError, TypeError):
-                        pass
-                return "—"   # no history → can't compute delta
-
-            stock['promoter_qoq'] = _qoq('promoter_pct', 'promoter_pct')
-            stock['fii_qoq']      = _qoq('fii_pct',      'fii_pct')
-            stock['dii_qoq']      = _qoq('dii_pct',      'dii_pct')
-
-            # v10.8: Pledge Direction logic corrected for no-pledge-data case.
-            # Pledge % is always 0 without BSE corporate filings (no free source).
-            # When BOTH current and historical pledge are 0, we have no data to
-            # compare — must show "—" not "STABLE" (which implies measured = no change).
-            # "STABLE" only applies when there's REAL non-zero pledge data that didn't move.
-            #
-            # v13.0: vocabulary aligned with the rest of the codebase. Tooltips,
-            # glossary, ownership_tracker, and scoring_engine.py:180 all use
-            # FALLING/RISING. Pre-v13.0 this block wrote IMPROVING/DETERIORATING
-            # which never matched the FALLING/RISING check in
-            # scoring_engine._has_paid_sentiment, silently breaking the
-            # QoQ-Δ-aware sentiment-informed gate for any stock with real pledge
-            # movement. With v13.0's bulk pledge fetch making pledge_pct
-            # actually populated, this fix matters now.
-            curr_p = stock.get('pledge_pct', 0) or 0
-            prev_p_raw = h_data.get('pledge_pct') if h_data else None
-            try:
-                prev_p_num = float(prev_p_raw) if prev_p_raw is not None else None
-            except (ValueError, TypeError):
-                prev_p_num = None
-
-            if prev_p_num is None:
-                # No historical data at all
-                stock['pledge_dir'] = "—"
-            elif curr_p == 0 and prev_p_num == 0:
-                # No pledge data from any source (yfinance returns 0 permanently)
-                stock['pledge_dir'] = "—"
-            elif curr_p < prev_p_num:
-                stock['pledge_dir'] = "FALLING"
-            elif curr_p > prev_p_num:
-                stock['pledge_dir'] = "RISING"
-            else:
-                stock['pledge_dir'] = "STABLE"
+            # v17.24: holdings are not loaded yet here, so no change can be
+            # computed. Section 5A.4 sets all four once they are.
+            stock['promoter_qoq'] = stock['fii_qoq'] = stock['dii_qoq'] = "—"
+            stock['pledge_dir'] = "—"
 
             # Section 2: Latest Intelligence
             stock["intel_queries"] = fetch_latest_intelligence(
@@ -2625,6 +2578,7 @@ def run_master_pipeline():
         # Placed BEFORE 5A.4 so the QoQ recompute and spike guard see the
         # filled values. Fully non-fatal.
         # ─────────────────────────────────────────────────────────────────────
+        _snap = {}
         _nse_snap_meta = {}   # v17.13.6: always bound; filled if snapshot used
         try:
             from ingestion.nse_snapshot import load_snapshot, apply_snapshot
@@ -2637,99 +2591,37 @@ def run_master_pipeline():
                                   "pledge_n": len(_snap.get("pledge", {}) or {}),
                                   "share_n":  len(_snap.get("shareholding", {}) or {})}
                 print(f"   📌 NSE snapshot applied to blanks: pledge {_sc['pledge']} · "
-                      f"DII {_sc['dii']} · FII {_sc['fii']} · promoter {_sc['promoter']}")
+                      f"DII {_sc['dii']} · FII {_sc['fii']} · promoter % from the NSE filing: {_sc['promoter']}")
         except Exception as _snape:
             print(f"   ⚠️  NSE snapshot fallback skipped (non-fatal): {_snape}")
 
         # ─────────────────────────────────────────────────────────────────────
-        # SECTION 5A.4: QoQ RECOMPUTE (v10.9)
-        # The first _qoq() pass at line ~544 runs BEFORE Section 5 shareholding
-        # enrichment. At that point stock['promoter_pct']=0 (not yet populated),
-        # so delta = 0 - historical = -historical, producing the "-current%" bug.
-        # Now that Section 5 has loaded real promoter_pct / fii_pct / dii_pct
-        # values, recompute QoQ deltas honestly. historical_map is still in scope.
+        # SECTION 5A.4: OWNERSHIP CHANGES (v17.24)
+        # All holdings are loaded now. One module sets promoter / FII / DII QoQ
+        # and the pledge direction, each only between two figures from the same
+        # source about a quarter apart (analysis/ownership_change.py). Before,
+        # promoter QoQ compared an NSE filing with a Yahoo estimate, FII QoQ
+        # could use a baseline of any age, and the pledge direction was computed
+        # in Section 3, before today's pledge % existed.
         # ─────────────────────────────────────────────────────────────────────
-        print("🔄 [Section 5A.4] Recomputing Pro/FII/DII QoQ deltas with enriched current values...")
-        _qoq_fixed = 0
-        for stock in final_100_list:
-            _sym = stock.get("symbol", "")
-            _hd = historical_map.get(_sym) or {}
-            if not _hd:
-                continue
-
-            def _qoq_v109(curr_key, hist_key):
-                cv_raw = stock.get(curr_key, 0)
-                try:
-                    cv = float(cv_raw) if cv_raw not in (None, "", "—") else 0.0
-                except (ValueError, TypeError):
-                    cv = 0.0
-                if hist_key in _hd and _hd[hist_key] is not None:
-                    try:
-                        pv = float(_hd[hist_key])
-                        if pv > 0 and cv > 0:
-                            return round(cv - pv, 2)
-                    except (ValueError, TypeError):
-                        pass
-                return "—"
-
-            _new_pqoq = _qoq_v109("promoter_pct", "promoter_pct")
-            _new_fqoq = _qoq_v109("fii_pct",      "fii_pct")
-            _new_dqoq = _qoq_v109("dii_pct",      "dii_pct")
-
-            # v10.15 FIX #5: Only overwrite with new value if it's real.
-            # Otherwise, clean the old 0.0 literal (from shareholding table's
-            # backfill default) to "—". The prior >10 threshold only caught
-            # the -current bug from v10.4; a literal 0 from the DB still
-            # leaked through and displayed as "0" for 83/86 stocks.
-            #
-            # Three valid display states now:
-            #   "—"         = no history OR current unavailable (honest)
-            #   real number = measured QoQ delta (may be 0 if genuine no-change)
-            # Because the shareholding backfill always writes 0.0 (yfinance can't
-            # produce real QoQ), treating it as missing is the correct semantic.
-            _old_pqoq = stock.get("promoter_qoq")
-            if _new_pqoq != "—":
-                stock["promoter_qoq"] = _new_pqoq
-                _qoq_fixed += 1
-            elif isinstance(_old_pqoq, (int, float)):
-                # No real delta computable — mark as unknown regardless
-                # of whether the bogus stored value was 0 or large.
-                stock["promoter_qoq"] = "—"
-
-            _old_fqoq = stock.get("fii_qoq")
-            if _new_fqoq != "—":
-                stock["fii_qoq"] = _new_fqoq
-            elif isinstance(_old_fqoq, (int, float)):
-                stock["fii_qoq"] = "—"
-
-            _old_dqoq = stock.get("dii_qoq")
-            if _new_dqoq != "—":
-                stock["dii_qoq"] = _new_dqoq
-            elif isinstance(_old_dqoq, (int, float)):
-                stock["dii_qoq"] = "—"
-        print(f"   ✅ QoQ recompute: {_qoq_fixed} stocks got real deltas "
-              f"(others show '—' — no history in shareholding table yet)")
+        try:
+            from analysis.ownership_change import apply_ownership_changes
+            _own = apply_ownership_changes(
+                final_100_list, historical_map,
+                (_snap or {}).get("shareholding"), target_date)
+            print(f"👥 [Section 5A.4] Ownership changes: promoter {_own['promoter']} (NSE filings) · "
+                  f"FII {_own['fii']} (Yahoo, about 90 days apart) · pledge direction "
+                  f"{_own['pledge']} of {len(final_100_list)} stocks — the rest show —")
+        except Exception as _owe:
+            print(f"   ⚠️  Ownership changes skipped (non-fatal): {_owe}")
 
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 5A.4b — v10.15 POST-RECOMPUTE CLEANUP (FIX #5/#6)
         # ─────────────────────────────────────────────────────────────────────
-        # Stocks with NO entry in historical_map skip the 5A.4 loop entirely
-        # (line 1582 `if not _hd: continue`). They still carry the Section-3
-        # default QoQ of 0.0 (stored by backfill as literal 0 when yfinance
-        # can't supply real QoQ). Also: pledge_pct and dii_pct are always 0
-        # on free-tier (no BSE filings / NSE blocked) and should display "—"
-        # not 0 to distinguish "unknown" from "real zero-pledge / real zero-DII".
-        # This loop doesn't touch real values — only normalizes 0 → "—" for
-        # the fields we know the free data source can never populate honestly.
+        # pledge_pct and dii_pct are 0 when no source had them; show "—", not a
+        # measured zero. (The QoQ part of this block moved to 5A.4 in v17.24:
+        # a 0 there is now a real "no change".)
         for stock in final_100_list:
-            # v10.15 FIX #5: residual zero cleanup for QoQ deltas.
-            # If still a bare 0/0.0 after 5A.4, the source was the bogus
-            # backfill literal — show "—".
-            for _qk in ("promoter_qoq", "fii_qoq", "dii_qoq"):
-                _v = stock.get(_qk)
-                if isinstance(_v, (int, float)) and float(_v) == 0.0:
-                    stock[_qk] = "—"
-
             # v10.15 FIX #6: honest display for known-unavailable fields.
             # Pledge %: NSE pledge data reaches the cloud run only through the
             # weekly local snapshot (Section 5A.3b, ≤ 14 days old).
