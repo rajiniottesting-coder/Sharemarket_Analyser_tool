@@ -2612,7 +2612,7 @@ def run_master_pipeline():
         # SECTION 5A.3b (v17.13): NSE SNAPSHOT FALLBACK for pledge / DII / FII
         # NSE serves a residential IP (your laptop: 200 OK) but blocks GitHub's
         # datacenter IPs, so the live pledge/shareholding calls above return
-        # nothing on Actions. fetch_nse_local.py (scheduled on your machine)
+        # nothing on Actions. fetch_nse_local.py (run by hand on your machine)
         # commits data/nse_snapshot.json; here it is validated (schema +
         # freshness ≤ 14d) and used ONLY to fill values still blank after the
         # live attempts. Live data is never overwritten. Missing / stale /
