@@ -34,13 +34,13 @@ Single-user personal research tool. No UI, no server to manage. Runs on GitHub A
 - **7 Fair-Value models** per stock — DCF, Graham, PE, PB, EV/EBITDA, DDM, PEG — weighted into a Composite Fair Value with a Margin-of-Safety gate and sector-alias normalisation.
 - **Composite score /100** from five sub-scores (fundamental 35 · technical 30 · early-entry 15 · sentiment 10 · safety 10), cap-adjusted verdicts, confidence dots (●●● / ●●○ / ●○○), and a distinct **OVERVALUED** verdict.
 - **Market-regime gate** — Gold picks are suppressed only when the Nifty is **more than 2% below** its 20-day SMA (a tolerance band, so early-recovery days are not mistaken for downtrends).
-- **15-condition Gold filter** — BUY verdict, score, MoS, storm, RSI, balance-sheet health, pledge, spike suppression, Altman Z, earnings quality, interest cover, ROE, PEG, 3-day momentum and sector cycle must *all* pass. When the sheet is empty, the run log names the gate that emptied it (v17.20).
+- **16-condition Gold filter** — BUY verdict, score, MoS, storm, RSI, balance-sheet health, pledge, spike suppression, Altman Z, earnings quality, interest cover, ROE, PEG, 3-day momentum, sector cycle and a Quick Pick label other than plain DEEP VALUE must *all* pass. When the sheet is empty, the run log names the gate that emptied it (v17.20).
 - **Regime-aware stop & target** — ATR-based stop-loss scaled by horizon, sector and the stock's own volatility regime; a single **Target = regime multiplier × SL** (1.3× calm · 1.5× normal · 1.8× volatile).
 - **News & catalyst intelligence** — recent headlines per stock are read by an LLM that returns a sentiment verdict, a catalyst, a risk and results tone. Insider buy/sell, bulk-deal and regulatory flags are kept only when the model quotes the headline behind them (enforced in code); the prompt also forbids any number that does not appear in a headline. Feeds the sentiment sub-score.
 - **Real NSE pledge / promoter data** — fetched from a residential IP by a one-click local job (`fetch_nse_now.bat`, about once a week), committed as a validated, timestamped snapshot, and used by the cloud pipeline only when fresh (≤ 14 days).
 - **Outcome tracking** — every Gold pick is logged with entry / SL / Target and walked forward daily until it hits target, stop, trailing stop or expiry. Exits are booked as a trader could have filled them: at the level, or at the day's open when the stock gaps through it (v17.21). The 🎯 Performance sheet reports hit rates, speed, breakdowns (incl. by rule version), risk-adjusted returns, continuation after exit, and a survivorship audit.
 - **Replay of every pick** — `backtest/replay_picks.py` (manual workflow *Gold_Pick_Replay*) re-walks all logged picks on real prices with the live exit model and scores four entry rules fixed in advance (trend, market regime, re-entry cooldown, MoS cap), so a strategy change is decided on evidence (v17.21). Since v17.22 it counts a stock once while it is held (as the live tracker does), reports results in R (P&L ÷ stop distance) with a significance test, and re-summarises a downloaded result with `--from-csv`.
-- **DEEP VALUE on probation** — the first replay (23-Nov-2026) found Gold picks labelled DEEP VALUE (margin of safety above 25 % with no early-entry signal) lost 17.2 R on 32 closed trades while all other picks made 6.0 R on 13; re-run on the corrected price dates (24-Nov-2026) DEEP VALUE lost 15.4 R on 34 and the others were unchanged. They still pass the 15 gates and are still logged and tracked, but since v17.22 the Gold sheet, Trade Summary and Delivery Preview show them apart as *on probation — tracked, not recommended*. The Performance sheet tracks DEEP VALUE vs the rest on picks from 23-Nov-2026 and applies a decision rule fixed in advance after 30 closes.
+- **DEEP VALUE left out of Gold, and measured** — picks labelled plain DEEP VALUE (margin of safety above 25 % with no early-entry signal) won 29 % of 42 closed trades and lost 14.8 R; all other picks won 67 % of 21 (replay of 28-Dec-2026). On probation since v17.22, they are no longer Gold picks since v17.24. Stocks that pass the other 15 conditions are still tracked as a comparison group, and the Performance sheet shows two tables: did the change help, and should DEEP VALUE come back (rule fixed in advance, after 30 closes).
 - **Price bars dated by trading day** — until v17.22 each run stored its price bars under the GitHub runner's date (UTC), so most bars since late August sat one day late and the tracker's first bar after a pick was the pick day's own bar. Bars are now stored under the trading day; a one-time repair re-dates the stored history (logged in `price_date_repair_log`) and every closed pick is re-checked once on the corrected bars.
 - **Shadow trailing stop** — a regime-aware Chandelier stop runs in parallel with the live exit, purely observationally, from the first day and until its own exit, so a better exit rule can be adopted on evidence rather than intuition.
 - **Bearish-regime resilience watchlist** — on bearish days, stocks up ≥ 5% that are outperforming the Nifty are logged (reference only, never auto-bought) so strength is not lost while Gold is suppressed.
@@ -62,7 +62,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (identical to the scheduled run)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (119 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (122 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -94,8 +94,9 @@ Sharemarket_Analyser_tool/
 │   ├── forensics_engine.py       Altman Z + Beneish M + ND/EBITDA + CCC
 │   ├── fundamental_engine.py     Graham, PEG, Piotroski F-Score
 │   ├── news_sentiment.py         Headlines → LLM → evidenced facts (sentiment, insider, bulk, regulatory)
-│   ├── deep_value_probation.py   DEEP VALUE probation: label test, R, forward-test decision rule (v17.22)
-│   ├── ownership_tracker.py      Promoter / FII / DII QoQ trends
+│   ├── deep_value_probation.py   DEEP VALUE: label test, R, forward-test rule, before/since comparison (v17.22, v17.24)
+│   ├── ownership_tracker.py      Promoter / FII / DII trend labels
+│   ├── ownership_change.py       Promoter / FII / pledge changes, one source each (v17.24)
 │   ├── spike_screener.py         6-trigger spike score
 │   ├── early_detection_engine.py 12-signal early-entry score
 │   ├── bs_engine.py              Balance-sheet health audit
@@ -264,8 +265,8 @@ Section 3       Per-stock overlays — valuation, forensics, capital allocation,
                 ownership trends, growth quality, anti-trigger guard, rotation
 Section 4B      NSE fundamentals + shareholding refresh (top 100)
 Section 5       DB enrichment — technicals, fundamentals, weekly momentum
-Section 5A.3b   NSE snapshot fallback — pledge / promoter for blanks (≤ 14d old)
-Section 5A.4    QoQ recompute — promoter / FII / DII deltas
+Section 5A.3b   NSE snapshot fallback — pledge for blanks, promoter % from the filing (≤ 14d old)
+Section 5A.4    Ownership changes — promoter (NSE filings), FII, pledge direction
 Section 5A.5    Forensics re-run — Altman Z, Beneish M, earnings quality
 Section 5A.6    News & catalyst extraction (LLM) — before scoring
 Section 5B      Fair-value engine — 7 models + composite FV + MoS
@@ -306,12 +307,13 @@ Composite = Fund×0.35 + Tech×0.30 + EE×0.15 + Sent×0.10 + Safe×0.10
   ↓
 Market-regime gate — suppressed if Nifty is > 2% below its 20-day SMA
   ↓
-Gold filter — ALL 15 must pass
+Gold filter — ALL 16 must pass
    1 BUY verdict          6 BS health ≠ ALERT       11 Int Coverage ≥ 1.5×
    2 Score ≥ 70           7 Pledge ≤ 10%            12 ROE ≥ 10%
    3 15% ≤ MoS ≤ 100%     8 not spike-suppressed    13 PEG ≤ 8
    4 Storm ≥ 5            9 Altman Z ≥ 1.8          14 3-day ROC ≥ 0
    5 RSI ≤ 70            10 Earn Quality ≠ LOW      15 sector cycle OK
+  16 Quick Pick label is not plain DEEP VALUE (v17.24)
   ↓
 ⭐ Gold – Early Movers
 ```
@@ -357,10 +359,10 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 ## Excel output — 8 sheets
 
 1. **📊 Full Dashboard** — up to 100 stocks × 126 columns (fewer when ETF/fund leakers are pruned). Row 2 states the header colour legend and the NSE snapshot's fetch time and age. AI analyst notes are not on this sheet — they appear on the Gold sheet and, for open positions, in the Performance sheet's AI Card column. News columns include Key Catalyst, News Sentiment, Primary Risk, *Insider (news)*, *Bulk Deal* and *Reg Flag*. Red headers mark the few columns that genuinely have no free source.
-2. **⭐ Gold – Early Movers** — the 15-condition filter; row 2 shows the criteria and, on bearish days, the suppression notice. Recommended picks first; DEEP VALUE picks below them in a muted **🧪 On probation — tracked, not recommended** block (v17.22). Below it, the **Bearish-Regime Standouts** watchlist (or a greyed *Recent Resilience* strip on bullish days).
+2. **⭐ Gold – Early Movers** — the 16-condition filter; row 2 shows the criteria and, on bearish days, the suppression notice. One line below the picks names the stocks left out only because of the DEEP VALUE label (v17.24). Below it, the **Bearish-Regime Standouts** watchlist (or a greyed *Recent Resilience* strip on bullish days).
 3. **📊 Trade Summary** — Entry range / Stop Loss / Target / R:R / horizon / risk level for Gold picks (one value per header since v17.21).
 4. **🔔 Alert Log** — today's score vs the previous trading date's (also on a second run the same day, v17.21) with an action label (`SCORE DEGRADED` fires only on a genuine ≥ 3-point drop; weak-but-stable names show `LOW SCORE`).
-5. **📱 Delivery Preview** — WhatsApp / email text preview; the count and top pick come from recommended picks only, with the probation count beside them (v17.22); the subject line shown is the one actually sent (v17.22.4).
+5. **📱 Delivery Preview** — WhatsApp / email text preview; the subject line shown is the one actually sent (v17.22.4).
 6. **🎯 Performance** — in sheet order: headline metrics (Target hit / SL / Expired / Trail SL), speed metrics, diagnostic breakdowns (score band · archetype · sector · horizon · rule version), closed positions, risk-adjusted returns (Sharpe · Sortino · Calmar · drawdown duration), open positions (original SL, Target, trailing-lock state, regime, suggested allocation, Score Band, Archetype, Sector and an **AI Card** per held stock), missed-runup diagnostic, continuation audit, shadow exit comparison and survivorship audit. A banner warns until 30 positions have closed.
 7. **📖 Glossary** — column definitions.
 8. **📖 Tooltip Reference** — every header tooltip in one place.
@@ -384,7 +386,7 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 |---|---|---|
 | DII % / DII QoQ Δ | NSE's free endpoints expose promoter vs public only; the DII split exists only inside per-filing XBRL | Shown as `—`; never derived from the public bucket |
 | Pledge % | NSE blocks cloud runners | Filled from the local snapshot (≤ 14 days old); `—` if the snapshot is stale |
-| Pledge Direction | Quarter-over-quarter comparison needs ≥ 90 days of stored pledge history | Real history began 17-Sep-2026 → expected to populate from mid-December 2026 |
+| Pledge Direction | Quarter-over-quarter comparison needs ≥ 90 days of stored pledge history | Real history began 17-Sep-2026; correct since v17.24 (before, every such stock read FALLING) |
 | Order-book / tender data (OB/Bill, Pipeline Vis, L1 Wins, L1 Est, New Mkt Entry) | No free structured source | Remain empty |
 | SEBI Flags | No free structured source | Empty; the *Reg Flag* news column catches regulatory actions that make headlines |
 | Current / Quick ratio, some CAGRs | yfinance coverage gaps for Indian stocks | Partial coverage |
@@ -404,6 +406,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.24** | **Three fixes from the December audit.** (1) Plain DEEP VALUE no longer enters Gold; such stocks are tracked apart as a comparison group and two Performance tables show whether the change helps. Open positions and history keep their dates and levels. (2) ETFs and fund units are recognised by ISIN (INF…) at Stage 1 instead of being removed after taking 8–9 of the 100 places; companies whose ticker or price looked like a fund are no longer dropped. (3) Ownership changes compare one source, one quarter apart: promoter from two NSE filings (it compared a filing with a Yahoo estimate), FII from two Yahoo figures 80–130 days apart; pledge direction no longer reads FALLING for every pledged stock. Promoter % shows the NSE filing. New picks carry rule version v17.24. Guards G68–G70. |
 | **v17.23.1** | **NSE pledge fetch: one click, no scheduled task.** The fetches of 21-Dec and 28-Dec-2026 were saved on the laptop but never reached GitHub: the download step worked and only the push failed, and every push ran with the GitHub sign-in window disabled. `fetch_nse_now.bat` now allows that window when the quiet push fails, stops early on a wrong branch, undoes a failed rebase, says DONE only when the data is on GitHub, and shows how long the data lasts. It also no longer runs stray lines when `git pull` replaces the bat while it is running. No scoring, gate or report number changed. Guard G67. |
 | **v17.23** | **Beta is a real beta; delivery history is stored; tiny dividend yields are no longer shown 100× too high.** Audit of 28-Dec-2026. (1) "Beta" was volatility × 15 and came out below 0.8 on 1,884 of 1,912 dashboard rows, so nearly every stock collected the defensive Storm +2 and Safety +5 and the DCF rate sat on its 10 % floor. It is now a regression beta against the Nifty 50; unknown shows "—" and counts as 1.0. (2) Every daily-saved price bar had delivery % = 0; new days store it and missing days are refilled. (3) Yields below about 0.13 % were multiplied by 100 (KEI 0.11 % shown as 11 %), which also earned Storm +1 and a dividend-model value. (4) The pledge / Altman / Beneish risk guard now runs before the scores that use it. (5) The report's FII figure is a contract count, not ₹ Cr. New picks carry rule version v17.23. Also adds the order-flow / volatility factor study (`backtest/factor_study.py`). Guards G63–G66 |
 | **v17.22.5** | **Run-log lines tell the truth; ETF rows are not sent to the news LLM.** From the full 27-Nov run log: the news "not informed" line showed only its 4 most common reasons (82 of 84 stocks), so a failed LLM call could hide there — it now lists every reason, counts failed calls and names the stocks; rows already flagged as ETF / fund (8 on 26-Nov, pruned before the Excel) are no longer sent to the news LLM; the stale NSE-snapshot warning printed twice (`quiet` now silences it); the Stage 3 line no longer prints an empty `Verdicts: {}`; Section 1.5 counts the stored symbols from the DB instead of 8,711 − N; the workflow sets `PYTHONUNBUFFERED=1` so each log line carries its real time (11 minutes of output arrived in one burst). Scores, picks and the Excel are unchanged. New guard G62 (12 mutants, all killed); suite 114/114 on Linux, Windows-like and Python 3.11 with production's libraries. |
