@@ -6101,9 +6101,140 @@ def test_g47_v17_20_1_partial_nse_fetch_keeps_previous_snapshot():
     assert 'from ingestion.nse_snapshot import load_snapshot' in src, \
         "G: 'usable previous' must use the pipeline's load_snapshot rule"
     bat = open(_src_path('fetch_nse_now.bat'), encoding='utf-8').read()
-    assert '"%RC%"=="3"' in bat, "H: fetch_nse_now.bat must explain exit code 3"
+    assert '"!RC!"=="3"' in bat, "H: fetch_nse_now.bat must explain exit code 3"
     return ("\u2705 v17.20.1: a partial NSE fetch keeps the previous snapshot "
             "(exit 3); stale/missing previous still gets fresh partial data")
+
+
+def test_g67_v17_23_1_adhoc_nse_fetch_really_reaches_github():
+    """v17.23.1: the NSE fetch is run by hand (no scheduled task), so the bat must
+    get the data to GitHub or say plainly that it did not.
+
+    On 21-Dec and 28-Dec-2026 the fetch worked, the commit and rebase worked, and
+    only the push failed: every push ran with the GitHub sign-in window disabled.
+    Uses real git repositories; a pre-push hook plays "sign-in needed" by refusing
+    any push made with GCM_INTERACTIVE=Never.
+      A. sign-in needed, --push alone    -> exit 1, nothing on the remote
+      B. sign-in needed, --interactive   -> exit 0, A's stuck commit goes up too,
+                                            on top of a commit made meanwhile
+      C. every push refused              -> exit 1 and never says "pushed"
+      D. another branch checked out      -> exit 1 before the 4-minute fetch
+      E. other staged / edited files stay out of the commit and are not lost
+      F. a rebase conflict               -> exit 1, no half-finished rebase left
+      G. the bat allows sign-in, and is one block (the pull may replace it mid-run)
+    """
+    import importlib.util, tempfile, shutil, subprocess as _sp, json as _json
+    import datetime as _d, contextlib, io
+    spec = importlib.util.spec_from_file_location('fnl_g67', _src_path('fetch_nse_local.py'))
+    fnl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fnl)
+    root = tempfile.mkdtemp(prefix='g67_')
+    lap, other, rem = (os.path.join(root, n) for n in ('laptop', 'other', 'remote.git'))
+    argv, calls = sys.argv, []
+
+    def git(cwd, *a):
+        r = _sp.run(['git', '-C', cwd, *a], capture_output=True, text=True,
+                    encoding='utf-8', errors='replace')
+        assert r.returncode == 0, f"git {a}: {r.stdout}{r.stderr}"
+        return r.stdout.strip()
+
+    def write(cwd, rel, text):
+        full = os.path.join(cwd, *rel.split('/'))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(text)
+
+    def hook(body):
+        path = os.path.join(lap, '.git', 'hooks', 'pre-push')
+        write(lap, '.git/hooks/pre-push', '#!/bin/sh\n' + body + '\n')
+        os.chmod(path, 0o755)
+
+    def run(n, *flags):
+        snap = {"version": 1, "fetched_at": _d.datetime.now().astimezone().isoformat(timespec='seconds'),
+                "source": "g67", "pledge": {f"P{i}": 1.0 for i in range(n)},
+                "shareholding": {f"S{i}": {"promoter_pct": 50.0} for i in range(n)}}
+        fnl.fetch_snapshot = lambda: calls.append(n) or snap
+        sys.argv = ['fetch_nse_local.py', *flags]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = fnl.main()
+        return rc, out.getvalue()
+
+    def on_remote():
+        return len(_json.loads(git(rem, 'show', 'main:data/nse_snapshot.json')).get('pledge', {}))
+
+    try:
+        _sp.run(['git', 'init', '-q', '--bare', rem], check=True, capture_output=True)
+        git(rem, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+        for d in (lap, other):
+            _sp.run(['git', 'clone', '-q', rem, d], check=True, capture_output=True)
+            for k, v in (('user.email', 'g67@example.com'), ('user.name', 'g67'),
+                         ('commit.gpgsign', 'false'), ('core.autocrlf', 'false')):
+                git(d, 'config', k, v)
+        git(lap, 'checkout', '-q', '-B', 'main')
+        write(lap, 'data/nse_snapshot.json', '{}\n')
+        write(lap, 'notes.txt', 'one\n')
+        git(lap, 'add', '-A'); git(lap, 'commit', '-q', '-m', 'init')
+        git(lap, 'push', '-q', '-u', 'origin', 'main')
+        git(other, 'pull', '-q', 'origin', 'main')
+        git(other, 'checkout', '-q', '-B', 'main', 'origin/main')
+        fnl._HERE = lap
+        fnl.SNAPSHOT_PATH = os.path.join(lap, 'data', 'nse_snapshot.json')
+
+        need_sign_in = '[ "$GCM_INTERACTIVE" = "Never" ] && { echo "fatal: Authentication failed" >&2; exit 1; }\nexit 0'
+        hook(need_sign_in)
+        write(lap, 'staged.txt', 'mine\n'); git(lap, 'add', 'staged.txt')
+        write(lap, 'notes.txt', 'edited\n')
+        rc, log = run(3, '--push')
+        assert rc == 1 and on_remote() == 0 and 'pushed' not in log, f"A: rc={rc} {log}"
+        assert 'fetch_nse_now.bat' in log, f"A: must say how to sign in: {log}"
+
+        write(other, 'keepalive.txt', 'x\n'); git(other, 'add', '-A')
+        git(other, 'commit', '-q', '-m', 'keep-alive'); git(other, 'push', '-q', 'origin', 'main')
+        rc, log = run(5, '--push', '--interactive')
+        assert rc == 0 and on_remote() == 5 and 'pushed' in log, f"B: rc={rc} {log}"
+        subjects = git(rem, 'log', '--format=%s', 'main').splitlines()
+        assert [x[:27] for x in subjects].count('chore(nse-snapshot): pledge') == 2 \
+            and 'keep-alive' in subjects, f"B: {subjects}"
+        last = _d.datetime.now().astimezone() + _d.timedelta(days=14)
+        assert f"{last:%d-%b-%Y}" in log, f"B: must say how long the data lasts: {log}"
+
+        files = set(git(rem, 'log', '--format=', '--name-only', 'main').split())
+        assert 'staged.txt' not in files, "E: another staged file was published"
+        assert open(os.path.join(lap, 'staged.txt')).read() == 'mine\n' \
+            and open(os.path.join(lap, 'notes.txt')).read() == 'edited\n', "E: local edits lost"
+
+        hook('exit 1')
+        rc, log = run(6, '--push', '--interactive')
+        assert rc == 1 and on_remote() == 5 and '\U0001f680' not in log, f"C: rc={rc} {log}"
+
+        git(lap, 'checkout', '-q', '-b', 'feature')
+        before = len(calls)
+        rc, log = run(7, '--push', '--interactive')
+        assert rc == 1 and len(calls) == before and 'feature' in log, f"D: rc={rc} {log}"
+        git(lap, 'checkout', '-q', 'main')
+
+        hook(need_sign_in)
+        git(other, 'pull', '-q', '--rebase', 'origin', 'main')
+        write(other, 'data/nse_snapshot.json', '{"other": 1}\n')
+        git(other, 'commit', '-q', '-am', 'clash'); git(other, 'push', '-q', 'origin', 'main')
+        rc, log = run(8, '--push', '--interactive')
+        assert rc == 1 and '\U0001f680' not in log, f"F: rc={rc} {log}"
+        assert git(lap, 'rev-parse', '--abbrev-ref', 'HEAD') == 'main', "F: rebase left half finished"
+        assert open(os.path.join(lap, 'notes.txt')).read() == 'edited\n', "F: local edits lost"
+    finally:
+        sys.argv = argv
+        shutil.rmtree(root, ignore_errors=True)
+
+    lines = open(_src_path('fetch_nse_now.bat'), encoding='ascii').read().splitlines()
+    code = [x for x in lines if x.strip() and not x.upper().startswith('REM')]
+    start = code.index('(')
+    assert code[-1] == ')' and start <= 4, "G: everything after the cd must be one block"
+    body = ' '.join(code[start:])
+    assert '--push --interactive' in body and 'pause' in body and 'exit /b !RC!' in body, "G: bat body"
+    assert '%RC%' not in body and '%ERRORLEVEL%' not in body, "G: %VAR% is read before the fetch runs"
+    assert '*.bat text eol=crlf' in open(_src_path('.gitattributes')).read(), "G: Windows line endings"
+    return ("\u2705 v17.23.1: the ad hoc NSE fetch signs in when needed, sends stuck "
+            "commits, and never reports an upload that did not happen")
 
 
 def test_g11_tracker_invoked_from_master_funnel():
@@ -8351,6 +8482,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g64_v17_23_beta_is_a_beta))
     v14_1_results.append(_run_one_test(test_g65_v17_23_delivery_history_is_stored))
     v14_1_results.append(_run_one_test(test_g66_v17_23_yield_guard_order_fii_unit))
+    v14_1_results.append(_run_one_test(test_g67_v17_23_1_adhoc_nse_fetch_really_reaches_github))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))
