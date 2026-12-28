@@ -7863,6 +7863,79 @@ def test_g62_v17_22_5_run_log_lines_tell_the_truth():
     shutil.rmtree(tmp, ignore_errors=True)
     return "✅ v17.22.5: run-log lines are accurate — all news reasons + failures, one snapshot line, real counts (A–E)"
 
+
+def test_g63_factor_study_is_honest():
+    """backtest/factor_study.py: fills like the live tracker, never reads a bar
+    after the pick date, refuses unadjusted splits, and its workflow is read-only."""
+    import numpy as np, sqlite3, yaml
+    import backtest.factor_study as fs
+
+    # A. fills: entry 100, ATR 2 % -> stop 94, Target 109; 0.25 % cost
+    def trade(bars):
+        pad = [(100, 100, 100, 100)] * (fs.HOLD - len(bars))
+        rows = [(100, 100, 100, 100)] + list(bars) + pad
+        pan = {k: pd.DataFrame({"A": [float(b[i]) for b in rows]}) for i, k in enumerate(("open", "high", "low", "close"))}
+        r = fs.simulate(pan, pd.DataFrame({"A": [2.0] * len(rows)}), 0, np.array([0])).iloc[0]
+        return r["pnl"], r["why"]
+    for bars, pnl, why in (([(100, 110, 99, 108)], 8.75, "TARGET"), ([(100, 110, 93, 100)], -6.25, "SL"),
+                           ([(100, 101, 99, 100), (90, 91, 89, 90)], -10.25, "SL"),
+                           ([(100, 101, 99, 100), (112, 113, 111, 112)], 11.75, "TARGET"), ([], -0.25, "TIME")):
+        got = trade(bars)
+        assert abs(got[0] - pnl) < 1e-9 and got[1] == why, f"A: {bars} -> {got}, want {pnl, why}"
+    assert trade([(100, 101, 99, 100), (50, 51, 49, 50)])[0] != trade([])[0] and \
+        np.isnan(trade([(100, 101, 99, 100), (50, 51, 49, 50)])[0]), "A: an unadjusted split must be dropped"
+
+    # B. no look-ahead + ETF / BSE rows excluded, on a small DB
+    tmp = _tempfile.mkdtemp(prefix="g63_")
+    db = os.path.join(tmp, "p.db")
+    rng = np.random.default_rng(5)
+    days = pd.bdate_range("2026-01-01", periods=160).strftime("%Y-%m-%d")
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("CREATE TABLE daily_prices (symbol, date, exchange, open REAL, high REAL, low REAL, close REAL, volume REAL, delivery_pct REAL)")
+        for s in [f"S{i:02d}" for i in range(12)] + ["NIFTYBEES"]:
+            c = 100 * np.exp(np.cumsum(rng.normal(0, .015, len(days))))
+            conn.executemany("INSERT INTO daily_prices VALUES (?,?,?,?,?,?,?,?,?)",
+                             [(s, d, "NSE", x, x * 1.01, x * .985, x, 1e6, 55.0) for d, x in zip(days, c)])
+        conn.execute("INSERT INTO daily_prices VALUES ('S00', ?, 'BSE', 1, 1, 1, 1, 1, 1)", (days[5],))
+        conn.commit()
+    finally:
+        conn.close()
+    p = fs.load_panel(db)
+    assert "NIFTYBEES" not in p["close"].columns and p["n_funds"] == 1, "B: ETF left in the universe"
+    assert p["close"].loc[days[5], "S00"] > 10, "B: a BSE row was read"
+    f, uni, _, _ = fs.build_factors(p)
+    assert uni.iloc[-1].all(), "B: liquid stocks with history must be in the universe"
+    q = {k: (v.copy() if hasattr(v, "copy") else v) for k, v in p.items()}
+    for k in ("open", "high", "low", "close", "volume", "delivery_pct"):
+        q[k].iloc[131:] *= rng.uniform(.5, 2, q[k].iloc[131:].shape)
+    g, uni2, _, _ = fs.build_factors(q)
+    for k in fs.FACTORS:
+        d = (f[k].iloc[:131] - g[k].iloc[:131]).abs().max().max()
+        assert not d > 1e-9 and f[k].iloc[130].notna().any(), f"B: {k} reads the future or is empty ({d})"
+    assert (uni.iloc[:131] == uni2.iloc[:131]).all().all(), "B: the universe reads the future"
+
+    # C. the pass rule needs BOTH halves: an effect that dies in the holdout fails
+    def obs(hold_sign):
+        out = []
+        for t in range(40):
+            x = rng.normal(size=80)
+            y = (1 if t < 24 else hold_sign) * x + rng.normal(size=80)
+            out.append(pd.DataFrame({"date": f"d{t:02d}", "t": 60 + 5 * t, "fwd": y, "pnl": y, "r": y, "why": "TIME",
+                                     **{k: rng.normal(size=80) for k in fs.FACTORS}, "deliv_flow_20": x}))
+        return fs.score_factors(pd.concat(out)).set_index("factor").passes["deliv_flow_20"]
+    assert obs(1) and not obs(-1), "C: pass rule must hold in discovery AND holdout"
+
+    # D. workflow: read-only, never writes the pipeline's DB artifact
+    txt = open(_src_path(".github/workflows/factor_study.yml"), encoding="utf-8").read()
+    wf = yaml.safe_load(txt)
+    assert wf["permissions"] == {"contents": "read", "actions": "read"}, "D: must be read-only"
+    ups = [st["with"]["name"] for st in wf["jobs"]["study"]["steps"] if "upload-artifact" in st.get("uses", "")]
+    assert ups == ["factor-study"], f"D: uploads {ups}"
+    import shutil
+    shutil.rmtree(tmp, ignore_errors=True)
+    return "✅ factor study: tracker-like fills, no look-ahead, two-part pass rule, read-only workflow (A–D)"
+
 # ════════════════════════════════════════════════════════════════════════
 # RUN
 # ════════════════════════════════════════════════════════════════════════
@@ -8067,6 +8140,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g60_v17_22_3_llm_replies_are_never_paid_for_twice))
     v14_1_results.append(_run_one_test(test_g61_v17_22_4_closed_in_run_not_shown_as_held_and_subject_matches))
     v14_1_results.append(_run_one_test(test_g62_v17_22_5_run_log_lines_tell_the_truth))
+    v14_1_results.append(_run_one_test(test_g63_factor_study_is_honest))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))
