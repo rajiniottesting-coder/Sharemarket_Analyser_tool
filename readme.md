@@ -37,7 +37,7 @@ Single-user personal research tool. No UI, no server to manage. Runs on GitHub A
 - **15-condition Gold filter** — BUY verdict, score, MoS, storm, RSI, balance-sheet health, pledge, spike suppression, Altman Z, earnings quality, interest cover, ROE, PEG, 3-day momentum and sector cycle must *all* pass. When the sheet is empty, the run log names the gate that emptied it (v17.20).
 - **Regime-aware stop & target** — ATR-based stop-loss scaled by horizon, sector and the stock's own volatility regime; a single **Target = regime multiplier × SL** (1.3× calm · 1.5× normal · 1.8× volatile).
 - **News & catalyst intelligence** — recent headlines per stock are read by an LLM that returns a sentiment verdict, a catalyst, a risk and results tone. Insider buy/sell, bulk-deal and regulatory flags are kept only when the model quotes the headline behind them (enforced in code); the prompt also forbids any number that does not appear in a headline. Feeds the sentiment sub-score.
-- **Real NSE pledge / promoter data** — fetched weekly from a residential IP by a scheduled local job, committed as a validated, timestamped snapshot, and used by the cloud pipeline only when fresh (≤ 14 days).
+- **Real NSE pledge / promoter data** — fetched from a residential IP by a one-click local job (`fetch_nse_now.bat`, about once a week), committed as a validated, timestamped snapshot, and used by the cloud pipeline only when fresh (≤ 14 days).
 - **Outcome tracking** — every Gold pick is logged with entry / SL / Target and walked forward daily until it hits target, stop, trailing stop or expiry. Exits are booked as a trader could have filled them: at the level, or at the day's open when the stock gaps through it (v17.21). The 🎯 Performance sheet reports hit rates, speed, breakdowns (incl. by rule version), risk-adjusted returns, continuation after exit, and a survivorship audit.
 - **Replay of every pick** — `backtest/replay_picks.py` (manual workflow *Gold_Pick_Replay*) re-walks all logged picks on real prices with the live exit model and scores four entry rules fixed in advance (trend, market regime, re-entry cooldown, MoS cap), so a strategy change is decided on evidence (v17.21). Since v17.22 it counts a stock once while it is held (as the live tracker does), reports results in R (P&L ÷ stop distance) with a significance test, and re-summarises a downloaded result with `--from-csv`.
 - **DEEP VALUE on probation** — the first replay (23-Nov-2026) found Gold picks labelled DEEP VALUE (margin of safety above 25 % with no early-entry signal) lost 17.2 R on 32 closed trades while all other picks made 6.0 R on 13; re-run on the corrected price dates (24-Nov-2026) DEEP VALUE lost 15.4 R on 34 and the others were unchanged. They still pass the 15 gates and are still logged and tracked, but since v17.22 the Gold sheet, Trade Summary and Delivery Preview show them apart as *on probation — tracked, not recommended*. The Performance sheet tracks DEEP VALUE vs the rest on picks from 23-Nov-2026 and applies a decision rule fixed in advance after 30 closes.
@@ -62,7 +62,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (identical to the scheduled run)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (118 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (119 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -72,7 +72,7 @@ Sharemarket_Analyser_tool/
 │
 ├── data/
 │   ├── nse_snapshot.json         Weekly NSE pledge/promoter snapshot (overwritten each fetch)
-│   └── README_NSE_SNAPSHOT.md    Setup guide for the local fetch + Task Scheduler
+│   └── README_NSE_SNAPSHOT.md    Guide for the local fetch (`fetch_nse_now.bat`)
 │
 ├── ingestion/
 │   ├── orchestrator.py           Gate check — pre-conditions before any run
@@ -230,18 +230,18 @@ Without LLM credentials the pipeline still runs end to end: news sentiment is sk
 NSE's pledge and shareholding endpoints serve a normal residential client but return empty responses to GitHub's cloud runners. The pipeline therefore uses a small job on the owner's machine:
 
 ```
-Owner's laptop (Task Scheduler, weekly)            GitHub Actions (daily)
-  fetch_nse_local.py --push                          master_funnel.py
+Owner's laptop (by hand, on a weekday)             GitHub Actions (daily)
+  fetch_nse_now.bat                                  master_funnel.py
     ├─ NSE bulk pledge  (percSharesPledged)            ├─ tries live NSE first
     ├─ NSE shareholding (pr_and_prgrp, public_val)     ├─ else loads data/nse_snapshot.json
     ├─ writes data/nse_snapshot.json (+ fetched_at)    ├─ validates: schema · records · ≤ 14 days old
     └─ commit → pull --rebase --autostash → push       └─ fills BLANK fields only; never overwrites live data
 ```
 
-- **Setup:** see [`data/README_NSE_SNAPSHOT.md`](data/README_NSE_SNAPSHOT.md). Verify once with `python fetch_nse_local.py --dry-run`, then schedule weekly (Sunday) with *"Run task as soon as possible after a scheduled start is missed"* enabled. If the Sunday run is missed or Task Scheduler shows `0x3`, run `fetch_nse_now.bat` ad hoc during the week.
-- **Manual refresh:** double-click `fetch_nse_now.bat`. Diagnose endpoints with `python fetch_nse_local.py --probe`.
-- **Freshness:** the Full Dashboard's second row shows `Pledge/Promoter data as of <date> (<N>d old)`. More than 7 days old means the weekly job was missed, or it kept the previous file because NSE returned an empty list (exit 3).
-- **The push is non-interactive** — it never opens a credential prompt. Cache credentials once with Git Credential Manager (`git config --global credential.helper manager`, then one interactive `git push`).
+- **Setup:** see [`data/README_NSE_SNAPSHOT.md`](data/README_NSE_SNAPSHOT.md). Verify once with `python fetch_nse_local.py --dry-run`.
+- **Refresh:** double-click `fetch_nse_now.bat` on any weekday, about once a week (no scheduled task since v17.23.1; Sunday fetches return no pledge data). Diagnose endpoints with `python fetch_nse_local.py --probe`.
+- **Freshness:** the Full Dashboard's second row shows `Pledge/Promoter data as of <date> (<N>d old)`. More than 7 days old means it is time to run the bat again, or the last run kept the previous file because NSE returned an empty list (exit 3).
+- **The upload** first tries the saved GitHub sign-in; if that fails, the bat allows the sign-in window and tries once more (v17.23.1). The window ends with DONE only when the data is on GitHub.
 - **Not available from any free NSE endpoint:** DII % and its QoQ change (NSE exposes promoter vs public only). These stay `—` and are never derived from the public bucket.
 
 ---
@@ -383,7 +383,7 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 | Item | Why | Status |
 |---|---|---|
 | DII % / DII QoQ Δ | NSE's free endpoints expose promoter vs public only; the DII split exists only inside per-filing XBRL | Shown as `—`; never derived from the public bucket |
-| Pledge % | NSE blocks cloud runners | Filled from the weekly local snapshot (≤ 14 days old); `—` if the snapshot is stale |
+| Pledge % | NSE blocks cloud runners | Filled from the local snapshot (≤ 14 days old); `—` if the snapshot is stale |
 | Pledge Direction | Quarter-over-quarter comparison needs ≥ 90 days of stored pledge history | Real history began 17-Sep-2026 → expected to populate from mid-December 2026 |
 | Order-book / tender data (OB/Bill, Pipeline Vis, L1 Wins, L1 Est, New Mkt Entry) | No free structured source | Remain empty |
 | SEBI Flags | No free structured source | Empty; the *Reg Flag* news column catches regulatory actions that make headlines |
@@ -392,7 +392,7 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 | Target multipliers (1.3 / 1.5 / 1.8) | Starting estimates, not yet validated | Review after ~30 closed positions |
 | Trade Summary R:R colours | The bands (green ≥ 3, amber ≥ 2) predate the v17.8 single target, whose R:R is ~1.3–1.8 by construction | Every pick currently shows red; re-banding is an open decision |
 | Earnings-week SL widening | No free, reliable earnings-date source for Indian stocks | Built in, never fires |
-| Weekly NSE fetch returning 0 pledge rows | NSE sometimes answers the pledge call with nothing while shareholding works — so far on both Sunday runs (27-Sep, 11-Oct-2026), never on a weekday | Since v17.20.1 the fetcher keeps the previous snapshot when it is still usable and exits 3; that file still expires 14 days after its own fetch. If Task Scheduler shows `0x3`, run `fetch_nse_now.bat` ad hoc during the week |
+| NSE fetch returning 0 pledge rows | NSE sometimes answers the pledge call with nothing while shareholding works — so far on both Sunday runs (27-Sep, 11-Oct-2026), never on a weekday | Since v17.20.1 the fetcher keeps the previous snapshot when it is still usable and exits 3; that file still expires 14 days after its own fetch. Run `fetch_nse_now.bat` on a weekday |
 | BSE delivery and BSE SME files | Both downloads fail on every run in the logs checked (trading days 28-Aug, 16-Sep, 24-Sep and 22-Oct-2026): `BSE-Deliv ⚠️` and `BSE SME download failed: File is not a zip file` | Dual-listed stocks use NSE delivery %. BSE-only stocks get delivery 0 and are dropped at Stage 1 (delivery < 40 %), so in practice the top 100 comes from NSE-listed stocks. Open item — the fix (treat missing delivery as unknown, or another BSE delivery source) changes Stage 1, so it waits for the logic review |
 | Scheduled-run timing | GitHub queues scheduled workflows | Delivery time varies |
 
@@ -404,6 +404,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.23.1** | **NSE pledge fetch: one click, no scheduled task.** The fetches of 21-Dec and 28-Dec-2026 were saved on the laptop but never reached GitHub: the download step worked and only the push failed, and every push ran with the GitHub sign-in window disabled. `fetch_nse_now.bat` now allows that window when the quiet push fails, stops early on a wrong branch, undoes a failed rebase, says DONE only when the data is on GitHub, and shows how long the data lasts. It also no longer runs stray lines when `git pull` replaces the bat while it is running. No scoring, gate or report number changed. Guard G67. |
 | **v17.23** | **Beta is a real beta; delivery history is stored; tiny dividend yields are no longer shown 100× too high.** Audit of 28-Dec-2026. (1) "Beta" was volatility × 15 and came out below 0.8 on 1,884 of 1,912 dashboard rows, so nearly every stock collected the defensive Storm +2 and Safety +5 and the DCF rate sat on its 10 % floor. It is now a regression beta against the Nifty 50; unknown shows "—" and counts as 1.0. (2) Every daily-saved price bar had delivery % = 0; new days store it and missing days are refilled. (3) Yields below about 0.13 % were multiplied by 100 (KEI 0.11 % shown as 11 %), which also earned Storm +1 and a dividend-model value. (4) The pledge / Altman / Beneish risk guard now runs before the scores that use it. (5) The report's FII figure is a contract count, not ₹ Cr. New picks carry rule version v17.23. Also adds the order-flow / volatility factor study (`backtest/factor_study.py`). Guards G63–G66 |
 | **v17.22.5** | **Run-log lines tell the truth; ETF rows are not sent to the news LLM.** From the full 27-Nov run log: the news "not informed" line showed only its 4 most common reasons (82 of 84 stocks), so a failed LLM call could hide there — it now lists every reason, counts failed calls and names the stocks; rows already flagged as ETF / fund (8 on 26-Nov, pruned before the Excel) are no longer sent to the news LLM; the stale NSE-snapshot warning printed twice (`quiet` now silences it); the Stage 3 line no longer prints an empty `Verdicts: {}`; Section 1.5 counts the stored symbols from the DB instead of 8,711 − N; the workflow sets `PYTHONUNBUFFERED=1` so each log line carries its real time (11 minutes of output arrived in one burst). Scores, picks and the Excel are unchanged. New guard G62 (12 mutants, all killed); suite 114/114 on Linux, Windows-like and Python 3.11 with production's libraries. |
 | **v17.22.4** | **A position closed in the run is not shown as held; the preview shows the real email subject.** On 25-Nov HEROMOTOCO's 14-Oct position hit its Target in the run, but the Gold sheet still showed it as "Held since 2026-10-14" with a Target below the price — held levels were applied before the outcome tracker. They are now applied after it; a stock whose position closed in the run shows today's levels with "Previous pick (…) closed in this run: …" (logging unchanged). The Delivery Preview's subject line showed a subject never sent ("… \| Top: — +0.0% Upside"); it now shows the real one, built in one place, with the India date instead of the runner's UTC clock. requirements.txt caps every package below its next major version (resolves to exactly production's 27-Nov versions). New guard G61 runs the real block with the real tracker (12 mutants, all killed); suite 113/113 on Linux and Windows. |
