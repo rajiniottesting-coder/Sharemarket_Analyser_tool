@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-12-28T16:46:47+05:30",
+ "fetched_at": "2026-12-28T18:12:48+05:30",
  "pledge": {
   "360ONE": 2.48,
   "AADHARHFC": 2.41,
@@ -344,2344 +344,3706 @@
  },
  "shareholding": {
   "360ONE": {
+   "as_on": "2026-10-22",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 5.88
   },
   "AADHARHFC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 64.51
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 64.51,
+   "promoter_qoq": -0.15
   },
   "AARTIIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.82
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.82,
+   "promoter_qoq": 0.0
   },
   "AAVAS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 48.88
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 48.88,
+   "promoter_qoq": 0.0
   },
   "ABB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "ABBOTINDIA": {
+   "as_on": "2018-12-31",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.99
+   "prior_as_on": "2018-09-30",
+   "promoter_pct": 74.99,
+   "promoter_qoq": 0.0
   },
   "ABCAPITAL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 68.82
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 68.82,
+   "promoter_qoq": 0.01
   },
   "ABDL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 78.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 78.95,
+   "promoter_qoq": -1.96
   },
   "ABREL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.21
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.21,
+   "promoter_qoq": 0.0
   },
   "ABSLAMC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.67
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.67,
+   "promoter_qoq": -0.04
   },
   "ACC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.69
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.69,
+   "promoter_qoq": 0.0
   },
   "ACE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.42
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.42,
+   "promoter_qoq": 0.0
   },
   "ACMESOLAR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.4
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.4,
+   "promoter_qoq": 0.0
   },
   "ACUTAAS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 32.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 32.66,
+   "promoter_qoq": 0.0
   },
   "ADANIENSOL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.39,
+   "promoter_qoq": -1.32
   },
   "ADANIENT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.97
+   "prior_as_on": "2026-07-07",
+   "promoter_pct": 71.97,
+   "promoter_qoq": 0.0
   },
   "ADANIGREEN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.43
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.43,
+   "promoter_qoq": 0.0
   },
   "ADANIPORTS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 66.03
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 66.03,
+   "promoter_qoq": 0.0
   },
   "ADANIPOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.96
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.96,
+   "promoter_qoq": 0.0
   },
   "AEGISLOG": {
+   "as_on": "2026-11-16",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 53.67
   },
   "AEGISVOPAK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 86.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 86.93,
+   "promoter_qoq": 0.0
   },
   "AETHER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.92
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.92,
+   "promoter_qoq": -0.01
   },
   "AFCONS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.17,
+   "promoter_qoq": 0.0
   },
   "AFFLE": {
+   "as_on": "2026-10-21",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 55.82
   },
   "AIAENG": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.5,
+   "promoter_qoq": 0.0
   },
   "AIIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 68.81
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 68.81,
+   "promoter_qoq": 0.0
   },
   "AJANTPHARM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.47
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.47,
+   "promoter_qoq": -0.01
   },
   "ALKEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 49.7
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 49.7,
+   "promoter_qoq": 0.0
   },
   "AMBER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 38.09
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 38.09,
+   "promoter_qoq": 0.0
   },
   "AMBUJACEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 67.33
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 67.33,
+   "promoter_qoq": 0.0
   },
   "ANANDRATHI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.95,
+   "promoter_qoq": -0.42
   },
   "ANANTRAJ": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 57.42
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 57.42,
+   "promoter_qoq": 0.0
   },
   "ANGELONE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 28.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 28.55,
+   "promoter_qoq": -0.04
   },
   "ANTHEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.4
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.4,
+   "promoter_qoq": -0.02
   },
   "ANURAS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.07
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.07,
+   "promoter_qoq": 0.0
   },
   "APARINDS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.42
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.42,
+   "promoter_qoq": -2.34
   },
   "APLAPOLLO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 28.18
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 28.18,
+   "promoter_qoq": -0.07
   },
   "APOLLOHOSP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 28.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 28.02,
+   "promoter_qoq": 0.0
   },
   "APOLLOTYRE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 36.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 36.93,
+   "promoter_qoq": 0.0
   },
   "APTUS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 23.86
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 23.86,
+   "promoter_qoq": 0.0
   },
   "ASAHIINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.57
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.57,
+   "promoter_qoq": 0.0
   },
   "ASHOKLEY": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.51
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.51,
+   "promoter_qoq": 0.0
   },
   "ASIANPAINT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.65
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.65,
+   "promoter_qoq": 0.02
   },
   "ASTERDM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.79
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.79,
+   "promoter_qoq": 13.4
   },
   "ASTRAL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.22
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.22,
+   "promoter_qoq": 0.0
   },
   "ATGL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.8
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.8,
+   "promoter_qoq": 0.0
   },
   "ATHERENERG": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.33
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.33,
+   "promoter_qoq": 1.61
   },
   "ATUL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.33
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.33,
+   "promoter_qoq": 0.0
   },
   "AUBANK": {
+   "as_on": "2026-12-10",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 20.91
   },
   "AUROPHARMA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.88
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.88,
+   "promoter_qoq": 0.0
   },
   "AVANTIFEED": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 43.23
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 43.23,
+   "promoter_qoq": 0.0
   },
   "AWL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.94
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.94,
+   "promoter_qoq": 0.0
   },
   "AXISBANK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 7.86
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 7.86,
+   "promoter_qoq": -0.01
   },
   "AZAD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.84,
+   "promoter_qoq": 0.0
   },
   "BAJAJ-AUTO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.95,
+   "promoter_qoq": 0.94
   },
   "BAJAJFINSV": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.65
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.65,
+   "promoter_qoq": -0.06
   },
   "BAJAJHFL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 86.7
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 86.7,
+   "promoter_qoq": 0.0
   },
   "BAJAJHLDNG": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.46
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.46,
+   "promoter_qoq": 0.0
   },
   "BAJFINANCE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.67
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.67,
+   "promoter_qoq": 0.0
   },
   "BALKRISIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.29,
+   "promoter_qoq": 0.0
   },
   "BALRAMCHIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.79
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.79,
+   "promoter_qoq": -0.07
   },
   "BANDHANBNK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 37.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 37.0,
+   "promoter_qoq": -0.54
   },
   "BANKBARODA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.97
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.97,
+   "promoter_qoq": 0.0
   },
   "BANKINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.38
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.38,
+   "promoter_qoq": 0.0
   },
   "BATAINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.16
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.16,
+   "promoter_qoq": 0.0
   },
   "BBOX": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 69.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 69.95,
+   "promoter_qoq": 0.0
   },
   "BDL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.93,
+   "promoter_qoq": 0.0
   },
   "BEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.14
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.14,
+   "promoter_qoq": 0.0
   },
   "BELRISE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.15
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.15,
+   "promoter_qoq": -5.31
   },
   "BEML": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.03
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.03,
+   "promoter_qoq": 0.0
   },
   "BERGEPAINT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.99
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.99,
+   "promoter_qoq": 0.01
   },
   "BHARATCOAL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 90.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 90.0,
+   "promoter_qoq": 0.0
   },
   "BHARATFORG": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 43.12
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 43.12,
+   "promoter_qoq": -0.95
   },
   "BHARTIARTL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.07
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.07,
+   "promoter_qoq": 0.0
   },
   "BHARTIHEXA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.0,
+   "promoter_qoq": 0.0
   },
   "BHEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.17,
+   "promoter_qoq": 0.0
   },
   "BIOCON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 44.68
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 44.68,
+   "promoter_qoq": 0.0
   },
   "BLS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.41
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.41,
+   "promoter_qoq": 0.02
   },
   "BLUESTARCO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 36.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 36.5,
+   "promoter_qoq": 0.0
   },
   "BOSCHLTD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.54
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.54,
+   "promoter_qoq": 0.0
   },
   "BPCL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.98
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.98,
+   "promoter_qoq": 0.0
   },
   "BRIGADE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.09
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.09,
+   "promoter_qoq": -0.01
   },
   "BRITANNIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.55,
+   "promoter_qoq": 0.0
   },
   "BSOFT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.37
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.37,
+   "promoter_qoq": -0.01
   },
   "CANBK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.93,
+   "promoter_qoq": 0.0
   },
   "CANFINHOME": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 29.99
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 29.99,
+   "promoter_qoq": 0.0
   },
   "CANHLIFE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.0,
+   "promoter_qoq": 0.0
   },
   "CAPLIPOINT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.57
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.57,
+   "promoter_qoq": 0.0
   },
   "CARBORUNIV": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 38.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 38.84,
+   "promoter_qoq": -0.05
   },
   "CASTROLIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.0,
+   "promoter_qoq": 0.0
   },
   "CCL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 46.16
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 46.16,
+   "promoter_qoq": 0.02
   },
   "CDSL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 15.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 15.0,
+   "promoter_qoq": 0.0
   },
   "CEATLTD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 47.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 47.29,
+   "promoter_qoq": 0.0
   },
   "CEMPRO": {
+   "as_on": "2026-10-19",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 62.84
   },
   "CENTRALBK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 81.19
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 81.19,
+   "promoter_qoq": 0.0
   },
   "CESC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.11
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.11,
+   "promoter_qoq": 0.0
   },
   "CGCL": {
+   "as_on": "2026-12-17",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 51.42
   },
   "CGPOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.34
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.34,
+   "promoter_qoq": -0.02
   },
   "CHAMBLFERT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.72,
+   "promoter_qoq": 0.38
   },
   "CHENNPETRO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 67.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 67.29,
+   "promoter_qoq": 0.0
   },
   "CHOICEIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.65
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.65,
+   "promoter_qoq": 0.0
   },
   "CHOLAFIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 48.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 48.93,
+   "promoter_qoq": -0.29
   },
   "CHOLAHLDNG": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 46.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 46.39,
+   "promoter_qoq": -0.04
   },
   "CIEINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.7
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.7,
+   "promoter_qoq": 0.0
   },
   "CIPLA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 29.21
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 29.21,
+   "promoter_qoq": 0.0
   },
   "CLEAN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.29,
+   "promoter_qoq": 0.0
   },
   "CLEANMAX": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 49.28
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 49.28,
+   "promoter_qoq": -0.14
   },
   "CMPDI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 85.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 85.0,
+   "promoter_qoq": 0.0
   },
   "COALINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.13
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.13,
+   "promoter_qoq": 0.0
   },
   "COCHINSHIP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.33
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.33,
+   "promoter_qoq": -4.58
   },
   "COHANCE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 57.48
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 57.48,
+   "promoter_qoq": -0.01
   },
   "COLPAL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.0,
+   "promoter_qoq": 0.0
   },
   "CONCOR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.8
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.8,
+   "promoter_qoq": 0.0
   },
   "CONCORDBIO": {
+   "as_on": "2026-11-05",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 44.09
   },
   "COROMANDEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.34
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.34,
+   "promoter_qoq": -0.01
   },
   "CPPLUS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.8
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.8,
+   "promoter_qoq": -2.91
   },
   "CRAFTSMAN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.41
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.41,
+   "promoter_qoq": 0.0
   },
   "CREDITACC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.83
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.83,
+   "promoter_qoq": -2.38
   },
   "CRISIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 66.64
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 66.64,
+   "promoter_qoq": 0.0
   },
   "CUMMINSIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.0,
+   "promoter_qoq": 0.0
   },
   "CUPID": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 47.69
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 47.69,
+   "promoter_qoq": 1.45
   },
   "CYIENT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 24.76
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 24.76,
+   "promoter_qoq": 1.48
   },
   "DABUR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 66.25
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 66.25,
+   "promoter_qoq": 0.01
   },
   "DALBHARAT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.84,
+   "promoter_qoq": 0.0
   },
   "DATAPATTNS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.41
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.41,
+   "promoter_qoq": 0.0
   },
   "DEEPAKFERT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.63
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.63,
+   "promoter_qoq": 0.0
   },
   "DEEPAKNTR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 49.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 49.39,
+   "promoter_qoq": 0.05
   },
   "DEVYANI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.36
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.36,
+   "promoter_qoq": 0.0
   },
   "DIVISLAB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.88
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.88,
+   "promoter_qoq": 0.0
   },
   "DIXON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 28.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 28.5,
+   "promoter_qoq": -0.05
   },
   "DLF": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.08
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.08,
+   "promoter_qoq": 0.0
   },
   "DMART": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.48
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.48,
+   "promoter_qoq": 0.0
   },
   "DOMS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.39,
+   "promoter_qoq": 0.0
   },
   "DRREDDY": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 26.63
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 26.63,
+   "promoter_qoq": -0.01
   },
   "ECLERX": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.52
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.52,
+   "promoter_qoq": 0.0
   },
   "EICHERMOT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 49.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 49.02,
+   "promoter_qoq": 0.0
   },
   "EIDPARRY": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.28
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.28,
+   "promoter_qoq": 0.0
   },
   "EIHOTEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 32.85
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 32.85,
+   "promoter_qoq": 0.0
   },
   "ELECON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.27
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.27,
+   "promoter_qoq": 0.0
   },
   "ELGIEQUIP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 31.19
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 31.19,
+   "promoter_qoq": 0.0
   },
   "EMAMILTD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.84,
+   "promoter_qoq": 0.0
   },
   "EMCURE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 77.82
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 77.82,
+   "promoter_qoq": -0.01
   },
   "EMMVEE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 80.03
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 80.03,
+   "promoter_qoq": 0.0
   },
   "ENDURANCE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "ENGINERSIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.32
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.32,
+   "promoter_qoq": 0.0
   },
   "ENRIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "ESCORTS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 68.04
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 68.04,
+   "promoter_qoq": 0.0
   },
   "EXIDEIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.99
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.99,
+   "promoter_qoq": 0.0
   },
   "FACT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 90.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 90.0,
+   "promoter_qoq": 0.0
   },
   "FINCABLES": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 35.86
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 35.86,
+   "promoter_qoq": 0.0
   },
   "FIVESTAR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 18.61
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 18.61,
+   "promoter_qoq": 0.0
   },
   "FLUOROCHEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.39,
+   "promoter_qoq": 0.0
   },
   "FORCEMOT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.63
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.63,
+   "promoter_qoq": 0.0
   },
   "FORTIS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 31.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 31.17,
+   "promoter_qoq": 0.0
   },
   "FRACTAL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 16.81
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 16.81,
+   "promoter_qoq": -0.16
   },
   "FSL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.66,
+   "promoter_qoq": 0.0
   },
   "GABRIEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 66.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 66.29,
+   "promoter_qoq": 2.74
   },
   "GAIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.85
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.85,
+   "promoter_qoq": 0.06
   },
   "GALLANTT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.98
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.98,
+   "promoter_qoq": 0.95
   },
   "GESHIP": {
+   "as_on": "2026-11-02",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 30.91
   },
   "GICRE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 77.4
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 77.4,
+   "promoter_qoq": 0.0
   },
   "GILLETTE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "GLAND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.75
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.75,
+   "promoter_qoq": -6.02
   },
   "GLAXO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "GLENMARK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 46.65
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 46.65,
+   "promoter_qoq": 0.0
   },
   "GMDCLTD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.0,
+   "promoter_qoq": 0.0
   },
   "GMRAIRPORT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 67.48
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 67.48,
+   "promoter_qoq": 0.32
   },
   "GODFRYPHLP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.58
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.58,
+   "promoter_qoq": 0.0
   },
   "GODREJCP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.05
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.05,
+   "promoter_qoq": 0.0
   },
   "GODREJIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.63
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.63,
+   "promoter_qoq": -0.01
   },
   "GODREJPROP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.66,
+   "promoter_qoq": 0.0
   },
   "GPIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.17,
+   "promoter_qoq": -0.01
   },
   "GRANULES": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 37.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 37.39,
+   "promoter_qoq": -0.63
   },
   "GRAPHITE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.34
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.34,
+   "promoter_qoq": 0.0
   },
   "GRASIM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.2
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.2,
+   "promoter_qoq": 1.46
   },
   "GRAVITA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.88
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.88,
+   "promoter_qoq": 0.0
   },
   "GROWW": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 27.13
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 27.13,
+   "promoter_qoq": -0.01
   },
   "GRSE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.5,
+   "promoter_qoq": 0.0
   },
   "HAL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.64
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.64,
+   "promoter_qoq": 0.0
   },
   "HAVELLS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.35
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.35,
+   "promoter_qoq": 0.0
   },
   "HBLENGINE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.11
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.11,
+   "promoter_qoq": 0.0
   },
   "HCLTECH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.88
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.88,
+   "promoter_qoq": 0.0
   },
   "HDBFS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.08
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.08,
+   "promoter_qoq": -0.04
   },
   "HDFCAMC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.29,
+   "promoter_qoq": -0.05
   },
   "HDFCLIFE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.53
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.53,
+   "promoter_qoq": -0.01
   },
   "HEGAM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.72,
+   "promoter_qoq": 4.44
   },
   "HEROMOTOCO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 34.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 34.72,
+   "promoter_qoq": -0.01
   },
   "HEXT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.3
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.3,
+   "promoter_qoq": 0.0
   },
   "HFCL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 28.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 28.29,
+   "promoter_qoq": 0.0
   },
   "HINDALCO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 34.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 34.66,
+   "promoter_qoq": 0.0
   },
   "HINDCOPPER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.14
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.14,
+   "promoter_qoq": -6.0
   },
   "HINDPETRO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.9
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.9,
+   "promoter_qoq": 0.0
   },
   "HINDUNILVR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.9
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.9,
+   "promoter_qoq": 0.0
   },
   "HINDZINC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.71
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.71,
+   "promoter_qoq": 0.0
   },
   "HOMEFIRST": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 6.97
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 6.97,
+   "promoter_qoq": 0.0
   },
   "HONASA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 35.47
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 35.47,
+   "promoter_qoq": 0.0
   },
   "HONAUT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "HSCL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.49
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.49,
+   "promoter_qoq": -0.01
   },
   "HUDCO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "HYUNDAI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 82.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 82.5,
+   "promoter_qoq": 0.0
   },
   "ICICIAMC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 85.6
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 85.6,
+   "promoter_qoq": -2.0
   },
   "ICICIGI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.28
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.28,
+   "promoter_qoq": 0.06
   },
   "ICICILIFE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.7
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.7,
+   "promoter_qoq": 1.97
   },
   "IDBI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 94.71
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 94.71,
+   "promoter_qoq": 0.0
   },
   "IDEA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 25.64
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 25.64,
+   "promoter_qoq": 0.0
   },
   "IFCI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.57
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.57,
+   "promoter_qoq": 0.0
   },
   "IGIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 76.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 76.55,
+   "promoter_qoq": 0.0
   },
   "IGL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.0,
+   "promoter_qoq": 0.0
   },
   "IIFL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 24.76
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 24.76,
+   "promoter_qoq": -0.09
   },
   "IKS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.72,
+   "promoter_qoq": 0.0
   },
   "INDHOTEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 38.12
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 38.12,
+   "promoter_qoq": 0.0
   },
   "INDIACEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "INDIAMART": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 49.07
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 49.07,
+   "promoter_qoq": 0.0
   },
   "INDIANB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.84,
+   "promoter_qoq": 0.0
   },
   "INDIGO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.57
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.57,
+   "promoter_qoq": 0.0
   },
   "INDUSINDBK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 15.82
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 15.82,
+   "promoter_qoq": 0.0
   },
   "INDUSTOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.26
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.26,
+   "promoter_qoq": 0.0
   },
   "INFY": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 13.9
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 13.9,
+   "promoter_qoq": 0.08
   },
   "INOXINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.73
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.73,
+   "promoter_qoq": -0.13
   },
   "INOXWIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 44.18
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 44.18,
+   "promoter_qoq": 0.0
   },
   "INTELLECT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 29.56
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 29.56,
+   "promoter_qoq": -0.06
   },
   "IOB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 92.44
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 92.44,
+   "promoter_qoq": 0.0
   },
   "IOC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.5,
+   "promoter_qoq": 0.0
   },
   "IPCALAB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 44.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 44.72,
+   "promoter_qoq": 0.0
   },
   "IRB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 31.18
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 31.18,
+   "promoter_qoq": 0.37
   },
   "IRCON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.17,
+   "promoter_qoq": 0.0
   },
   "IRCTC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.4
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.4,
+   "promoter_qoq": 0.0
   },
   "IREDA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.76
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.76,
+   "promoter_qoq": 0.0
   },
   "IRFC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 82.9
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 82.9,
+   "promoter_qoq": 0.0
   },
   "ITCHOTELS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 39.85
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 39.85,
+   "promoter_qoq": 0.0
   },
   "ITI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 90.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 90.02,
+   "promoter_qoq": 0.0
   },
   "JAINREC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.59
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.59,
+   "promoter_qoq": 0.0
   },
   "JBMA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 67.53
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 67.53,
+   "promoter_qoq": 0.0
   },
   "JINDALSAW": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.24
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.24,
+   "promoter_qoq": -0.01
   },
   "JINDALSTEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.69
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.69,
+   "promoter_qoq": 0.0
   },
   "JIOFIN": {
+   "as_on": "2026-10-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 50.98
   },
   "JKCEMENT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.66,
+   "promoter_qoq": 0.0
   },
   "JKTYRE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.72,
+   "promoter_qoq": 0.0
   },
   "JMFINANCIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 57.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 57.95,
+   "promoter_qoq": 0.92
   },
   "JPPOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 24.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 24.0,
+   "promoter_qoq": 0.0
   },
   "JSL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.55,
+   "promoter_qoq": 0.5
   },
   "JSWCEMENT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.02,
+   "promoter_qoq": 0.0
   },
   "JSWENERGY": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 66.53
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 66.53,
+   "promoter_qoq": 0.0
   },
   "JSWINFRA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.93,
+   "promoter_qoq": 0.0
   },
   "JSWSTEEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 44.3
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 44.3,
+   "promoter_qoq": 0.01
   },
   "JUBLFOOD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.27
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.27,
+   "promoter_qoq": 0.0
   },
   "JUBLINGREA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.22
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.22,
+   "promoter_qoq": 0.0
   },
   "JWL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 68.31
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 68.31,
+   "promoter_qoq": 0.0
   },
   "JYOTICNC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.55,
+   "promoter_qoq": 0.0
   },
   "KAJARIACER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 46.74
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 46.74,
+   "promoter_qoq": -0.95
   },
   "KALYANKJIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.85
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.85,
+   "promoter_qoq": -0.01
   },
   "KARURVYSYA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 1.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 1.95,
+   "promoter_qoq": -0.12
   },
   "KAYNES": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.31
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.31,
+   "promoter_qoq": -0.15
   },
   "KEC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.1
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.1,
+   "promoter_qoq": 0.0
   },
   "KEI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 35.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 35.0,
+   "promoter_qoq": 0.0
   },
   "KFINTECH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 14.06
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 14.06,
+   "promoter_qoq": -8.76
   },
   "KIMS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 32.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 32.66,
+   "promoter_qoq": 0.16
   },
   "KIRLOSBROS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.95,
+   "promoter_qoq": 0.0
   },
   "KIRLOSENG": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.03
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.03,
+   "promoter_qoq": -0.04
   },
   "KOTAKBANK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 25.87
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 25.87,
+   "promoter_qoq": 0.0
   },
   "KPIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 33.58
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 33.58,
+   "promoter_qoq": 0.0
   },
   "KPITTECH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 38.6
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 38.6,
+   "promoter_qoq": 0.0
   },
   "KPRMILL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 67.52
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 67.52,
+   "promoter_qoq": 0.0
   },
   "KSB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 69.8
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 69.8,
+   "promoter_qoq": 0.0
   },
   "LALPATHLAB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.93,
+   "promoter_qoq": -0.26
   },
   "LAURUSLABS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 27.47
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 27.47,
+   "promoter_qoq": 0.0
   },
   "LEMONTREE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 22.32
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 22.32,
+   "promoter_qoq": 0.0
   },
   "LENSKART": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 17.52
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 17.52,
+   "promoter_qoq": -0.01
   },
   "LGEINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 85.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 85.0,
+   "promoter_qoq": 0.0
   },
   "LICHSGFIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 45.24
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 45.24,
+   "promoter_qoq": 0.0
   },
   "LICI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 90.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 90.0,
+   "promoter_qoq": -6.5
   },
   "LINDEINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "LLOYDSME": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.61
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.61,
+   "promoter_qoq": -0.02
   },
   "LODHA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.29
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.29,
+   "promoter_qoq": -0.02
   },
   "LTF": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.93,
+   "promoter_qoq": -0.03
   },
   "LTFOODS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.01
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.01,
+   "promoter_qoq": 0.0
   },
   "LTM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 69.01
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 69.01,
+   "promoter_qoq": 0.52
   },
   "LTTS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.51
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.51,
+   "promoter_qoq": -0.01
   },
   "LUPIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 46.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 46.84,
+   "promoter_qoq": -0.01
   },
   "MAHABANK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.6
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.6,
+   "promoter_qoq": 0.0
   },
   "MANAPPURAM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.66,
+   "promoter_qoq": 0.0
   },
   "MANKIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.62
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.62,
+   "promoter_qoq": -0.01
   },
   "MARICO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.83
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.83,
+   "promoter_qoq": -0.08
   },
   "MARUTI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.72,
+   "promoter_qoq": 0.07
   },
   "MAXHEALTH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 23.71
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 23.71,
+   "promoter_qoq": 0.0
   },
   "MAZDOCK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 81.22
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 81.22,
+   "promoter_qoq": 0.0
   },
   "MEDANTA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 33.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 33.0,
+   "promoter_qoq": 0.0
   },
   "MEESHO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 16.34
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 16.34,
+   "promoter_qoq": -0.07
   },
   "MFSL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 1.25
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 1.25,
+   "promoter_qoq": 0.0
   },
   "MGL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 32.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 32.5,
+   "promoter_qoq": 0.0
   },
   "MINDACORP": {
+   "as_on": "2026-11-26",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 65.93
   },
   "MMTC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 89.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 89.93,
+   "promoter_qoq": 0.0
   },
   "MOTHERSON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 48.6
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 48.6,
+   "promoter_qoq": 0.0
   },
   "MOTILALOFS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 66.71
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 66.71,
+   "promoter_qoq": -0.49
   },
   "MPHASIS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 30.53
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 30.53,
+   "promoter_qoq": -0.01
   },
   "MRF": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 27.61
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 27.61,
+   "promoter_qoq": -0.16
   },
   "MRPL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 88.58
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 88.58,
+   "promoter_qoq": 0.0
   },
   "MSUMI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.73
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.73,
+   "promoter_qoq": 0.0
   },
   "MTARTECH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 29.23
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 29.23,
+   "promoter_qoq": -0.13
   },
   "MUTHOOTFIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.35
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.35,
+   "promoter_qoq": 0.0
   },
   "NAM-INDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.72,
+   "promoter_qoq": -0.08
   },
   "NATCOPHARM": {
+   "as_on": "2026-10-23",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 46.22
   },
   "NATIONALUM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.28
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.28,
+   "promoter_qoq": 0.0
   },
   "NAUKRI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 37.19
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 37.19,
+   "promoter_qoq": -0.28
   },
   "NAVA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.03
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.03,
+   "promoter_qoq": 0.0
   },
   "NAVINFLUOR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 27.08
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 27.08,
+   "promoter_qoq": 0.0
   },
   "NBCC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.75
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.75,
+   "promoter_qoq": 0.0
   },
   "NCC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 23.19
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 23.19,
+   "promoter_qoq": 0.11
   },
   "NESTLEIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.76
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.76,
+   "promoter_qoq": 0.0
   },
   "NETWEB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 64.16
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 64.16,
+   "promoter_qoq": -2.82
   },
   "NEULANDLAB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 32.26
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 32.26,
+   "promoter_qoq": -0.36
   },
   "NH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.27
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.27,
+   "promoter_qoq": 0.0
   },
   "NHPC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.39,
+   "promoter_qoq": 0.0
   },
   "NIACL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 85.44
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 85.44,
+   "promoter_qoq": 0.0
   },
   "NLCINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 69.47
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 69.47,
+   "promoter_qoq": 0.0
   },
   "NMDC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.79
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.79,
+   "promoter_qoq": 0.0
   },
   "NSLNISP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.79
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.79,
+   "promoter_qoq": 0.0
   },
   "NTPC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.1
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.1,
+   "promoter_qoq": 0.0
   },
   "NTPCGREEN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 89.01
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 89.01,
+   "promoter_qoq": 0.0
   },
   "NUVAMA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.4
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.4,
+   "promoter_qoq": -0.58
   },
   "NUVOCO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.02,
+   "promoter_qoq": 0.0
   },
   "NYKAA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.07
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.07,
+   "promoter_qoq": -0.01
   },
   "OBEROIRLTY": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 67.7
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 67.7,
+   "promoter_qoq": 0.0
   },
   "OFSS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.39
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.39,
+   "promoter_qoq": -0.02
   },
   "OIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.66
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.66,
+   "promoter_qoq": 0.0
   },
   "OLAELEC": {
+   "as_on": "2026-11-02",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 32.49
   },
   "OLECTRA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.02,
+   "promoter_qoq": 0.0
   },
   "ONESOURCE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 30.47
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 30.47,
+   "promoter_qoq": -0.01
   },
   "ONGC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.89
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.89,
+   "promoter_qoq": 0.0
   },
   "PAGEIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.89
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.89,
+   "promoter_qoq": 0.0
   },
   "PARADEEP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 57.85
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 57.85,
+   "promoter_qoq": -0.01
   },
   "PATANJALI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 68.25
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 68.25,
+   "promoter_qoq": 0.0
   },
   "PCBL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.38
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.38,
+   "promoter_qoq": 0.0
   },
   "PERSISTENT": {
+   "as_on": "2026-10-26",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 28.82
   },
   "PETRONET": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.0,
+   "promoter_qoq": 0.0
   },
   "PFC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.99
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.99,
+   "promoter_qoq": 0.0
   },
   "PFOCUS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.55,
+   "promoter_qoq": -0.18
   },
   "PGEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 43.2
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 43.2,
+   "promoter_qoq": -0.17
   },
   "PHOENIXLTD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 47.24
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 47.24,
+   "promoter_qoq": -0.01
   },
   "PIDILITIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 69.18
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 69.18,
+   "promoter_qoq": -0.06
   },
   "PIIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 46.09
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 46.09,
+   "promoter_qoq": 0.0
   },
   "PIRAMALFIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 44.22
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 44.22,
+   "promoter_qoq": -1.94
   },
   "PNB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.08
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.08,
+   "promoter_qoq": 0.0
   },
   "PNBHOUSING": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 28.01
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 28.01,
+   "promoter_qoq": -0.02
   },
   "POLYCAB": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.44
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.44,
+   "promoter_qoq": -0.02
   },
   "POLYMED": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.42
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.42,
+   "promoter_qoq": 0.0
   },
   "POONAWALLA": {
+   "as_on": "2026-12-04",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 55.09
   },
   "POWERGRID": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.34
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.34,
+   "promoter_qoq": 0.0
   },
   "POWERINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.31
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.31,
+   "promoter_qoq": 0.0
   },
   "PPLPHARMA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 34.8
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 34.8,
+   "promoter_qoq": 0.0
   },
   "PREMIERENE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.49
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.49,
+   "promoter_qoq": 0.0
   },
   "PRESTIGE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.94
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.94,
+   "promoter_qoq": 0.0
   },
   "PRIVISCL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.6
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.6,
+   "promoter_qoq": 0.0
   },
   "PTCIL": {
+   "as_on": "2026-10-09",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.68
+   "promoter_pct": 56.46
   },
   "PVRINOX": {
+   "as_on": "2026-10-01",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 27.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 27.6,
+   "promoter_qoq": 0.07
   },
   "PWL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.17,
+   "promoter_qoq": -0.1
   },
   "RADICO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.17,
+   "promoter_qoq": -0.02
   },
   "RAILTEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.84,
+   "promoter_qoq": 0.0
   },
   "RAINBOW": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 49.83
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 49.83,
+   "promoter_qoq": -0.01
   },
   "RAMCOCEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.56
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.56,
+   "promoter_qoq": 0.0
   },
   "RBLBANK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.88
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.88,
+   "promoter_qoq": -0.12
   },
   "RECLTD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.63
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.63,
+   "promoter_qoq": 0.0
   },
   "RELIANCE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.44
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.44,
+   "promoter_qoq": -0.04
   },
   "RHIM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.07
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.07,
+   "promoter_qoq": 0.0
   },
   "RITES": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.2
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.2,
+   "promoter_qoq": 0.0
   },
   "RKFORGE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.93
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.93,
+   "promoter_qoq": -2.46
   },
   "RPOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 24.98
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 24.98,
+   "promoter_qoq": 0.0
   },
   "RRKABEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.32
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.32,
+   "promoter_qoq": -2.06
   },
   "RUBICON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.25
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.25,
+   "promoter_qoq": -8.51
   },
   "RVNL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.84,
+   "promoter_qoq": 0.0
   },
   "SAGILITY": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.95,
+   "promoter_qoq": 0.0
   },
   "SAIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.0,
+   "promoter_qoq": 0.0
   },
   "SAILIFE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 34.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 34.5,
+   "promoter_qoq": -0.03
   },
   "SAMMAANCAP": {
+   "as_on": "2026-10-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 33.32
   },
   "SANSERA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 29.04
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 29.04,
+   "promoter_qoq": -0.17
   },
   "SARDAEN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.16
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.16,
+   "promoter_qoq": 0.0
   },
   "SBICARD": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 68.86
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 68.86,
+   "promoter_qoq": 0.0
   },
   "SBILIFE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.31
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.31,
+   "promoter_qoq": -0.01
   },
   "SBIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.45
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.45,
+   "promoter_qoq": -0.02
   },
   "SCHAEFFLER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.13
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.13,
+   "promoter_qoq": 0.0
   },
   "SCHNEIDER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "SCI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.75
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.75,
+   "promoter_qoq": 0.0
   },
   "SHREECEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 62.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 62.55,
+   "promoter_qoq": 0.0
   },
   "SHRIPISTON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.55
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.55,
+   "promoter_qoq": -2.2
   },
   "SHRIRAMFIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 20.3
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 20.3,
+   "promoter_qoq": 0.0
   },
   "SHYAMMETL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.59
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.59,
+   "promoter_qoq": 0.0
   },
   "SIEMENS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "SIGNATURE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 69.54
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 69.54,
+   "promoter_qoq": 0.0
   },
   "SJVN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 81.85
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 81.85,
+   "promoter_qoq": 0.0
   },
   "SOBHA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.89
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.89,
+   "promoter_qoq": 0.01
   },
   "SOLARINDS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.15
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.15,
+   "promoter_qoq": 0.0
   },
   "SONACOMS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 27.91
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 27.91,
+   "promoter_qoq": -0.1
   },
   "SRF": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.26
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.26,
+   "promoter_qoq": 0.0
   },
   "STARHEALTH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.0,
+   "promoter_qoq": -0.01
   },
   "STLTECH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.28
+   "prior_as_on": "2026-07-01",
+   "promoter_pct": 42.28,
+   "promoter_qoq": -0.01
   },
   "SUMICHEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "SUNDARMFIN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 37.19
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 37.19,
+   "promoter_qoq": -0.02
   },
   "SUNPHARMA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.68
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.68,
+   "promoter_qoq": -1.8
   },
   "SUNTV": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.0,
+   "promoter_qoq": 0.0
   },
   "SUPREMEIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 48.96
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 48.96,
+   "promoter_qoq": 0.0
   },
   "SUZLON": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 11.7
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 11.7,
+   "promoter_qoq": -0.01
   },
   "SWANCORP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.96
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.96,
+   "promoter_qoq": 0.0
   },
   "SYNGENE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.59
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.59,
+   "promoter_qoq": 0.0
   },
   "SYRMA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 41.63
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 41.63,
+   "promoter_qoq": -0.65
   },
   "TARIL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 64.36
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 64.36,
+   "promoter_qoq": 0.0
   },
   "TATACAP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 85.41
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 85.41,
+   "promoter_qoq": 0.0
   },
   "TATACHEM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 37.98
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 37.98,
+   "promoter_qoq": 0.0
   },
   "TATACOMM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.85
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.85,
+   "promoter_qoq": -0.01
   },
   "TATACONSUM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 33.83
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 33.83,
+   "promoter_qoq": 0.0
   },
   "TATAELXSI": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 43.89
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 43.89,
+   "promoter_qoq": -0.01
   },
   "TATAINVEST": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.38
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.38,
+   "promoter_qoq": 0.0
   },
   "TATAPOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 46.86
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 46.86,
+   "promoter_qoq": 0.0
   },
   "TATASTEEL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 32.94
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 32.94,
+   "promoter_qoq": 0.0
   },
   "TATATECH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.17
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.17,
+   "promoter_qoq": 0.0
   },
   "TBOTEK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 44.41
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 44.41,
+   "promoter_qoq": 0.0
   },
   "TCS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 71.77
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 71.77,
+   "promoter_qoq": 0.0
   },
   "TDPOWERSYS": {
+   "as_on": "2026-10-12",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 26.51
   },
   "TECHM": {
+   "as_on": "2026-12-01",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 34.95
   },
   "TECHNOE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.92
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.92,
+   "promoter_qoq": 0.0
   },
   "TEGA": {
+   "as_on": "2026-10-15",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 67.08
   },
   "TEJASNET": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 53.28
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 53.28,
+   "promoter_qoq": -0.05
   },
   "TENNIND": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.79
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.79,
+   "promoter_qoq": -15.0
   },
   "THANGAMAYL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.65
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.65,
+   "promoter_qoq": 0.04
   },
   "THERMAX": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 61.98
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 61.98,
+   "promoter_qoq": 0.0
   },
   "TIINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 44.1
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 44.1,
+   "promoter_qoq": 0.0
   },
   "TIMKEN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.05
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.05,
+   "promoter_qoq": 0.0
   },
   "TITAGARH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.46
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.46,
+   "promoter_qoq": 0.0
   },
   "TITAN": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.9
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.9,
+   "promoter_qoq": 0.0
   },
   "TMCV": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.51
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.51,
+   "promoter_qoq": -0.05
   },
   "TMPV": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 42.5
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 42.5,
+   "promoter_qoq": -0.01
   },
   "TORNTPHARM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.78
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.78,
+   "promoter_qoq": -7.53
   },
   "TORNTPOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 51.09
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 51.09,
+   "promoter_qoq": 0.0
   },
   "TRENT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 37.01
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 37.01,
+   "promoter_qoq": 0.0
   },
   "TRIDENT": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 73.68
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 73.68,
+   "promoter_qoq": 0.0
   },
   "TRITURBINE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 55.84
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 55.84,
+   "promoter_qoq": 0.0
   },
   "TTML": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.36
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.36,
+   "promoter_qoq": 0.0
   },
   "TVSMOTOR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 50.27
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 50.27,
+   "promoter_qoq": 0.0
   },
   "UBL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 70.83
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 70.83,
+   "promoter_qoq": 0.0
   },
   "UCOBANK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 90.95
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 90.95,
+   "promoter_qoq": 0.0
   },
   "ULTRACEMCO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 58.48
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 58.48,
+   "promoter_qoq": -0.85
   },
   "UNIONBANK": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 74.76
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 74.76,
+   "promoter_qoq": 0.0
   },
   "UNITDSPR": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.67
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.67,
+   "promoter_qoq": 0.0
   },
   "UNOMINDA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 68.36
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 68.36,
+   "promoter_qoq": 0.0
   },
   "UPL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 33.51
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 33.51,
+   "promoter_qoq": 0.0
   },
   "URBANCO": {
+   "as_on": "2026-11-19",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 17.23
   },
   "USHAMART": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.09
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.09,
+   "promoter_qoq": -0.19
   },
   "VAML": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.38
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.38,
+   "promoter_qoq": 0.0
   },
   "VBL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 59.43
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 59.43,
+   "promoter_qoq": 0.0
   },
   "VEDL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 54.72
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 54.72,
+   "promoter_qoq": 0.0
   },
   "VEDPOWER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.38
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.38,
+   "promoter_qoq": 0.0
   },
   "VIJAYA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 52.46
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 52.46,
+   "promoter_qoq": -0.05
   },
   "VISL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.38
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.38,
+   "promoter_qoq": 0.0
   },
   "VMM": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 40.02
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 40.02,
+   "promoter_qoq": -0.07
   },
   "VOGL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 56.38
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 56.38,
+   "promoter_qoq": 0.0
   },
   "VOLTAS": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 30.3
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 30.3,
+   "promoter_qoq": 0.0
   },
   "VTL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 65.06
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 65.06,
+   "promoter_qoq": -0.02
   },
   "WAAREEENER": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 64.12
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 64.12,
+   "promoter_qoq": 0.0
   },
   "WELCORP": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 47.46
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 47.46,
+   "promoter_qoq": -2.27
   },
   "WELSPUNLIV": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 63.77
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 63.77,
+   "promoter_qoq": -2.59
   },
   "WHIRLPOOL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 39.76
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 39.76,
+   "promoter_qoq": 0.0
   },
   "WIPRO": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 72.58
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 72.58,
+   "promoter_qoq": -0.01
   },
   "WOCKPHARMA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 49.32
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 49.32,
+   "promoter_qoq": 0.24
   },
   "ZEEL": {
+   "as_on": "2026-12-18",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
    "promoter_pct": 4.28
   },
   "ZENSARTECH": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 48.98
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 48.98,
+   "promoter_qoq": -0.01
   },
   "ZENTEC": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 48.51
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 48.51,
+   "promoter_qoq": 0.0
   },
   "ZFCVINDIA": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 60.0
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 60.0,
+   "promoter_qoq": 0.0
   },
   "ZYDUSLIFE": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 75.01
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 75.01,
+   "promoter_qoq": 0.0
   },
   "ZYDUSWELL": {
+   "as_on": "2026-09-30",
    "dii_pct": 0.0,
    "fii_pct": 0.0,
-   "promoter_pct": 69.64
+   "prior_as_on": "2026-06-30",
+   "promoter_pct": 69.64,
+   "promoter_qoq": 0.0
   }
  },
  "source": "fetch_nse_local.py (residential IP)",
