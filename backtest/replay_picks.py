@@ -126,8 +126,10 @@ def load_picks(csv_path: str | None, db_path: str) -> pd.DataFrame:
         try:
             conn = sqlite3.connect(db_path)
             try:
+                _tg = ("track_group" if any(r[1] == "track_group" for r in conn.execute(
+                       "PRAGMA table_info(gold_recommendations)")) else "'GOLD' AS track_group")
                 d = pd.read_sql_query(
-                    "SELECT symbol, recommendation_date, cmp_at_recommendation, stop_loss, t1, "
+                    f"SELECT {_tg}, symbol, recommendation_date, cmp_at_recommendation, stop_loss, t1, "
                     "time_horizon, quick_pick_label, composite_score, sector, cap_category, "
                     "mos_pct FROM gold_recommendations", conn)
             finally:
@@ -243,13 +245,17 @@ def mark_overlaps(df: pd.DataFrame) -> pd.DataFrame:
     still open on its date: not closed at all, or closed on or after it (the
     live hook runs before that day's tracker pass, so a position that closes
     on the pick date is still open when the new pick would be logged).
+
+    v17.24: the DEEP VALUE comparison group (track_group CONTROL) is a series of
+    its own — an open comparison row does not block a later Gold pick.
     """
     df = df.sort_values(["recommendation_date", "symbol"]).reset_index(drop=True)
     counted, overlap_of = [], []
     open_until = {}          # symbol → (pick date, close date or None = still open)
     for _, p in df.iterrows():
         sym, rd = p["symbol"], str(p["recommendation_date"])[:10]
-        prev = open_until.get(sym)
+        key = (sym, str(p.get("track_group", "")).upper() == "CONTROL")
+        prev = open_until.get(key)
         if prev is not None and (prev[1] is None or prev[1] >= rd):
             counted.append(False)
             overlap_of.append(prev[0])
@@ -258,7 +264,7 @@ def mark_overlaps(df: pd.DataFrame) -> pd.DataFrame:
         overlap_of.append("")
         od = p.get("outcome_date")
         closed_on = str(od)[:10] if (_is_closed(p.get("outcome")) and isinstance(od, str) and od) else None
-        open_until[sym] = (rd, closed_on)
+        open_until[key] = (rd, closed_on)
     df["counted"] = counted
     df["overlap_of"] = overlap_of
     return df

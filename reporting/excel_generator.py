@@ -19,8 +19,10 @@ from reporting.tooltip_formatter import (
     apply_group_tooltips as _tt_apply_groups,
     build_reference_sheet as _tt_build_ref,
 )
-# v17.22: DEEP VALUE probation (display only — gates and logging unchanged)
+# DEEP VALUE: forward test (v17.22) and Gold gate + comparison group (v17.24)
 from analysis.deep_value_probation import (
+    change_verdict as _change_verdict,
+    since_change as _since_change,
     PROBATION_MIN_CLOSED as _PROB_MIN_CLOSED,
     PROBATION_SINCE as _PROB_SINCE,
     forward_verdict as _prob_verdict,
@@ -269,7 +271,7 @@ GLOSSARY_DATA = [
      "the stock's character (asks 'what kind of signal is this?'). The two CAN disagree — that's by design, not a bug. "
      "Possible values (priority order, first match wins): "
      "DEEP VALUE EARLY MOVER = MoS > 25% AND score > 70 AND early_entry ≥ 60 (cheap + breaking out, top conviction) | "
-     "DEEP VALUE = MoS > 25% AND score > 70 (cheap vs fair value, no breakout yet; v17.22: Gold picks with this label are shown 'on probation' — tracked, not recommended) | "
+     "DEEP VALUE = MoS > 25% AND score > 70 (cheap vs fair value, no breakout yet; since v17.24 this label keeps a stock out of the Gold sheet) | "
      "EARLY MOVER = early_entry ≥ 70 AND score > 55 (technical breakout signal, may not be deeply discounted) | "
      "AVOID / EXIT = score < 38 OR (score < 45 AND MoS < −30%) (weak fundamentals + bad value) | "
      "WATCHLIST = fallback for everything else (no special archetype, monitor). "
@@ -538,17 +540,17 @@ GLOSSARY_DATA = [
     ("SHAREHOLDING","Promoter %",
      "Promoter holding share. <25% = low conviction (consider Ownership "
      "red flag); 0% = Hard Drop from Gold filter. "
-     "Source: yfinance heldPercentInsiders; blanks filled from NSE "
-     "shareholding (pr_and_prgrp) via the local snapshot. "
+     "Source: the company's filing with NSE (local snapshot, NIFTY 500); "
+     "other stocks show Yahoo's insider holding, an estimate that can be "
+     "several points off (v17.24). "
      "Rising over time = promoter conviction signal.",
      "All sheets"),
     ("SHAREHOLDING","Pro QoQ Δ",
      "Promoter shareholding change vs previous quarter (percentage points). "
      ">+0.5 = promoter buying (Sentiment +5); <−0.5 = selling (Sentiment −5). "
-     "Source: computed as (current promoter_pct − prior-quarter promoter_pct) "
-     "from the stored shareholding history (Section 5A.4). NSE's multi-quarter "
-     "response is used only when NSE answers directly, which it does not do "
-     "for cloud runners. '—' = no prior-quarter value stored yet.",
+     "Source: two consecutive quarterly filings with NSE (from the local "
+     "snapshot), so 0 means no change. '—' = the stock is outside the NIFTY "
+     "500 or the snapshot holds no pair of filings (v17.24).",
      "Full Dashboard"),
     ("SHAREHOLDING","Pledge %",
      "Percentage of promoter shares pledged as loan collateral. "
@@ -564,7 +566,8 @@ GLOSSARY_DATA = [
     ("SHAREHOLDING","Pledge Direction",
      "FALLING = promoters repaying loans (positive); RISING = more shares "
      "pledged (risk signal); STABLE = unchanged at non-zero level; "
-     "'—' = no pledge data (free-tier limitation).",
+     "compares today's NSE pledge % with the one stored 80–130 days ago; "
+     "'—' = either is missing or 0.",
      "Full Dashboard"),
     ("SHAREHOLDING","FII %",
      "Foreign Institutional Investor holding %. >15% = institutional backing; "
@@ -573,8 +576,8 @@ GLOSSARY_DATA = [
      "Full Dashboard"),
     ("SHAREHOLDING","FII QoQ Δ",
      "FII holding change vs previous quarter. >+1 pp = strong accumulation "
-     "(Early Entry +8); <−1 = distribution. Computed from the stored "
-     "shareholding history; '—' when no prior-quarter value is stored.",
+     "(Early Entry +8); <−1 = distribution. Yahoo's institutional holding now "
+     "minus the same Yahoo figure stored 80–130 days ago; '—' when none is stored.",
      "Full Dashboard"),
     ("SHAREHOLDING","DII %",
      "Domestic Institutional Investor (MF/insurance/banks) holding %. "
@@ -844,7 +847,7 @@ GLOSSARY_DATA = [
      "Promoter holding change quarter-over-quarter (%). "
      "Increasing = promoters buying → bullish signal. "
      "Decreasing = promoters selling → investigate reason. "
-     "Computed from the stored shareholding history.","Full Dashboard"),
+     "Newest NSE filing minus the filing one quarter earlier.","Full Dashboard"),
     ("SHAREHOLDING","Pledge Direction",
      "Direction of pledge change: FALLING / RISING / STABLE. "
      "RISING pledge is a red flag — promoters may be under financial stress. "
@@ -855,8 +858,7 @@ GLOSSARY_DATA = [
      "No free source today — shown as '—'.","Full Dashboard"),
     ("SHAREHOLDING","DII QoQ Δ","DII holding change quarter-over-quarter. "
      "'—' while DII % has no free source.","Full Dashboard"),
-    ("SHAREHOLDING","FII QoQ Δ","FII holding change quarter-over-quarter. "
-     "Computed from the stored shareholding history.","Full Dashboard"),
+    ("SHAREHOLDING","FII QoQ Δ","FII holding change over about 90 days, both figures from Yahoo.","Full Dashboard"),
     ("SHAREHOLDING","Public Float %",
      "% of shares held by retail/public (100% − Promoter% − Institutional%). "
      "Higher float = more liquid, lower impact cost for large orders.","Full Dashboard"),
@@ -1051,10 +1053,10 @@ GLOSSARY_DATA = [
     # the duplicate column itself (MoS % is the single source of truth).
     # Documents why the Gold sheet only shows a small number of stocks per day.
     # Any user looking at the Gold sheet with few or zero stocks can reference
-    # this to understand the strict filter (regime gate + 15 conditions).
+    # this to understand the strict filter (regime gate + 16 conditions).
     ("GOLD FILTER","Gold-Tier Definition",
      "Market-regime gate first: no Gold picks on days the Nifty is more than "
-     "2% below its 20-day SMA. Then a stock qualifies only if ALL 15 "
+     "2% below its 20-day SMA. Then a stock qualifies only if ALL 16 "
      "conditions are met: (1) Verdict = BUY (not WATCHLIST), (2) Composite "
      "Score ≥ 70, (3) Margin of Safety between 15% and 100%, (4) Storm Score "
      "≥ 5 (defensively sound), (5) RSI ≤ 70 (not overbought), (6) BS Health "
@@ -1063,7 +1065,8 @@ GLOSSARY_DATA = [
      "(10) Earn Quality ≠ LOW (no accounting concern), "
      "(11) Int Coverage ≥ 1.5× or missing (can service interest), "
      "(12) ROE ≥ 10% or missing, (13) PEG ≤ 8 or missing/≤0, "
-     "(14) 3-day price momentum ≥ 0, (15) sector cycle OK (weak sectors need a positive 4-week move). "
+     "(14) 3-day price momentum ≥ 0, (15) sector cycle OK (weak sectors need a positive 4-week move), "
+     "(16) Quick Pick label is not plain DEEP VALUE (MoS > 25% without an early-entry signal). "
      "Some days show 0 stocks; others several. This is by design — the "
      "filter reflects market reality, not a fixed daily quota.","Gold Sheet"),
     ("GOLD FILTER","Why so few Gold stocks?",
@@ -1093,7 +1096,7 @@ GLOSSARY_DATA = [
     # v14.0: PERFORMANCE SHEET column entries
     # ──────────────────────────────────────────────────────────────────────
     ("PERFORMANCE","Total Tracked",
-     "Total Gold-sheet picks ever logged to gold_recommendations. Counts every stock that has cleared the 15-condition Gold filter at least once. "
+     "Total Gold-sheet picks ever logged to gold_recommendations. Counts every stock that has cleared the Gold filter at least once (the DEEP VALUE comparison group is not counted). "
      "First-appearance rule: a stock is logged ONCE on its first Gold appearance; re-appearances are skipped until the original recommendation closes "
      "(Target hit, stop or trailing stop hit, or horizon expiry). This prevents the same stock from inflating sample size with correlated outcomes.","🎯 Performance"),
     ("PERFORMANCE","Closed",
@@ -1153,15 +1156,15 @@ GLOSSARY_DATA = [
     ("PERFORMANCE","Approaching Expiry Warning",
      "⚠ flag (last column of Open Positions table) and pale-yellow row highlight when Days Left ≤ 14. Surfaces positions nearing the hard cutoff so you can decide whether to manually exit at current P&L or accept the EXPIRED outcome. "
      "End-of-table summary line counts how many positions are approaching expiry — useful at-a-glance metric for daily review.","🎯 Performance"),
-    ("PERFORMANCE","DEEP VALUE PROBATION (forward test)",
-     "v17.22. The Gold-pick replay of 23-Nov-2026 (58 independent picks 20-Jul → 21-Nov-2026, 45 closed) found that Gold picks labelled DEEP VALUE "
-     "(margin of safety > 25 % with no early-entry signal) lost 17.2 R on 32 closed trades (22 % won) while all other Gold picks made 6.0 R on 13 (62 % won). "
-     "That replay read price bars stored one day late; re-run on the corrected dates (24-Nov-2026, prices to 23-Nov) DEEP VALUE lost 15.4 R on 34 closed (24 % won) "
-     "and the other picks were unchanged — the pattern holds. "
-     "Because the pattern was found by looking at the data, it is tested on NEW picks: from 23-Nov-2026 on, DEEP VALUE Gold picks are shown apart on the Gold sheet, "
-     "Trade Summary and Delivery Preview as 'on probation — tracked, not recommended'. The 15 gates, the logging and the tracking are unchanged. "
-     "This table compares DEEP VALUE with all other picks logged since then. Rule fixed in advance: once 30 have closed (at least 5 in each group), "
-     "DEEP VALUE average R below 0 and below the others → make the exclusion a Gold gate under a new rule version; DEEP VALUE average R ≥ the others → end the probation; "
+    ("PERFORMANCE","DID THE v17.24 CHANGES HELP?",
+     "Gold picks logged before v17.24 against those logged since. v17.24 left plain DEEP VALUE out of Gold, kept ETFs out of the top 100 and corrected the "
+     "promoter / FII / pledge changes. Compare 'Since v17.24 — Gold picks' with 'Before v17.24 — without DEEP VALUE': against 'all Gold picks' the success rate "
+     "rises just because the weakest group is no longer in it. No result is stated before 30 new Gold picks have closed. Won = closed above the entry price.","🎯 Performance"),
+    ("PERFORMANCE","DEEP VALUE vs GOLD (forward test)",
+     "Replays of the picks since July 2026 found that Gold picks labelled plain DEEP VALUE (margin of safety > 25 % with no early-entry signal) lost money while the others made money "
+     "(28-Dec-2026: 42 closed, 29 % won, −14.8 R against 21 closed, 67 % won, +0.53 R each). Since v17.24 such stocks are not Gold picks. Stocks that pass the other 15 conditions are still "
+     "tracked with the same levels as a comparison group: no allocation, no AI note, not in any count of this sheet. The table compares them with all other picks logged from 23-Nov-2026. "
+     "Rule fixed in advance: once 30 have closed (at least 5 in each group), DEEP VALUE average R below 0 and below the others → it stays out; average R ≥ the others → it comes back; "
      "anything else → another 30 closes.","🎯 Performance"),
     ("PERFORMANCE","R (risk multiple)",
      "Result of a pick in units of the risk taken: (exit price − entry) ÷ (entry − original stop). −1 R = stopped out at the stop (a gap through the stop is worse than −1 R); "
@@ -1728,7 +1731,7 @@ class ExcelGeneratorV6:
                 _v = _stk.get(_key)
                 if _v is None:
                     continue
-                if _v in ("", "—", "--", "N/A", "STABLE"):
+                if _v in ("", "—", "--", "N/A"):   # STABLE is a measured value since v17.24
                     continue
                 if _v in (0, 0.0, "0", "0.0"):
                     continue
@@ -1852,13 +1855,10 @@ class ExcelGeneratorV6:
     def _gold_ws(self,ws):
         gdf=self._get_gold(); N=len(GOLD_COLS)
         gc=len(gdf)
-        # v17.22: DEEP VALUE picks are shown apart, "on probation" — still
-        # logged and tracked (same _get_gold()), not recommended.
-        rdf, pdf = self._gold_split(gdf)
-        rc, pc = len(rdf), len(pdf)
+        cdf=self._gold_control()     # v17.24: named in one line below the picks
         def _avg(col):
             try:
-                return float(pd.to_numeric(rdf[col], errors="coerce").mean()) if rc else None
+                return float(pd.to_numeric(gdf[col], errors="coerce").mean()) if gc else None
             except Exception:
                 return None
         ae, au, asp = _avg("early_entry_score"), _avg("upside"), _avg("spike_count")
@@ -1872,13 +1872,11 @@ class ExcelGeneratorV6:
         # v10.11: criteria text expanded from 8 → 11 conditions to match the
         # _get_gold() filter. New gates: Altman Z≥1.8 | EQ≠LOW | IntCov≥1.5×.
         regime_note = "" if self.market_regime != "BEARISH" else " · ⚠ BEARISH REGIME — Gold suppressed today"
-        _prob_note = (f" ({rc} recommended · {pc} DEEP VALUE on probation)" if pc else "")
-        c2=ws.cell(2,1,f"Gold-Tier Criteria (ALL 15 must pass): BUY verdict · Score≥70 · 15%≤MoS≤100% · Storm≥5 · RSI≤70 · BS not ALERT · Pledge≤10% · not spike-suppressed · Altman Z≥1.8 · EQ≠LOW · Int Coverage≥1.5× · ROE≥10% · PEG≤8 · 3d-ROC≥0 · Sector-cycle OK  ·  {gc} stocks qualify{_prob_note}{regime_note}")
+        c2=ws.cell(2,1,f"Gold-Tier Criteria (ALL 16 must pass): BUY verdict · Score≥70 · 15%≤MoS≤100% · Storm≥5 · RSI≤70 · BS not ALERT · Pledge≤10% · not spike-suppressed · Altman Z≥1.8 · EQ≠LOW · Int Coverage≥1.5× · ROE≥10% · PEG≤8 · 3d-ROC≥0 · Sector-cycle OK · not plain DEEP VALUE  ·  {gc} stocks qualify{regime_note}")
         c2.fill=_f("FEF3C7"); c2.font=_ft(False,"92400E",8,True); c2.alignment=_al("left","center")
         ws.row_dimensions[2].height=14
         # R3 summary strip
-        _g1 = f"⭐ GOLD STOCKS: {rc}" + (f"  ·  🧪 ON PROBATION: {pc}" if pc else "")
-        strips=[(1,5,_g1),
+        strips=[(1,5,f"⭐ GOLD STOCKS: {gc}"),
                 (6,11,"AVG EARLY SCORE: " + ("—" if ae is None else f"{ae:.0f}/100")),
                 (12,17,"AVG UPSIDE TO FV: " + ("—" if au is None else f"+{au:.1f}%")),
                 (18,23,"AVG SPIKE SCORE: " + ("—" if asp is None else f"{asp:.1f}/6")),
@@ -1921,7 +1919,7 @@ class ExcelGeneratorV6:
             for _stk in _gold_preview:
                 _v = _stk.get(_key)
                 if _v is None: continue
-                if _v in ("", "—", "--", "N/A", "STABLE"): continue
+                if _v in ("", "—", "--", "N/A"): continue
                 if _v in (0, 0.0, "0", "0.0"): continue
                 _real += 1
             _gold_has_data[_h] = (_real / _gold_total) >= _GOLD_COV_MIN
@@ -1943,14 +1941,11 @@ class ExcelGeneratorV6:
         ws.freeze_panes="A6"
         ws.auto_filter.ref=f"A5:{get_column_letter(N)}5"
         # Data
-        def _rows(records, rn, muted=False):
+        def _rows(records, rn):
             for ri,stk in enumerate(records):
                 ws.row_dimensions[rn].height=20
-                if muted:   # v17.22 probation rows: same columns, muted colours
-                    bg="F1EFE8" if ri%2==0 else "E7E5DE"; tx="44403C"
-                else:
-                    bg="92400E" if ri%2==0 else "FAC775"
-                    tx=WHITE   if ri%2==0 else "412402"
+                bg="92400E" if ri%2==0 else "FAC775"
+                tx=WHITE   if ri%2==0 else "412402"
                 # v13.x: Quick Pick gets its own archetype color (same logic as Full sheet)
                 qp_label=str(stk.get("label","WATCHLIST"))
                 qp_st=VERDICT_STYLES.get(qp_label,{"bg":bg,"text":tx})
@@ -1959,10 +1954,10 @@ class ExcelGeneratorV6:
                 for ci,(_,_,key) in enumerate(GOLD_COLS,1):
                     val=_g(stk,key); cell=ws.cell(rn,ci,val)
                     # v13.x: Quick Pick column uses archetype color, not row color
-                    if key == "label" and not muted:
+                    if key == "label":
                         cell.fill=_f(qp_ubg); cell.font=_ft(True,qp_tx,9)
                     else:
-                        cell.fill=_f(bg); cell.font=_ft(key == "label",tx,9)
+                        cell.fill=_f(bg); cell.font=_ft(False,tx,9)
                     cell.alignment=_al("left" if ci in {2,3,N} else "center","center",wrap=(ci==N))
                     cell.border=Border(
                         left=Side(style="thin",color="E2E8F0"),
@@ -1974,38 +1969,24 @@ class ExcelGeneratorV6:
             return rn
 
         rn = 6
-        if rc:
-            rn = _rows(rdf.to_dict("records"), rn)
-        elif pc:
-            ws.merge_cells(start_row=rn,start_column=1,end_row=rn,end_column=N)
-            c=ws.cell(rn,1,f"  No recommended Gold pick today — {pc} DEEP VALUE pick(s) on probation below.")
-            c.fill=_f("FEF3C7"); c.font=_ft(True,"92400E",9); c.alignment=_al("left","center")
-            ws.row_dimensions[rn].height=18
-            rn += 1
-        if pc:
-            # ── v17.22: DEEP VALUE — ON PROBATION ─────────────────────────
-            rn += 1
-            ws.merge_cells(start_row=rn,start_column=1,end_row=rn,end_column=N)
-            c=ws.cell(rn,1,"🧪  DEEP VALUE — ON PROBATION  ·  tracked, not recommended  ·  "
-                           "passed all 15 gates; margin of safety > 25 % with no early-entry signal")
-            c.fill=_f("57534E"); c.font=_ft(True,WHITE,10); c.alignment=_al("left","center")
-            ws.row_dimensions[rn].height=20
+        rn = _rows(gdf.to_dict("records"), rn)
+        if len(cdf):
+            # ── v17.24: DEEP VALUE left out of Gold — named, not recommended ──
             rn += 1
             ws.merge_cells(start_row=rn,start_column=1,end_row=rn,end_column=N)
             c=ws.cell(rn,1,
-                f"  {_prob_evidence()}. These picks are still logged and tracked exactly like the "
-                f"others (Performance sheet). Decision after {_PROB_MIN_CLOSED} closed picks from "
-                f"{_PROB_SINCE} on — see DEEP VALUE PROBATION on the Performance sheet.")
+                f"  🧪 Left out today because the label is plain DEEP VALUE (they passed the other "
+                f"15 conditions): {', '.join(str(x) for x in cdf['symbol'])}. Not recommended; tracked "
+                f"only to check this rule (Performance sheet).  {_prob_evidence()}.")
             c.fill=_f("F1EFE8"); c.font=_ft(False,"44403C",9,True); c.alignment=_al("left","center",True)
-            ws.row_dimensions[rn].height=28
+            ws.row_dimensions[rn].height=42
             rn += 1
-            rn = _rows(pdf.to_dict("records"), rn, muted=True)
 
         # ── v17.5: BEARISH-REGIME RESILIENCE WATCHLIST (reference log) ─────
         # Stocks that outperformed a FALLING Nifty — surfaced so they are not
         # lost during a bearish stretch. REFERENCE ONLY: nothing here is a
         # tracked position, and a listed stock enters Gold only by passing all
-        # 15 gates on its own on a future run. Reads gold_resilience_watch,
+        # 16 gates on its own on a future run. Reads gold_resilience_watch,
         # which the funnel refreshes each run. Graceful: an empty/absent table
         # renders nothing and the Gold sheet looks exactly as before v17.5.
         try:
@@ -2103,7 +2084,7 @@ class ExcelGeneratorV6:
             c = ws.cell(_rw_row,1,
                 "  Rel Strength = Stock 3d% − Nifty 3d%. Positive = outperforming a falling market. "
                 "Streak = qualifying bearish days in the last 5 seen — persistence is the signal, one day is noise. "
-                "Reference only: nothing here is logged or queued. A listed stock enters Gold only by passing all 15 "
+                "Reference only: nothing here is logged or queued. A listed stock enters Gold only by passing all 16 "
                 "gates on its own. Each row auto-expires 30 days after its last qualifying day.")
             c.fill=_f("FAEEDA"); c.font=_ft(False,"412402",9,True); c.alignment=_al("left","center",True)
             ws.row_dimensions[_rw_row].height=30
@@ -2134,24 +2115,9 @@ class ExcelGeneratorV6:
                    "Time Horizon","Risk Level"]
         self._apply_col_tips(ws, 2, _ts_hdrs)
         ws.freeze_panes="A3"
-        # v17.22: recommended picks first; DEEP VALUE probation picks below a
-        # separator row, muted (still tracked — see _gold_split).
-        _rdf, _pdf = self._gold_split(gdf)
-        _plan = [(stk, False) for stk in _rdf.to_dict("records")]
-        if len(_pdf):
-            _plan.append((None, True))
-            _plan += [(stk, True) for stk in _pdf.to_dict("records")]
-        for ri,(stk,_muted) in enumerate(_plan):
+        for ri,stk in enumerate(gdf.to_dict("records")):
             rn=ri+3; ws.row_dimensions[rn].height=22
-            if stk is None:
-                ws.merge_cells(start_row=rn,start_column=1,end_row=rn,end_column=14)
-                c=ws.cell(rn,1,"🧪  DEEP VALUE — ON PROBATION  ·  tracked, not recommended "
-                               "(see the Gold sheet note)")
-                c.fill=_f("57534E"); c.font=_ft(True,WHITE,9); c.alignment=_al("left","center")
-                continue
             bg="D1FAE5" if ri%2==0 else "ECFDF5"; tx="065F46"
-            if _muted:
-                bg="F1EFE8" if ri%2==0 else "E7E5DE"; tx="44403C"
             cmp=_g(stk,"close",0); cfv=_g(stk,"cfv",0)
             mos=_g(stk,"mos_pct",0)
             # Session 23: Upside column removed — same value as MoS. The
@@ -2174,7 +2140,7 @@ class ExcelGeneratorV6:
                 cell=ws.cell(rn,ci,val); cell.fill=_f(bg); cell.font=_ft(False,tx,9)
                 cell.alignment=_al("center","center")
                 # Column 10 is now Stop Loss (was 11); red highlight kept
-                if ci==10 and not _muted: cell.fill=_f("FEE2E2"); cell.font=_ft(False,"7F1D1D",9)
+                if ci==10: cell.fill=_f("FEE2E2"); cell.font=_ft(False,"7F1D1D",9)
             # Compute R:R numerically — entry_range is text "353.8–364.7",
             # parse midpoint so Excel formula doesn't fail on text input
             try:
@@ -2311,6 +2277,8 @@ class ExcelGeneratorV6:
                     act = "REVIEW FOR EXIT — SCORE FALLING"
                 elif comp < 30:
                     act = "REVIEW FOR EXIT"
+                elif verd == "BUY" and _on_probation(stk.get("label")):
+                    act = "MONITOR ONLY — DEEP VALUE"     # v17.24: not recommended
                 elif verd == "BUY" and mos > 10 and comp >= 65:
                     act = "CONSIDER ENTRY"
                 elif verd == "BUY":
@@ -2344,11 +2312,8 @@ class ExcelGeneratorV6:
     def _delivery_preview(self,wb):
         ws=wb.create_sheet("📱 Delivery Preview"); ws.sheet_properties.tabColor="0D9488"
         ws.column_dimensions["A"].width=22; ws.column_dimensions["B"].width=72
-        # v17.22: the preview leads with RECOMMENDED Gold picks; DEEP VALUE
-        # probation picks are counted separately and never shown as the top pick.
-        _all_gold=self._get_gold()
-        gdf, _pdf = self._gold_split(_all_gold)
-        gc=len(gdf); pc=len(_pdf)
+        gdf=self._get_gold()
+        gc=len(gdf)
         top=gdf.iloc[0] if not gdf.empty else {}
         ws.row_dimensions[1].height=24
         c=ws.cell(1,1,f"DELIVERY PREVIEW  ·  WhatsApp & Email Format  ·  Generated {self.run_time}")
@@ -2365,8 +2330,7 @@ class ExcelGeneratorV6:
         r=R(r,None,"━"*51,"0D9488",False,10)
         r=R(r,None,f"⭐  NSE/BSE GOLD STOCKS  ·  {self.dlbl}  ·  {self.run_time}","B45309",True)
         r=R(r,None,"━"*51,"0D9488",False,10)
-        r=R(r,None,f"⭐  EARLY MOVERS TODAY: {gc} stocks identified"
-                   + (f"  ·  🧪 {pc} DEEP VALUE on probation (tracked, not recommended)" if pc else ""),
+        r=R(r,None,f"⭐  EARLY MOVERS TODAY: {gc} stocks identified",
             "D1FAE5",False)
         if not gdf.empty:
             sym=top.get("symbol","—"); verd=top.get("verdict","—")
@@ -2423,9 +2387,13 @@ class ExcelGeneratorV6:
         try:
             from database.data_bridge import get_outcome_stats
             _stats = get_outcome_stats()
-            _df_all = _stats.get("all_recommendations", pd.DataFrame())
+            _df_every = _stats.get("all_recommendations", pd.DataFrame())
+            # v17.24: every figure on this sheet is about Gold picks. The DEEP
+            # VALUE comparison group appears in the two comparison tables only.
+            _df_all = (_df_every[_df_every["track_group"].fillna("") != "CONTROL"].copy()
+                       if "track_group" in _df_every.columns else _df_every)
         except Exception as _pe:
-            _df_all = pd.DataFrame()
+            _df_all = _df_every = pd.DataFrame()
             print(f"   ⚠️  Performance sheet — DB read failed: {_pe}")
 
         # ── Column widths (v17.1) ─────────────────────────────────────────
@@ -2668,12 +2636,10 @@ class ExcelGeneratorV6:
                 _closed["_rule_version"] = _rv(_closed["rule_version"])
                 next_row = _build_breakdown_table(next_row, "BY RULE VERSION", "_rule_version")
 
-        # ── v17.22: DEEP VALUE PROBATION — forward test ──────────────────
-        # Gold picks logged from the probation start date on, DEEP VALUE vs
-        # all others, in R (P&L ÷ the original stop distance). The decision
-        # rule was fixed on 23-Nov-2026 (analysis/deep_value_probation).
+        # ── v17.24: did the change help? + DEEP VALUE vs Gold (v17.22 rule) ──
         try:
-            next_row = self._probation_block(ws, next_row, _df_all)
+            next_row = self._change_block(ws, next_row, _df_every)
+            next_row = self._probation_block(ws, next_row, _df_every)
         except Exception as _pbe:
             print(f"   ⚠️  Performance — probation block skipped (non-fatal): {_pbe}")
 
@@ -3504,7 +3470,7 @@ class ExcelGeneratorV6:
             c=ws.cell(ri,5,where); c.fill=_f(bg); c.font=_ft(False,NAVY,9); c.alignment=_al("center","top")
 
     def _gold_gates(self):
-        """The 15 Gold gates, in filter order: a list of (key, label, mask).
+        """The 16 Gold gates, in filter order: a list of (key, label, mask).
 
         v17.20: single source of truth for the Gold filter. _get_gold() ANDs
         these masks; gold_funnel_summary() uses the same masks to explain an
@@ -3512,8 +3478,7 @@ class ExcelGeneratorV6:
         v17.19.1 — only moved here so the filter and its explanation can never
         disagree.
 
-        All 15 conditions must be true
-        (1–13 below, plus the v17.0 momentum and sector-cycle gates):
+        All 16 conditions must be true:
 
          1. Verdict = BUY                 — system-confident, not WATCHLIST
          2. Score >= 70                   — uniform Gold bar, not cap-adjusted
@@ -3530,6 +3495,8 @@ class ExcelGeneratorV6:
         13. PEG <= 8 OR "—" OR negative   — quality floor on valuation/growth
         14. 3-day ROC >= 0               — v17.0 Fix 2: momentum confirmation
         15. Sector-cycle gate             — v17.0 Fix 3: bearish sectors suppressed
+        16. not plain DEEP VALUE          — v17.24: MoS > 25 % with no early-entry
+                                            signal; must stay LAST (_gold_control)
 
         Fields populated as "—" (missing data) PASS each respective gate so
         small caps without forensic / fundamental ratios aren't unfairly
@@ -3675,7 +3642,26 @@ class ExcelGeneratorV6:
             ("peg",    "PEG ≤ 8",                 _peg_gate),        # quality floor: PEG ≤ 8 (or missing/≤0)
             ("roc3d",  "3-day ROC ≥ 0",           _momentum_gate),   # v17.0: 3-day price momentum ≥ 0
             ("sector", "Sector cycle",            _sector_gate),     # v17.0: sector-cycle filter
+            ("notdv",  "not plain DEEP VALUE",
+             ~self.df.get("label", pd.Series([""]*len(self.df))).apply(_on_probation).astype(bool)),  # v17.24
         ]
+
+    def _gold_control(self):
+        """v17.24: the DEEP VALUE comparison group — stocks that pass every Gold
+        gate except the last one. Never recommended; master_funnel logs them as
+        track_group CONTROL so the forward test can go on. Empty on a BEARISH
+        day, like Gold."""
+        if self.df.empty or self.market_regime == "BEARISH":
+            return pd.DataFrame()
+        try:
+            gates = self._gold_gates()
+            mask = ~gates[-1][2]
+            for _key, _label, _gate in gates[:-1]:
+                mask = mask & _gate
+            return self.df[mask].copy().reset_index(drop=True)
+        except Exception as _ce:
+            print(f"   ⚠️  _gold_control() failed — comparison group skipped: {type(_ce).__name__}: {_ce}")
+            return pd.DataFrame()
 
     def _get_gold(self):
         if self.df.empty: return pd.DataFrame()
@@ -3689,7 +3675,7 @@ class ExcelGeneratorV6:
             if self.market_regime == "BEARISH":
                 return pd.DataFrame()
 
-            # Strict Gold-tier filter — all 15 gates in _gold_gates() must pass.
+            # Strict Gold-tier filter — all 16 gates in _gold_gates() must pass.
             mask = pd.Series(True, index=self.df.index)
             for _key, _label, _gate in self._gold_gates():
                 mask = mask & _gate
@@ -3701,24 +3687,14 @@ class ExcelGeneratorV6:
             return pd.DataFrame()
 
     @staticmethod
-    def probation_forward_stats(df_all):
-        """v17.22: the DEEP VALUE probation forward test from the outcome
-        table (get_outcome_stats rows). Picks dated ≥ PROBATION_SINCE only.
-        Returns {"since", "groups": {name: {picks, closed, won, r: [...]}},
-        "verdict": forward_verdict(...)}."""
-        out = {"since": _PROB_SINCE, "groups": {}, "verdict": _prob_verdict([], [])}
-        if df_all is None or df_all.empty:
-            return out
-        d = df_all[df_all["recommendation_date"].astype(str).str[:10] >= _PROB_SINCE]
-        closed_types = {"SL_HIT", "TRAIL_SL", "T1_HIT", "T2_HIT", "T3_HIT", "EXPIRED"}
-        groups = {"DEEP VALUE (probation)": [], "All other picks": []}
-        stats = {k: {"picks": 0, "closed": 0, "won": 0, "r": []} for k in groups}
-        for _, row in d.iterrows():
-            g = ("DEEP VALUE (probation)" if _on_probation(row.get("quick_pick_label"))
-                 else "All other picks")
-            st = stats[g]
+    def _tally(rows):
+        """{picks, closed, won, r} of get_outcome_stats rows. Won = closed above
+        the entry; R = P&L ÷ the original stop distance (v17.22)."""
+        st = {"picks": 0, "closed": 0, "won": 0, "r": []}
+        for row in rows:
             st["picks"] += 1
-            if str(row.get("outcome_type", "")) not in closed_types:
+            if str(row.get("outcome_type", "")) not in {"SL_HIT", "TRAIL_SL", "T1_HIT",
+                                                        "T2_HIT", "T3_HIT", "EXPIRED"}:
                 continue
             st["closed"] += 1
             stop = row.get("original_stop_loss")
@@ -3729,19 +3705,49 @@ class ExcelGeneratorV6:
             r = _r_multiple(row.get("cmp_at_recommendation"), stop, row.get("outcome_price"))
             if r is not None:
                 st["r"].append(r)
-                if r > 0:
-                    st["won"] += 1
-        out["groups"] = stats
-        out["verdict"] = _prob_verdict(stats["DEEP VALUE (probation)"]["r"],
-                                       stats["All other picks"]["r"])
+                st["won"] += int(r > 0)
+        return st
+
+    @classmethod
+    def probation_forward_stats(cls, df_all):
+        """v17.22: the DEEP VALUE forward test from the outcome table
+        (get_outcome_stats rows, comparison group included since v17.24). Picks
+        dated ≥ PROBATION_SINCE only.
+        Returns {"since", "groups": {name: {picks, closed, won, r: [...]}},
+        "verdict": forward_verdict(...)}."""
+        out = {"since": _PROB_SINCE, "groups": {}, "verdict": _prob_verdict([], [])}
+        if df_all is None or df_all.empty:
+            return out
+        d = df_all[df_all["recommendation_date"].astype(str).str[:10] >= _PROB_SINCE]
+        rows = d.to_dict("records")
+        dv = cls._tally(r for r in rows if _on_probation(r.get("quick_pick_label")))
+        ot = cls._tally(r for r in rows if not _on_probation(r.get("quick_pick_label")))
+        out["groups"] = {"DEEP VALUE": dv, "All other picks": ot}
+        out["verdict"] = _prob_verdict(dv["r"], ot["r"])
         return out
 
-    def _probation_block(self, ws, row, df_all):
-        """Render the forward test on the Performance sheet; returns next row."""
-        fs = self.probation_forward_stats(df_all)
+    @classmethod
+    def change_stats(cls, df_all):
+        """v17.24: Gold picks before and since the change (rule_version), and the
+        DEEP VALUE comparison group. (groups, verdict text)."""
+        rows = [] if df_all is None or df_all.empty else df_all.to_dict("records")
+        ctrl = [r for r in rows if str(r.get("track_group", "")) == "CONTROL"]
+        gold = [r for r in rows if str(r.get("track_group", "")) != "CONTROL"]
+        old = [r for r in gold if not _since_change(r.get("rule_version"))]
+        groups = {
+            "Before v17.24 — all Gold picks": cls._tally(old),
+            "Before v17.24 — without DEEP VALUE": cls._tally(
+                r for r in old if not _on_probation(r.get("quick_pick_label"))),
+            "Since v17.24 — Gold picks": cls._tally(r for r in gold if _since_change(r.get("rule_version"))),
+            "Since v17.24 — DEEP VALUE (not Gold)": cls._tally(ctrl)}
+        return groups, _change_verdict(groups["Before v17.24 — without DEEP VALUE"]["r"],
+                                       groups["Since v17.24 — Gold picks"]["r"])
+
+    def _comparison_table(self, ws, row, title, groups, note, height):
+        """Title bar, one row per group and a note line; returns the next row."""
+        self._perf_set_min_width(1, 40) if hasattr(self, "_perf_set_min_width") else None
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=10)
-        c = ws.cell(row, 1, f"🧪  DEEP VALUE PROBATION  ·  forward test on Gold picks logged from "
-                            f"{fs['since']}  ·  decision after {_PROB_MIN_CLOSED} closed picks")
+        c = ws.cell(row, 1, title)
         c.fill = _f("57534E"); c.font = _ft(True, WHITE, 11); c.alignment = _al("left")
         ws.row_dimensions[row].height = 22
         row += 1
@@ -3751,7 +3757,7 @@ class ExcelGeneratorV6:
             cc.fill = _f("E7E5DE"); cc.font = _ft(True, NAVY, 9); cc.alignment = _al()
         self._apply_col_tips(ws, row, hdr)
         row += 1
-        for name, st in fs["groups"].items() or []:
+        for name, st in groups.items():
             rr = st["r"]
             vals = [name, st["picks"], st["closed"], st["won"],
                     f"{st['won'] / len(rr) * 100:.1f}%" if rr else "—",
@@ -3762,46 +3768,35 @@ class ExcelGeneratorV6:
                 cc.fill = _f("F1EFE8"); cc.font = _ft(ci == 1, NAVY, 9)
                 cc.alignment = _al("left" if ci == 1 else "center")
             row += 1
-        if not fs["groups"]:
-            ws.cell(row, 1, "  (no picks logged since the probation started)").font = _ft(False, "6B7280", 9, True)
+        if not groups:
+            ws.cell(row, 1, "  (no picks logged yet)").font = _ft(False, "6B7280", 9, True)
             row += 1
-        v = fs["verdict"]
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=10)
-        c = ws.cell(row, 1,
-            f"  Decision: {v['code']} — {v['text']}.  Rule (fixed 23-Nov-2026): once {_PROB_MIN_CLOSED} "
-            f"picks have closed, DEEP VALUE avg R below 0 and below the others → make the exclusion a "
-            f"Gold gate (new rule version); DEEP VALUE avg R ≥ the others → end the probation; "
-            f"otherwise another {_PROB_MIN_CLOSED} closes.  {_prob_evidence()}.")
+        c = ws.cell(row, 1, note)
         c.fill = _f("FAF9F6"); c.font = _ft(False, "44403C", 9, True); c.alignment = _al("left", "center", True)
-        ws.row_dimensions[row].height = 48   # v17.22.2: room for the re-check note
+        ws.row_dimensions[row].height = height
         return row + 2
 
-    # ── v17.22: DEEP VALUE probation (display only) ──────────────────────────
-    def _gold_split(self, gdf=None):
-        """(recommended, probation) — the rows of _get_gold() split by the
-        quick-pick label. Probation = plain DEEP VALUE (margin of safety > 25 %
-        with no early-entry signal; see analysis/deep_value_probation). The
-        15 gates, the outcome logging, the AI-card scope and GOLD_RULE_VERSION
-        all keep using _get_gold() unchanged, so probation picks are still
-        logged and tracked."""
-        if gdf is None:
-            gdf = self._get_gold()
-        if gdf is None or gdf.empty or "label" not in gdf.columns:
-            empty = gdf.iloc[0:0] if isinstance(gdf, pd.DataFrame) else pd.DataFrame()
-            return (gdf if isinstance(gdf, pd.DataFrame) else pd.DataFrame()), empty
-        m = gdf["label"].apply(_on_probation)
-        return (gdf[~m].reset_index(drop=True), gdf[m].reset_index(drop=True))
+    def _change_block(self, ws, row, df_all):
+        """v17.24: DID THE v17.24 CHANGES HELP? Returns the next row."""
+        groups, verdict = self.change_stats(df_all)
+        return self._comparison_table(
+            ws, row, "📏  DID THE v17.24 CHANGES HELP?  ·  Gold picks before and since", groups,
+            f"  Result: {verdict}.  Compare “Since v17.24 — Gold picks” with “Before v17.24 — without DEEP "
+            f"VALUE”: leaving DEEP VALUE out lifts the success rate over “all Gold picks” by itself.  Gross of "
+            f"trading costs.", 32)
 
-    def gold_probation_log_lines(self):
-        """One log line naming today's probation picks; [] when there are none."""
-        gdf = self._get_gold()
-        rec, prob = self._gold_split(gdf)
-        if prob.empty:
-            return []
-        syms = ", ".join(str(x) for x in prob["symbol"].tolist()[:12])
-        return [f"   🧪 v17.22 probation: {len(prob)} of {len(gdf)} Gold pick(s) are DEEP VALUE "
-                f"(margin of safety > 25 %, no early-entry signal) — shown apart as "
-                f"'on probation', still logged and tracked · {len(rec)} recommended · {syms}"]
+    def _probation_block(self, ws, row, df_all):
+        """The DEEP VALUE forward test on the Performance sheet; returns next row."""
+        fs = self.probation_forward_stats(df_all)
+        v = fs["verdict"]
+        return self._comparison_table(
+            ws, row, f"🧪  DEEP VALUE vs GOLD  ·  forward test on picks logged from "
+                     f"{fs['since']}  ·  checked after {_PROB_MIN_CLOSED} closed picks", fs["groups"],
+            f"  Decision: {v['code']} — {v['text']}.  Rule (fixed 23-Nov-2026): once {_PROB_MIN_CLOSED} "
+            f"picks have closed, DEEP VALUE avg R below 0 and below the others → it stays out of Gold; "
+            f"DEEP VALUE avg R ≥ the others → it comes back; otherwise another {_PROB_MIN_CLOSED} closes.  "
+            f"{_prob_evidence()}.", 62)
 
     # ── v17.20: why is the Gold sheet empty? ─────────────────────────────────
     _GOLD_NEAR_MISS_SHOWN = 8
@@ -3832,6 +3827,7 @@ class ExcelGeneratorV6:
         if key == "intcov": return f"Int Cover {_f('int_coverage', '.2f')}"
         if key == "roe":    return f"ROE {_f('roe', '.1f')}%"
         if key == "peg":    return f"PEG {_f('peg', '.2f')}"
+        if key == "notdv":  return "label DEEP VALUE"
         if key == "roc3d":  return f"3-day ROC {_f('3d_roc', '+.1f')}%"
         if key == "sector":
             return f"weak sector '{row.get('sector', '—')}', 4-wk {_f('4w_chg', '+.1f')}%"
@@ -3848,7 +3844,7 @@ class ExcelGeneratorV6:
           emptied_by    label of the gate that took the funnel to 0 (None if not empty)
           last_out      [(symbol, detail)] removed by that gate
           one_short     [(symbol, label, detail)] stocks failing exactly ONE gate
-          ungated       stocks passing all 15 stock gates (= Gold on a non-BEARISH day)
+          ungated       stocks passing all stock gates (= Gold on a non-BEARISH day)
         Uses the same masks as _get_gold(), so the two can never disagree.
         """
         out = {"regime": self.market_regime, "n": len(self.df), "gold": 0,
@@ -3900,12 +3896,12 @@ class ExcelGeneratorV6:
         lines = []
         if s["regime"] == "BEARISH":
             lines.append(f"   🥇 Gold empty — BEARISH regime gate{gap_txt}. "
-                         + (f"{s['ungated']} stock(s) passed all 15 stock gates but were "
+                         + (f"{s['ungated']} stock(s) passed all {len(s['funnel'])} stock gates but were "
                             f"held back by the regime gate." if s["ungated"] else
-                            "No stock passed all 15 stock gates either."))
+                            f"No stock passed all {len(s['funnel'])} stock gates either."))
             return lines
         lines.append(f"   🥇 Gold empty on a {s['regime']} day{gap_txt} — "
-                     f"0 of {s['n']} stocks passed all 15 gates.")
+                     f"0 of {s['n']} stocks passed all {len(s['funnel'])} gates.")
         steps = [f"{label}: {left}" for label, removed, left in s["funnel"] if removed > 0]
         lines.append(f"   🥇 Funnel: {s['n']} stocks → " + " → ".join(steps))
         if s["emptied_by"] == "Verdict = BUY":

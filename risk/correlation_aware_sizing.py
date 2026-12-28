@@ -83,7 +83,7 @@ def _load_open_positions() -> List[Dict]:
         FROM gold_recommendations r
         INNER JOIN gold_outcomes o ON r.symbol = o.symbol
           AND r.recommendation_date = o.recommendation_date
-        WHERE o.outcome_type = 'OPEN'
+        WHERE o.outcome_type = 'OPEN'{group}
         """,
         """
         SELECT r.symbol, r.cap_category, r.sector,
@@ -91,15 +91,17 @@ def _load_open_positions() -> List[Dict]:
         FROM gold_recommendations r
         INNER JOIN gold_outcomes o ON r.symbol = o.symbol
           AND r.recommendation_date = o.recommendation_date
-        WHERE o.outcome_type = 'OPEN'
+        WHERE o.outcome_type = 'OPEN'{group}
         """,
     )
     try:
         conn = sqlite3.connect(DB_PATH)
         try:
+            from database.track_group import gold_only   # v17.24: the comparison group takes no capital
+            group = gold_only(conn)
             for q in queries:
                 try:
-                    rows = conn.execute(q).fetchall()
+                    rows = conn.execute(q.format(group=group)).fetchall()
                 except sqlite3.OperationalError:
                     continue
                 out = []

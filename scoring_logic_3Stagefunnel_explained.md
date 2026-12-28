@@ -617,6 +617,8 @@ Beyond scoring, v10.9 also improved three other analyses:
 
 ### B. Pro / FII / DII QoQ Δ — placement fix
 
+> **Replaced in v17.24:** all ownership changes now come from `analysis/ownership_change.py` — promoter from two NSE filings, FII from two Yahoo figures 80–130 days apart, pledge direction after today's pledge is loaded. The text below is history.
+
 **Before v10.9:** `_qoq()` ran in Section 3 before shareholding DB enrichment in Section 5. `stock['promoter_pct']` was still 0 at QoQ computation time, producing `delta = 0 − 62.27 = −62.27` for 81/84 stocks.
 
 **After v10.9:** Added a **Section 5A.4 QoQ recompute block** that runs AFTER Section 5 enrichment. Uses real current values. Falls back to `"—"` when the `shareholding` table lacks ≥90-day-old history (honest display).

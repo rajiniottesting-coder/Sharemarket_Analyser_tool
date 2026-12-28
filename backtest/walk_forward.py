@@ -66,7 +66,8 @@ def _load_closed_outcomes() -> List[Dict]:
     try:
         conn = sqlite3.connect(DB_PATH)
         try:
-            cur = conn.execute("""
+            from database.track_group import gold_only   # v17.24
+            cur = conn.execute(f"""
                 SELECT r.symbol, r.cap_category, r.sector, r.time_horizon,
                        r.recommendation_date, r.cmp_at_recommendation,
                        r.stop_loss, r.t1, r.t2, r.t3,
@@ -77,7 +78,7 @@ def _load_closed_outcomes() -> List[Dict]:
                 FROM gold_recommendations r
                 INNER JOIN gold_outcomes o ON r.symbol = o.symbol
                   AND r.recommendation_date = o.recommendation_date
-                WHERE o.outcome_type IN ('SL_HIT','T1_HIT','T2_HIT','T3_HIT','EXPIRED')
+                WHERE o.outcome_type IN ('SL_HIT','T1_HIT','T2_HIT','T3_HIT','EXPIRED'){gold_only(conn)}
                 ORDER BY r.recommendation_date
             """)
             cols = [d[0] for d in cur.description]
