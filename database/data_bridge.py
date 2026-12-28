@@ -15,6 +15,7 @@ Handles:
 
 import sqlite3
 import pandas as pd
+from database.track_group import gold_only as _gold_only_sql
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -321,6 +322,9 @@ def initialize_v7_tables(conn):
         # tables, so old and new rules can be compared on the Performance
         # sheet (BY RULE VERSION).
         ("gold_recommendations", "rule_version TEXT DEFAULT ''"),
+        # v17.24 — GOLD or CONTROL (database/track_group.py). Every row logged
+        # before is a Gold pick and stays one.
+        ("gold_recommendations", "track_group TEXT DEFAULT 'GOLD'"),
         # ────────────────────────────────────────────────────────────────
         # v16.0 — Max DD Duration tracking (Item 2 of v16.0)
         # ────────────────────────────────────────────────────────────────
@@ -427,7 +431,7 @@ def initialize_v7_tables(conn):
     # falling Nifty, so they stay in view. It is NOT a queue and NOT a
     # shortcut:
     #   · nothing here is ever auto-added to gold_recommendations
-    #   · a listed stock enters Gold ONLY by independently passing all 15
+    #   · a listed stock enters Gold ONLY by independently passing all 16
     #     gates on a future run, exactly like any other stock
     #   · it writes to gold_resilience_watch ONLY — never to
     #     gold_recommendations or gold_outcomes
@@ -1680,22 +1684,19 @@ def update_verdict_streaks(stocks_today: list, run_date: str = None) -> dict:
 # v14.0 — OUTCOME TRACKING HELPERS
 # ════════════════════════════════════════════════════════════════════════════
 
-def has_open_recommendation(symbol: str) -> bool:
-    """v14.0: True if this symbol already has an OPEN recommendation.
-    Used by master_funnel to enforce "first-appearance only" — we only
-    log a new recommendation when no prior one is still being tracked.
-    A recommendation closes when track_outcomes marks it SL_HIT / T1_HIT /
-    T2_HIT / T3_HIT / EXPIRED."""
+def has_open_recommendation(symbol: str, group: str = "GOLD") -> bool:
+    """v14.0: True if `symbol` already has an OPEN position in `group` ('GOLD' or
+    'CONTROL', v17.24). First-appearance rule: only log a new recommendation once
+    the prior one has closed (Target hit, stop hit, or expired)."""
     try:
         conn = sqlite3.connect("market_data.db")
         try:
-            c = conn.cursor()
-            c.execute(
-                "SELECT 1 FROM gold_outcomes "
-                "WHERE symbol = ? AND outcome_type = 'OPEN' LIMIT 1",
-                (symbol,)
-            )
-            return c.fetchone() is not None
+            return conn.execute(
+                "SELECT 1 FROM gold_outcomes o INNER JOIN gold_recommendations r "
+                "ON r.symbol = o.symbol AND r.recommendation_date = o.recommendation_date "
+                "WHERE o.symbol = ? AND o.outcome_type = 'OPEN' "
+                "AND COALESCE(NULLIF(r.track_group, ''), 'GOLD') = ? LIMIT 1",
+                (symbol, group)).fetchone() is not None
         finally:
             conn.close()
     except Exception:
@@ -1744,8 +1745,8 @@ def insert_gold_recommendation(rec: dict) -> bool:
                  quick_pick_label, verdict, time_horizon, predicted_rr,
                  expiry_days, expiry_date, times_reappeared,
                  original_stop_loss, atr_at_rec, regime_at_rec, next_earnings_date,
-                 suggested_alloc_pct, alloc_rationale, rule_version)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 suggested_alloc_pct, alloc_rationale, rule_version, track_group)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, (
                 rec.get("recommendation_date", ""),
                 rec.get("symbol", ""),
@@ -1780,6 +1781,7 @@ def insert_gold_recommendation(rec: dict) -> bool:
                 str(rec.get("alloc_rationale", "") or ""),
                 # v17.21: rule version that produced the pick
                 str(rec.get("rule_version", "") or ""),
+                str(rec.get("track_group", "") or "GOLD"),   # v17.24
             ))
             # v14.3: capture rowcount BEFORE the second INSERT overwrites it
             inserted = (c.rowcount == 1)
@@ -1805,14 +1807,19 @@ def insert_gold_recommendation(rec: dict) -> bool:
         return False
 
 
-def get_open_recommendations() -> list:
+def get_open_recommendations(gold_only: bool = False) -> list:
     """v14.0: Return all OPEN recommendations with their target/SL data
     for the outcome tracker to walk forward through price history.
+    gold_only=True leaves out the comparison group (v17.24): held-position
+    monitoring and AI notes are for Gold positions.
     Joins gold_recommendations × gold_outcomes."""
     try:
         conn = sqlite3.connect("market_data.db")
         try:
-            df = pd.read_sql_query("""
+            _g = _gold_only_sql(conn)
+            _tg = ", r.track_group" if _g else ""
+            _g = _g if gold_only else ""
+            df = pd.read_sql_query(f"""
                 SELECT
                     r.symbol, r.recommendation_date,
                     r.cmp_at_recommendation,
@@ -1823,12 +1830,12 @@ def get_open_recommendations() -> list:
                     COALESCE(r.expiry_days, 90) AS expiry_days,
                     COALESCE(r.expiry_date, '') AS expiry_date,
                     o.last_checked_date, o.outcome_type,
-                    o.max_drawdown_pct, o.max_runup_pct
+                    o.max_drawdown_pct, o.max_runup_pct{_tg}
                 FROM gold_recommendations r
                 INNER JOIN gold_outcomes o
                   ON r.symbol = o.symbol
                   AND r.recommendation_date = o.recommendation_date
-                WHERE o.outcome_type = 'OPEN'
+                WHERE o.outcome_type = 'OPEN'{_g}
                 ORDER BY r.recommendation_date ASC
             """, conn)
             return df.to_dict("records")
@@ -1867,17 +1874,18 @@ def get_open_recommendation_levels() -> list:
         INNER JOIN gold_outcomes o
           ON r.symbol = o.symbol
           AND r.recommendation_date = o.recommendation_date
-        WHERE o.outcome_type = 'OPEN'
+        WHERE o.outcome_type = 'OPEN'{group}
         ORDER BY r.recommendation_date ASC
     """
     try:
         conn = sqlite3.connect("market_data.db")
         try:
+            _g = _gold_only_sql(conn)      # v17.24: Gold positions only
             try:
                 df = pd.read_sql_query(_base.format(
-                    extra=", r.suggested_alloc_pct, r.alloc_rationale"), conn)
+                    extra=", r.suggested_alloc_pct, r.alloc_rationale", group=_g), conn)
             except Exception:
-                df = pd.read_sql_query(_base.format(extra=""), conn)
+                df = pd.read_sql_query(_base.format(extra="", group=_g), conn)
             return df.to_dict("records")
         finally:
             conn.close()
@@ -2144,7 +2152,7 @@ def get_shadow_comparison() -> pd.DataFrame:
     try:
         conn = sqlite3.connect("market_data.db")
         try:
-            return pd.read_sql_query("""
+            return pd.read_sql_query(f"""
                 SELECT r.symbol, r.recommendation_date, r.time_horizon,
                        o.outcome_type, o.current_pnl_pct,
                        o.shadow_status, o.shadow_pnl_pct,
@@ -2154,6 +2162,7 @@ def get_shadow_comparison() -> pd.DataFrame:
                 INNER JOIN gold_outcomes o
                   ON r.symbol = o.symbol
                   AND r.recommendation_date = o.recommendation_date
+                WHERE 1 = 1{_gold_only_sql(conn)}
                 ORDER BY
                   CASE WHEN o.outcome_type != 'OPEN' THEN 0 ELSE 1 END,
                   r.recommendation_date ASC
@@ -2196,7 +2205,7 @@ def get_outcome_stats() -> dict:
         return {"all_recommendations": pd.DataFrame()}
 
 
-def increment_reappearance(symbol: str, today_iso: str) -> bool:
+def increment_reappearance(symbol: str, today_iso: str, group: str = "GOLD") -> bool:
     """v14.1: Increment the times_reappeared counter on the OPEN
     recommendation for this symbol. Also stamps the last_reappeared_date.
 
@@ -2220,8 +2229,9 @@ def increment_reappearance(symbol: str, today_iso: str) -> bool:
                   AND r.recommendation_date = o.recommendation_date
                 WHERE r.symbol = ?
                   AND o.outcome_type = 'OPEN'
+                  AND COALESCE(NULLIF(r.track_group, ''), 'GOLD') = ?
                 LIMIT 1
-            """, (symbol,))
+            """, (symbol, group))
             row = c.fetchone()
             if not row:
                 return False
@@ -2309,7 +2319,7 @@ def get_t1_hits_needing_continuation() -> list:
     try:
         conn = sqlite3.connect("market_data.db")
         try:
-            df = pd.read_sql_query("""
+            df = pd.read_sql_query(f"""
                 SELECT
                     o.symbol,
                     o.recommendation_date,
@@ -2328,7 +2338,7 @@ def get_t1_hits_needing_continuation() -> list:
                   ON o.symbol = c.symbol
                   AND o.recommendation_date = c.recommendation_date
                 WHERE o.outcome_type = 'T1_HIT'
-                  AND c.symbol IS NULL
+                  AND c.symbol IS NULL{_gold_only_sql(conn)}
                 ORDER BY o.outcome_date ASC
             """, conn)
             return df.to_dict("records")

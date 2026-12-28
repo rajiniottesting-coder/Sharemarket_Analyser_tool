@@ -4089,8 +4089,8 @@ def test_g30_v16_2_gold_quality_floor_gate():
 
     # ── Check 4: Gold criteria text updated to 13 ──
     # v17.0: criteria count is now 15 (added momentum + sector gates)
-    assert "ALL 15 must pass" in src_xl or "ALL 13 must pass" in src_xl, (
-        "v16.2/v17.0: Gold criteria header text must say 'ALL 13 must pass' or 'ALL 15 must pass'"
+    assert "ALL 16 must pass" in src_xl, (
+        "v17.24: Gold criteria header text must say 'ALL 16 must pass'"
     )
     assert "ROE\u226510%" in src_xl, (
         "v16.2: Gold criteria header text must mention ROE≥10%"
@@ -5950,6 +5950,8 @@ def test_g46_v17_20_gold_empty_reason_logged():
         ({"sector": "IT - Software", "4w_chg": 0.0}, "Sector cycle"),
         ({"sector": "Technology", "4w_chg": 0.5}, None),
         ({"sector": "Healthcare", "4w_chg": -5.0}, None),
+        ({"label": "DEEP VALUE"}, "not plain DEEP VALUE"), ({"label": "DEEP VALUE EARLY MOVER"}, None),
+        ({"label": None}, None), ({"label": "WATCHLIST"}, None),
     ]
     stocks = []
     for i, (over, _exp) in enumerate(cases):
@@ -5973,7 +5975,7 @@ def test_g46_v17_20_gold_empty_reason_logged():
     # B. one gate list, in filter order, used by _get_gold()
     keys = [k for k, _l, _g in gen._gold_gates()]
     assert keys == ["buy", "score", "mos", "storm", "rsi", "bs", "pledge", "spike",
-                    "altman", "eq", "intcov", "roe", "peg", "roc3d", "sector"], \
+                    "altman", "eq", "intcov", "roe", "peg", "roc3d", "sector", "notdv"], \
         f"B: gate list changed: {keys}"
     assert "_gold_gates()" in inspect.getsource(ExcelGeneratorV6._get_gold), \
         "B: _get_gold() must be built from _gold_gates() (single source of truth)"
@@ -5991,7 +5993,7 @@ def test_g46_v17_20_gold_empty_reason_logged():
     bear = ExcelGeneratorV6([dict(base, symbol="OKAY")], "20261009", run_time="10:00 IST",
                             market_stats={"market_regime": "BEARISH", "nifty_gap_pct": -2.4})
     btxt = "\n".join(bear.gold_funnel_log_lines())
-    assert "BEARISH regime gate" in btxt and "1 stock(s) passed all 15 stock gates" in btxt, \
+    assert "BEARISH regime gate" in btxt and "1 stock(s) passed all 16 stock gates" in btxt, \
         f"C: bearish: {btxt}"
     nobuy = ExcelGeneratorV6([dict(base, symbol="WAIT", verdict="WATCHLIST")], "20261009",
                              run_time="10:00 IST", market_stats={"market_regime": "BULLISH"})
@@ -6104,6 +6106,292 @@ def test_g47_v17_20_1_partial_nse_fetch_keeps_previous_snapshot():
     assert '"!RC!"=="3"' in bat, "H: fetch_nse_now.bat must explain exit code 3"
     return ("\u2705 v17.20.1: a partial NSE fetch keeps the previous snapshot "
             "(exit 3); stale/missing previous still gets fresh partial data")
+
+
+def test_g68_v17_24_etf_decided_by_isin():
+    """v17.24: 8-9 of the top 100 were fund units. The ISIN is in both price
+    files, so Stage 1 can tell a fund unit (INF…) from a company (INE…).
+      A. fund ISINs dropped whatever the ticker; companies kept although their
+         ticker or a ~₹1,000 price looks like a fund; no ISIN → name checks
+      B. the ISIN survives the real exchange merge that feeds Stage 1
+      C. the later name check in master_funnel never flags a company ISIN
+    """
+    import io, contextlib
+    from ingestion.instrument_type import instrument_type
+    from ingestion.reconciler import reconcile_exchanges
+    from screening.pre_screener import stage_1_filter
+    for isin, want in (("INF204KB14I2", "FUND"), ("inf204kb14i2 ", "FUND"), ("INE002A01018", "COMPANY"),
+                       ("IN9155A01020", "COMPANY"), ("IN0020230085", ""), ("", ""), (None, ""),
+                       (float("nan"), ""), ("INF204", "")):
+        assert instrument_type(isin) == want, f"A: {isin!r} → {instrument_type(isin)!r}"
+    row = {"volume": 90000, "close": 250.0, "prev_close": 249.0, "price_change_pct": 0.4, "delivery_pct": 65.0,
+           "turnover_lakhs": 900.0, "exchange_tag": "DUAL_LISTED", "sc_group": "", "company_name": ""}
+    def keep(rows):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            got = {r["symbol"] for r in stage_1_filter([dict(row, **r) for r in rows])}
+        return got, out.getvalue()
+    got, log = keep([
+        dict(symbol="SBISILVER", isin="INF200KA16D8"), dict(symbol="IT", isin="INF109KC1NS5"),
+        dict(symbol="RELIANCE", isin="INE002A01018"), dict(symbol="EDELWEISS", isin="INE532F01054"),
+        dict(symbol="ROUNDCO", isin="INE999X01010", close=1000.0, prev_close=998.0),
+        dict(symbol="NIFTYBEES", isin=""), dict(symbol="LIQUIDXX", isin="", close=1000.0, prev_close=998.0), dict(symbol="PLAINCO", isin="")])
+    assert got == {"RELIANCE", "EDELWEISS", "ROUNDCO", "PLAINCO"}, f"A: kept {sorted(got)}"
+    assert "etf_fund=4" in log, f"A: log {log}"
+    # B
+    nse = pd.DataFrame([dict(symbol=s_, isin=i_, close=250.0, open=250.0, high=251.0, low=249.0, prev_close=249.0,
+                             volume=90000, delivery_pct=65.0, turnover_lakhs=900.0, sc_group="EQ", company_name="")
+                        for s_, i_ in (("HSBCGOLD", "INF336L01QF2"), ("RELIANCE", "INE002A01018"))])
+    bse = nse.assign(symbol=["HSBCGOLD", "RELIANCE"], sc_group=["B", "A"])
+    with contextlib.redirect_stdout(io.StringIO()):
+        merged = reconcile_exchanges(nse, bse)
+        only_nse = reconcile_exchanges(nse, pd.DataFrame())
+    for name, df in (("both exchanges", merged), ("NSE only", only_nse)):
+        recs = df.to_dict("records")
+        kinds = {str(r.get("symbol") or r.get("final_symbol")): instrument_type(r.get("isin")) for r in recs}
+        assert kinds == {"HSBCGOLD": "FUND", "RELIANCE": "COMPANY"}, f"B: {name}: {kinds}"
+    # C
+    blk = _source_block("master_funnel.py", "# v17.24: a company ISIN (INE…) outranks", 'stock["_v158_etf_filtered"] = True')
+    blk = blk[:blk.index("if _hit_marker:\n")]
+    from ingestion.instrument_type import COMPANY
+    for isin, want in (("INE002A01018", None), ("INF336L01QF2", " ETF"), ("", " ETF")):
+        ns = {"stock": {"isin": isin}, "_hit_marker": " ETF", "instrument_type": instrument_type, "COMPANY": COMPANY}
+        exec(blk, ns)
+        assert ns["_hit_marker"] == want, f"C: {isin!r} → {ns['_hit_marker']!r}"
+    return "✅ v17.24: fund units are dropped at Stage 1 by ISIN, companies are kept (A–C)"
+
+
+def test_g69_v17_24_ownership_changes_compare_like_with_like():
+    """v17.24: promoter QoQ compared an NSE filing with a Yahoo estimate, FII QoQ
+    used a baseline of any age, and pledge direction was computed before today's
+    pledge % was loaded (every pledged stock read FALLING).
+      A. _nse_shareholding on the real payload shape: previous quarter found by
+         date, revisions and off-quarter filings skipped
+      B. the snapshot carries the change; the filing replaces Yahoo's promoter %
+      C. baseline only 80-130 days old, never the oldest row
+      D. Section 5A.4 (real source): promoter from filings, 0 stays 0, FII from
+         Yahoo, pledge direction from two known values, — otherwise
+    """
+    import io, contextlib, inspect
+    from datetime import date as _D, timedelta as _TD
+    import backfill_history as bf
+    import fetch_nse_local as fl
+    from ingestion.nse_snapshot import apply_snapshot
+    from analysis import ownership_change as oc
+
+    def filing(d, prom, pub, **kw):
+        return dict({"date": d, "pr_and_prgrp": prom, "public_val": pub, "symbol": "X",
+                     "broadcastDate": "16-JUL-2026 10:00:00", "xbrl": "x"}, **kw)
+    class _Sess:
+        def __init__(self, rows): self.rows = rows
+        def get(self, *a, **k):
+            rows = self.rows
+            return type("R", (), {"status_code": 200, "ok": True, "text": "x", "json": lambda s_: rows,
+                                  "raise_for_status": lambda s_: None})()
+    def sh(rows):
+        return bf._nse_shareholding("X", _Sess(rows))
+    # A
+    r = sh([filing("30-SEP-2026", "50.30", "49.70"), filing("30-JUN-2026", "50.10", "49.90"),
+            filing("31-MAR-2026", "48.00", "52.00")])
+    assert (r["promoter_pct"], r["promoter_qoq"], r["as_on"], r["prior_as_on"]) == (50.3, 0.2, "2026-09-30", "2026-06-30"), f"A: {r}"
+    r = sh([filing("30-SEP-2026", "50.30", "49.70", revisedStatus="Revised"), filing("30-SEP-2026", "40.00", "60.00"),
+            filing("14-AUG-2026", "10.00", "90.00"), filing("30-JUN-2026", "50.30", "49.70")])
+    assert (r["promoter_pct"], r["promoter_qoq"]) == (50.3, 0.0), f"A: revision / off-quarter filing: {r}"
+    r = sh([filing("30-SEP-2026", "50.30", "49.70"), filing("31-MAR-2026", "48.00", "52.00")])
+    assert r["promoter_pct"] == 50.3 and "promoter_qoq" not in r, f"A: a missing quarter gives no change: {r}"
+    # B
+    src = inspect.getsource(fl.fetch_snapshot)
+    assert '"promoter_qoq", "as_on", "prior_as_on"' in src, "B: the snapshot must carry the change and its dates"
+    today = _D(2026, 12, 28)
+    share = {"FIL": {"promoter_pct": 45.24, "fii_pct": 0, "dii_pct": 0, "promoter_qoq": 0.0, "as_on": "2026-09-30"},
+             "OLDSNAP": {"promoter_pct": 30.0, "fii_pct": 0, "dii_pct": 0},
+             "STALE": {"promoter_pct": 30.0, "promoter_qoq": 5.0, "as_on": "2026-03-31"}}
+    stocks = [dict(symbol="FIL", promoter_pct=2.34, fii_pct=20.0, pledge_pct="—"),
+              dict(symbol="OLDSNAP", promoter_pct=31.0, fii_pct=12.0, pledge_pct="—"),
+              dict(symbol="STALE", promoter_pct=30.0, fii_pct="—", pledge_pct="—"),
+              dict(symbol="YAHOO", promoter_pct=60.0, fii_pct=10.0, pledge_pct=4.0)]
+    apply_snapshot(stocks, {"pledge": {"FIL": 6.0, "OLDSNAP": 3.0, "STALE": 2.0}, "shareholding": share})
+    by = {s_["symbol"]: s_ for s_ in stocks}
+    assert by["FIL"]["promoter_pct"] == 45.24 and by["FIL"]["public_float"] == 34.76, f"B: {by['FIL']}"
+    assert by["YAHOO"]["pledge_pct"] == 4.0 and by["FIL"]["fii_pct"] == 20.0, "B: live pledge / FII must not be replaced"
+    # C
+    test_db, original = _setup_temp_db('g69')
+    try:
+        from database.data_bridge import initialize_v7_tables, get_historical_quarter_data
+        conn = sqlite3.connect("market_data.db")
+        initialize_v7_tables(conn)
+        conn = sqlite3.connect("market_data.db")
+        conn.execute("CREATE TABLE IF NOT EXISTS shareholding (symbol TEXT, date TEXT, promoter_pct REAL, "
+                     "fii_pct REAL, dii_pct REAL, pledge_pct REAL)")
+        now = _D.today()
+        for sym, rows in {"FIL": ((95, 18.5, 6.0), (200, 1.0, 50.0)), "OLDSNAP": ((95, 12.0, 5.0),),
+                          "STALE": ((95, 9.0, 1.0),), "YAHOO": ((20, 9.0, 4.0), (300, 2.0, 9.0))}.items():
+            for age, fii, pl in rows:
+                conn.execute("INSERT INTO shareholding (symbol, date, promoter_pct, fii_pct, dii_pct, pledge_pct) "
+                             "VALUES (?,?,?,?,?,?)", (sym, (now - _TD(days=age)).isoformat(), 77.0, fii, 0, pl))
+        conn.commit(); conn.close()
+        with contextlib.redirect_stdout(io.StringIO()):
+            hist = get_historical_quarter_data(list(by))
+        assert float((hist.get("FIL") or {}).get("fii_pct")) == 18.5, f"C: {hist.get('FIL')}"
+        assert not (hist.get("YAHOO") or {}).get("fii_pct"), f"C: only 20 and 300 day old rows → none: {hist.get('YAHOO')}"
+    finally:
+        _restore(original, test_db)
+    # D: the real pipeline lines
+    blk = _source_block("master_funnel.py", "from analysis.ownership_change import apply_ownership_changes",
+                        "        except Exception as _owe:")
+    ns = {"final_100_list": stocks, "historical_map": hist, "_snap": {"shareholding": share}, "target_date": today}
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        exec(blk, ns)
+    got = {k: (v["promoter_qoq"], v["fii_qoq"], v["dii_qoq"], v["pledge_direction"]) for k, v in by.items()}
+    assert got == {"FIL": (0.0, 1.5, "—", "STABLE"), "OLDSNAP": ("—", 0.0, "—", "FALLING"),
+                   "STALE": ("—", "—", "—", "RISING"), "YAHOO": ("—", "—", "—", "—")}, f"D: {got}"
+    assert all(v["pledge_dir"] == v["pledge_direction"] for v in by.values()), "D: both pledge keys must agree"
+    assert "promoter 1 (NSE filings) · FII 2" in out.getvalue(), f"D: log {out.getvalue()}"
+    mf = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    assert mf.index("_sc = apply_snapshot(") < mf.index("import apply_ownership_changes") < mf.index("SECTION 5A.4b"), \
+        "D: changes are computed after the snapshot is applied"
+    tail = mf[mf.index("import apply_ownership_changes"):]
+    assert 'stock["promoter_qoq"] =' not in tail and '_qoq", "fii_qoq", "dii_qoq"):' not in tail, "D: nothing may overwrite the changes"
+    return "✅ v17.24: ownership changes compare one source, one quarter apart (A–D)"
+
+
+def test_g70_v17_24_comparison_group_is_measured_not_counted():
+    """v17.24: DEEP VALUE stocks are logged as track_group CONTROL so the rule
+    can be checked, without touching anything about Gold positions.
+      A. the real logging lines: Gold and comparison rows, first appearance per
+         group, an open Gold position is not logged twice, a comparison row
+         does not block a later Gold pick
+      B. the real tracker walks both; sizing, held levels, held monitoring,
+         shadow table, continuation and survivorship see Gold rows only
+      C. a DB from before v17.24 keeps every row, date and level as Gold
+      D. Performance sheet: headline and position tables are Gold only; the
+         "did it help" table compares with old picks WITHOUT DEEP VALUE
+      E. change_verdict and rule-version parsing
+      F. replay: an open comparison row does not hide a Gold pick
+    """
+    import io, contextlib, datetime as _dtm, openpyxl
+    import master_funnel as mfm
+    import track_outcomes as to
+    from database import data_bridge as db
+    from reporting.excel_generator import ExcelGeneratorV6
+    from risk.correlation_aware_sizing import _load_open_positions
+    from analysis.survivorship_audit import audit_open_positions
+    from analysis import deep_value_probation as dvp
+    from backtest import replay_picks as rp
+    base = {"company_name": "Test Co", "sector": "Healthcare", "verdict": "BUY", "cap_category": "LARGE CAP",
+            "composite_score": 85.0, "mos_pct": 30.0, "storm_score": 7, "rsi": 55.0, "bs_status": "HEALTHY",
+            "pledge_pct": 0.0, "spike_suppressed": False, "altman_z": 4.0, "earnings_quality": "HIGH",
+            "int_coverage": 5.0, "roe": 20.0, "peg": 1.2, "close": 100.0, "3d_roc": 2.5, "4w_chg": 8.0,
+            "early_entry_score": 40, "spike_count": 1, "entry_range": "98–101", "stop_loss": 90.0, "t1": 115.0,
+            "t2": 120.0, "t3": 127.0, "horizon": "SHORT TERM", "suggested_alloc_pct": 5.0, "alloc_rationale": "s6"}
+    d0 = _dtm.date.today() - _dtm.timedelta(days=12)
+    blk = _source_block("master_funnel.py", "            _gold_df = excel_gen._get_gold()\n            # v17.24", "        except Exception as _v14e:")
+    def log_day(day, stocks):
+        eg = ExcelGeneratorV6([dict(s_) for s_ in stocks], "20261229", market_stats={"market_regime": "BULLISH"})
+        ns = dict(excel_gen=eg, final_100_list=stocks, target_date=day, _alloc_for_log=mfm._alloc_for_log,
+                  GOLD_RULE_VERSION=mfm.GOLD_RULE_VERSION, has_open_recommendation=db.has_open_recommendation,
+                  insert_gold_recommendation=db.insert_gold_recommendation, horizon_to_expiry_days=db.horizon_to_expiry_days,
+                  increment_reappearance=db.increment_reappearance, _dt_v14=_dtm.datetime, _td_v14=_dtm.timedelta)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            exec(blk, ns)
+        return out.getvalue()
+    test_db, original = _setup_temp_db('g70')
+    try:
+        c = sqlite3.connect("market_data.db")
+        db.initialize_v7_tables(c)
+        # C: rows written before the column existed
+        c = sqlite3.connect("market_data.db")
+        c.execute("ALTER TABLE gold_recommendations DROP COLUMN track_group")
+        old = [("LEGDV", (d0 - _dtm.timedelta(days=5)).isoformat(), "DEEP VALUE", "OPEN", 0.0),
+               ("OLDDV", "2026-09-01", "DEEP VALUE", "SL_HIT", 90.0), ("OLDWL", "2026-09-02", "WATCHLIST", "T1_HIT", 115.0)]
+        for sym, rd, lab, oc_, px in old:
+            c.execute("INSERT INTO gold_recommendations (symbol, recommendation_date, quick_pick_label, cmp_at_recommendation, "
+                      "stop_loss, original_stop_loss, t1, t2, t3, sector, cap_category, time_horizon, expiry_days, rule_version, "
+                      "suggested_alloc_pct) VALUES (?,?,?,100,90,90,115,120,127,'Healthcare','LARGE CAP','SHORT TERM',30,'v17.23',10)",
+                      (sym, rd, lab))
+            c.execute("INSERT INTO gold_outcomes (symbol, recommendation_date, outcome_type, outcome_price, outcome_date) "
+                      "VALUES (?,?,?,?,?)", (sym, rd, oc_, px, "2026-09-10" if oc_ != "OPEN" else ""))
+        c.commit(); c.close()
+        before = db.get_open_recommendation_levels()
+        db.initialize_v7_tables(sqlite3.connect("market_data.db"))
+        assert db.get_open_recommendation_levels() == before and [r["symbol"] for r in before] == ["LEGDV"], \
+            "C: open positions must keep date and levels through the migration"
+        # A
+        dv, wl = dict(base, symbol="NEWDV", label="DEEP VALUE"), dict(base, symbol="NEWWL", label="WATCHLIST")
+        log = log_day(d0, [dv, wl, dict(base, symbol="LEGDV", label="DEEP VALUE")])
+        assert "logged 1 Gold pick(s)" in log and "2 stock(s) passed the other 15 gates" in log and "(1 new)" in log, f"A: {log}"
+        log_day(d0 + _dtm.timedelta(days=1), [dv, wl])
+        log_day(d0 + _dtm.timedelta(days=2), [dict(dv, label="DEEP VALUE EARLY MOVER"), wl])
+        c = sqlite3.connect("market_data.db")
+        rows = c.execute("SELECT symbol, recommendation_date, track_group, rule_version, times_reappeared FROM gold_recommendations "
+                         "WHERE recommendation_date >= ? ORDER BY recommendation_date, symbol", (d0.isoformat(),)).fetchall()
+        assert rows == [("NEWDV", d0.isoformat(), "CONTROL", mfm.GOLD_RULE_VERSION, 1),
+                        ("NEWWL", d0.isoformat(), "GOLD", mfm.GOLD_RULE_VERSION, 2),
+                        ("NEWDV", (d0 + _dtm.timedelta(days=2)).isoformat(), "GOLD", mfm.GOLD_RULE_VERSION, 0)], f"A: {rows}"
+        assert dv["alloc_rationale"] == "s6" and wl["alloc_rationale"] != "s6", "A: only Gold picks are sized at log time"
+        # B
+        golds = {("LEGDV", old[0][1]), ("NEWWL", d0.isoformat()), ("NEWDV", rows[2][1])}
+        key = lambda rs: {(r["symbol"], r["recommendation_date"]) for r in rs}
+        assert key(db.get_open_recommendations(gold_only=True)) == golds == key(db.get_open_recommendation_levels()), "B: held"
+        src_m = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+        assert "(_gor_hm(gold_only=True) or [])" in src_m and "(get_open_recommendations(gold_only=True) or [])" in src_m, \
+            "B: held monitoring and AI notes are for Gold positions"
+        assert len(db.get_open_recommendations()) == 4, "B: the tracker must walk the comparison group too"
+        assert sorted(p_["symbol"] for p_ in _load_open_positions()) == ["LEGDV", "NEWDV", "NEWWL"], "B: sizing"
+        assert audit_open_positions("market_data.db")["n_open_total"] == 3, "B: survivorship"
+        for sym in ("NEWDV", "NEWWL", "LEGDV"):
+            for k in range(1, 11):
+                dd = d0 + _dtm.timedelta(days=k)
+                hi = 116.0 if (sym == "NEWDV" and k == 1) else 101.0     # Target only before the Gold pick exists
+                c.execute("INSERT INTO daily_prices (symbol, date, exchange, open, high, low, close, volume) VALUES (?,?,?,?,?,?,?,?)",
+                          (sym, dd.isoformat(), "NSE", 100, hi, 99, 100, 1000))
+        c.commit()
+        for m_ in ("v17_21_exit_model", "v17_22_outcome_recheck"):
+            db.mark_migration(m_)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            to.main()
+        st = {(a, g_): o for a, g_, o in c.execute("SELECT r.symbol, r.track_group, o.outcome_type FROM gold_recommendations r "
+              "JOIN gold_outcomes o ON r.symbol=o.symbol AND r.recommendation_date=o.recommendation_date")}
+        assert st[("NEWDV", "CONTROL")] == "T1_HIT" and st[("NEWDV", "GOLD")] == "OPEN", f"B: walk {st}"
+        assert "DEEP VALUE comparison" in out.getvalue(), "B: tracker log must name the group"
+        assert c.execute("SELECT COUNT(*) FROM gold_continuation WHERE symbol='NEWDV'").fetchone()[0] == 0, "B: continuation"
+        assert d0.isoformat() not in set(db.get_shadow_comparison().query("symbol == 'NEWDV'")["recommendation_date"]), "B: shadow table"
+        # D
+        eg = ExcelGeneratorV6([dict(wl)], "20261229", market_stats={"market_regime": "BULLISH"})
+        wb = openpyxl.Workbook()
+        with contextlib.redirect_stdout(io.StringIO()):
+            eg._performance_sheet(wb)
+        ws = wb["🎯 Performance"]
+        cells = [[ws.cell(r, k).value for k in range(1, 8)] for r in range(1, ws.max_row + 1)]
+        tot = next(ws.cell(r + 1, k).value for r in range(1, 12) for k in range(1, 12)
+                   if str(ws.cell(r, k).value or "").startswith("TOTAL TRACKED"))
+        assert int(tot) == 5, f"D: headline counts Gold rows only, got {tot}"
+        tbl = {r[0]: r[1:] for r in cells if str(r[0]).startswith(("Before v17.24", "Since v17.24"))}
+        assert tbl == {"Before v17.24 — all Gold picks": [3, 2, 1, "50.0%", "+0.25", "+0.5"],
+                       "Before v17.24 — without DEEP VALUE": [1, 1, 1, "100.0%", "+1.50", "+1.5"],
+                       "Since v17.24 — Gold picks": [2, 0, 0, "—", "—", "—"],
+                       "Since v17.24 — DEEP VALUE (not Gold)": [1, 1, 1, "100.0%", "+1.50", "+1.5"]}, f"D: {tbl}"
+        text = " ".join(str(r[0]) for r in cells if r[0])
+        i_cl, i_op = (next(i for i, r in enumerate(cells) if t in str(r[0])) for t in ("CLOSED POSITIONS", "OPEN POSITIONS"))
+        assert "NEWDV" not in [r[0] for r in cells[i_cl:i_op]], "D: the comparison group is not in CLOSED POSITIONS"
+        assert "0 of 30 new Gold picks closed" in text, f"D: verdict line"
+        c.close()
+    finally:
+        _restore(original, test_db)
+    # E
+    for v_, want in (("v17.24", True), ("v17.24.1", True), ("v18.0", True), ("v17.23", False), ("v17.3", False),
+                     ("", False), (None, False), (float("nan"), False)):
+        assert dvp.since_change(v_) is want, f"E: since_change({v_!r})"
+    cv = dvp.change_verdict
+    assert cv([1.0], [1.0] * 29).startswith("29 of 30"), "E: too early"
+    assert cv([1, -1], [1.5] * 20 + [-1] * 10).startswith("better on both"), "E: better"
+    assert cv([1, 1, -1], [3.0] * 12 + [-1] * 18).startswith("mixed"), "E: mixed"
+    assert cv([1.5, 1.5, -1], [1.0] * 10 + [-1] * 20).startswith("not better"), "E: worse"
+    # F
+    pk = lambda s_, d_, g_, o_: dict(symbol=s_, recommendation_date=d_, track_group=g_, outcome=o_, outcome_date=None)
+    ov = rp.mark_overlaps(pd.DataFrame([pk("A", "2026-12-29", "CONTROL", "OPEN"), pk("A", "2026-12-30", "GOLD", "OPEN"),
+                                        pk("A", "2026-12-31", "GOLD", "OPEN"), pk("A", "2027-01-02", "CONTROL", "OPEN")]))
+    assert list(ov["counted"]) == [True, True, False, False], f"F: {list(ov['counted'])}"
+    return "✅ v17.24: the comparison group is measured, never counted as Gold (A–F)"
 
 
 def test_g67_v17_23_1_adhoc_nse_fetch_really_reaches_github():
@@ -6838,7 +7126,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.23"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.24"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -7141,20 +7429,21 @@ def test_g55_v17_22_price_bars_stored_under_the_trading_date():
     return "✅ v17.22: price bars under the trading date, one-time re-dating, outcome re-check (A–F)"
 
 
-def test_g56_v17_22_deep_value_probation_is_display_only():
-    """v17.22: plain DEEP VALUE Gold picks are shown 'on probation' (replay of
-    23-Nov-2026: 22 % won, −17.2 R on 32 closed). Display only.
-      A. _gold_split: plain DEEP VALUE → probation; DEEP VALUE EARLY MOVER,
-         WATCHLIST, missing label → recommended; _get_gold() unchanged
-      B. Gold sheet: recommended rows, then the probation header + rows
-      C. Trade Summary and Delivery Preview: probation picks apart / never the top pick
-      D. logging + AI scope still use _get_gold(); log line wired in a try
-      E. forward_verdict follows the rule fixed on 23-Nov-2026
-      F. Performance forward test counts only picks from PROBATION_SINCE on, in R
+def test_g56_v17_24_deep_value_is_left_out_of_gold():
+    """v17.22 put plain DEEP VALUE on probation; v17.24 (owner decision) leaves
+    it out of Gold and tracks it as a comparison group.
+      A. _get_gold() without plain DEEP VALUE; _gold_control() = stocks failing
+         ONLY that gate; both empty on a BEARISH day
+      B. Gold sheet names the comparison stocks in one line, never as a row
+      C. Trade Summary, Delivery Preview, Alert Log and text report do not
+         recommend them
+      D. forward_verdict keeps the rule fixed on 23-Nov-2026
+      E. forward test counts picks from PROBATION_SINCE on, by original stop
     """
-    import openpyxl, inspect
+    import openpyxl
     import pandas as _pd
     from reporting.excel_generator import ExcelGeneratorV6
+    from reporting.daily_report_generator import DailyReportGenerator
     from analysis import deep_value_probation as dvp
     base = {"company_name": "Test Co", "sector": "Healthcare", "verdict": "BUY",
             "composite_score": 85.0, "mos_pct": 30.0, "storm_score": 7, "rsi": 55.0,
@@ -7163,73 +7452,59 @@ def test_g56_v17_22_deep_value_probation_is_display_only():
             "roe": 20.0, "peg": 1.2, "close": 100.0, "3d_roc": 2.5, "4w_chg": 8.0,
             "early_entry_score": 40, "upside": 30.0, "spike_count": 1, "entry_range": "98–101",
             "stop_loss": 93.0, "t1": 110.5, "horizon": "SHORT TERM", "risk_level": "LOW"}
-    stocks = [dict(base, symbol="DVPICK", label="DEEP VALUE"),
+    stocks = [dict(base, symbol="DVPICK", label="DEEP VALUE", spike_count=5),
               dict(base, symbol="WLPICK", label="WATCHLIST", mos_pct=20.0),
               dict(base, symbol="DVEM", label="DEEP VALUE EARLY MOVER", early_entry_score=65),
-              dict(base, symbol="NOLABEL")]
+              dict(base, symbol="NOLABEL"),
+              dict(base, symbol="DVWEAK", label="DEEP VALUE", roe=5.0)]
     test_db, original = _setup_temp_db('g56')
     try:
         from database.data_bridge import initialize_v7_tables
         initialize_v7_tables(sqlite3.connect("market_data.db"))
-        g = ExcelGeneratorV6(stocks, "20261124", run_time="05:00 IST", prev_scores={},
+        g = ExcelGeneratorV6(stocks, "20261229", run_time="05:00 IST", prev_scores={},
                              market_stats={"market_regime": "BULLISH"})
         # A
-        assert sorted(g._get_gold()["symbol"]) == ["DVEM", "DVPICK", "NOLABEL", "WLPICK"], "A: _get_gold changed"
-        rec, prob = g._gold_split()
-        assert list(prob["symbol"]) == ["DVPICK"], f"A: probation {list(prob['symbol'])}"
-        assert sorted(rec["symbol"]) == ["DVEM", "NOLABEL", "WLPICK"], f"A: recommended {list(rec['symbol'])}"
+        assert sorted(g._get_gold()["symbol"]) == ["DVEM", "NOLABEL", "WLPICK"], "A: Gold"
+        assert list(g._gold_control()["symbol"]) == ["DVPICK"], \
+            f"A: comparison group {list(g._gold_control()['symbol'])}"
+        bear = ExcelGeneratorV6(stocks, "20261229", market_stats={"market_regime": "BEARISH"})
+        assert bear._get_gold().empty and bear._gold_control().empty, "A: BEARISH day"
         for lab, want in (("DEEP VALUE", True), (" deep value ", True), ("DEEP VALUE EARLY MOVER", False),
                           ("WATCHLIST", False), (None, False), (float("nan"), False), ("", False)):
             assert dvp.is_on_probation(lab) is want, f"A: is_on_probation({lab!r})"
         # B + C
         wb = openpyxl.Workbook()
-        g._gold_sheet(wb); g._trade_summary(wb); g._delivery_preview(wb)
+        g._gold_sheet(wb); g._trade_summary(wb); g._delivery_preview(wb); g._alert_log(wb)
         ws = wb["⭐ Gold – Early Movers"]
         col1 = [str(ws.cell(r, 1).value or "") for r in range(1, ws.max_row + 1)]
-        i_hdr = next(i for i, v in enumerate(col1) if "ON PROBATION" in v and "tracked, not recommended" in v)
-        i_dv = col1.index("DVPICK")
-        assert all(col1.index(s) < i_hdr for s in ("WLPICK", "DVEM", "NOLABEL")) and i_hdr < i_dv, \
-            f"B: order {col1[:15]}"
-        assert "3 recommended · 1 DEEP VALUE on probation" in col1[1], f"B: row 2 {col1[1][-80:]}"
+        assert "DVPICK" not in col1 and {"WLPICK", "DVEM", "NOLABEL"} <= set(col1), f"B: rows {col1[:12]}"
+        note = [v for v in col1 if "Left out today because the label is plain DEEP VALUE" in v]
+        assert len(note) == 1 and "DVPICK" in note[0] and "DVWEAK" not in note[0], f"B: note {note}"
+        assert "3 stocks qualify" in col1[1] and "ALL 16 must pass" in col1[1], f"B: row 2 {col1[1][-90:]}"
         ts = wb["📊 Trade Summary"]
         tcol = [str(ts.cell(r, 1).value or "") for r in range(3, ts.max_row + 1)]
-        j_hdr = next(i for i, v in enumerate(tcol) if "ON PROBATION" in v)
-        assert tcol.index("DVPICK") > j_hdr > max(tcol.index(s) for s in ("WLPICK", "DVEM", "NOLABEL")), \
-            f"C: Trade Summary order {tcol}"
+        assert sorted(t for t in tcol if t) == ["DVEM", "NOLABEL", "WLPICK"], f"C: Trade Summary {tcol}"
         dp = wb["📱 Delivery Preview"]
         dtext = " | ".join(str(dp.cell(r, 2).value or "") for r in range(1, dp.max_row + 1))
-        assert "EARLY MOVERS TODAY: 3 stocks identified" in dtext and "1 DEEP VALUE on probation" in dtext, \
-            f"C: preview {dtext[:300]}"
-        assert "TOP PICK: DVPICK" not in dtext, "C: a probation pick must never be the top pick"
-        g2 = ExcelGeneratorV6([dict(base, symbol="ONLYDV", label="DEEP VALUE")], "20261124",
-                              run_time="05:00 IST", prev_scores={}, market_stats={"market_regime": "BULLISH"})
-        wb2 = openpyxl.Workbook(); g2._delivery_preview(wb2); g2._gold_sheet(wb2)
-        d2 = " | ".join(str(wb2["📱 Delivery Preview"].cell(r, 2).value or "") for r in range(1, 30))
-        assert "TOP PICK" not in d2, f"C: only-probation day must show no top pick: {d2[:200]}"
-        assert "No recommended Gold pick today" in str(wb2["⭐ Gold – Early Movers"].cell(6, 1).value), "B: empty note"
-        assert g.gold_probation_log_lines() and "DVPICK" in g.gold_probation_log_lines()[0], "D: log line"
-        assert g2._gold_split()[0].empty and ExcelGeneratorV6([dict(base, symbol="W", label="WATCHLIST")],
-               "20261124", market_stats={"market_regime": "BULLISH"}).gold_probation_log_lines() == [], "D: no line"
+        assert "EARLY MOVERS TODAY: 3 stocks identified" in dtext and "DVPICK" not in dtext, f"C: {dtext[:300]}"
+        al = wb["🔔 Alert Log"]
+        acts = {str(al.cell(r, 3).value): str(al.cell(r, 9).value) for r in range(1, al.max_row + 1)}
+        assert acts["DVPICK"] == "MONITOR ONLY — DEEP VALUE" and acts["WLPICK"] == "CONSIDER ENTRY", f"C: {acts}"
+        txt = DailyReportGenerator(stocks, {}).generate_research_report()
+        top = txt[txt.index("SECTION B"):txt.index("SECTION C")]
+        assert "DVPICK" not in top and "WLPICK" in top, f"C: text report {top}"
     finally:
         _restore(original, test_db)
-    # D (static)
-    mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    hook = mf[mf.find("v14.0/v14.1 — OUTCOME TRACKING"):mf.find("v17.20: say WHY the Gold sheet is empty")]
-    assert "excel_gen._get_gold()" in hook and "_gold_split" not in hook, "D: logging must keep using _get_gold()"
-    i_pl = mf.find("excel_gen.gold_probation_log_lines()")
-    assert i_pl > mf.find("excel_gen.gold_funnel_log_lines()") > 0, "D: log line after the Gold-empty lines"
-    assert "try:" in mf[i_pl - 400:i_pl] and "except Exception as _ple" in mf[i_pl:i_pl + 300], "D: not in a try"
-    assert "_gold_split" not in mf, "D: master_funnel must not filter logging or AI scope by probation"
-    # E
+    # D
     R = dvp.forward_verdict
-    assert R([-1.0] * 10, [1.0] * 19)["code"] == "WAIT", "E: 29 closed must wait"
-    assert R([-1.0] * 4, [1.0] * 26)["code"] == "EXTEND", "E: a group under 5 must extend"
-    assert R([-0.5] * 20, [0.2] * 10)["code"] == "GATE", "E: DV below 0 and below others → GATE"
-    assert R([0.3] * 20, [0.3] * 10)["code"] == "END", "E: DV ≥ others → END"
-    assert R([0.1] * 20, [0.5] * 10)["code"] == "EXTEND", "E: DV ≥ 0 but below others → EXTEND"
-    assert dvp.r_multiple(100, 93, 93) == -1.0 and dvp.r_multiple(100, 93, 110.5) == 1.5, "E: R"
-    assert dvp.r_multiple(100, 0, 90) is None and dvp.r_multiple(90, 93, 95) is None, "E: R guard"
-    # F
+    assert R([-1.0] * 10, [1.0] * 19)["code"] == "WAIT", "D: 29 closed must wait"
+    assert R([-1.0] * 4, [1.0] * 26)["code"] == "EXTEND", "D: a group under 5 must extend"
+    assert R([-0.5] * 20, [0.2] * 10)["code"] == "GATE", "D: DV below 0 and below others → stays out"
+    assert R([0.3] * 20, [0.3] * 10)["code"] == "END", "D: DV ≥ others → comes back"
+    assert R([0.1] * 20, [0.5] * 10)["code"] == "EXTEND", "D: DV ≥ 0 but below others → EXTEND"
+    assert dvp.r_multiple(100, 93, 93) == -1.0 and dvp.r_multiple(100, 93, 110.5) == 1.5, "D: R"
+    assert dvp.r_multiple(100, 0, 90) is None and dvp.r_multiple(90, 93, 95) is None, "D: R guard"
+    # E
     rows = _pd.DataFrame([
         dict(symbol="OLD", recommendation_date="2026-11-20", quick_pick_label="DEEP VALUE",
              outcome_type="SL_HIT", cmp_at_recommendation=100, stop_loss=93, original_stop_loss=93, outcome_price=93),
@@ -7240,14 +7515,11 @@ def test_g56_v17_22_deep_value_probation_is_display_only():
         dict(symbol="NOP", recommendation_date="2026-11-25", quick_pick_label="WATCHLIST",
              outcome_type="OPEN", cmp_at_recommendation=100, stop_loss=93, original_stop_loss=93, outcome_price=0)])
     fs = ExcelGeneratorV6.probation_forward_stats(rows)
-    dv, ot = fs["groups"]["DEEP VALUE (probation)"], fs["groups"]["All other picks"]
-    assert (dv["picks"], dv["closed"], dv["r"]) == (1, 1, [-1.0]), f"F: DV {dv} (original stop must be used)"
-    assert (ot["picks"], ot["closed"], ot["r"]) == (2, 1, [1.5]), f"F: others {ot}"
-    assert fs["verdict"]["code"] == "WAIT", f"F: {fs['verdict']}"
-    eg = open(_src_path('reporting/excel_generator.py'), encoding='utf-8').read()
-    i_pb = eg.find("next_row = self._probation_block(ws, next_row, _df_all)")
-    assert 0 < i_pb < eg.find("# ── Section 4: CLOSED POSITIONS (v14.5)"), "F: block must sit before CLOSED POSITIONS"
-    return "✅ v17.22: DEEP VALUE probation — split, sheets, preview, logging unchanged, rule, forward test (A–F)"
+    dv, ot = fs["groups"]["DEEP VALUE"], fs["groups"]["All other picks"]
+    assert (dv["picks"], dv["closed"], dv["r"]) == (1, 1, [-1.0]), f"E: DV {dv} (original stop must be used)"
+    assert (ot["picks"], ot["closed"], ot["r"]) == (2, 1, [1.5]), f"E: others {ot}"
+    assert fs["verdict"]["code"] == "WAIT", f"E: {fs['verdict']}"
+    return "✅ v17.24: DEEP VALUE left out of Gold on every sheet, forward test unchanged (A–E)"
 
 
 def test_g57_v17_22_replay_counts_each_position_once_and_reports_r():
@@ -7733,7 +8005,7 @@ def test_g61_v17_22_4_closed_in_run_not_shown_as_held_and_subject_matches():
                     "alloc_rationale": "Risk parity: 1.0% / 8.0% = 12.5%"}
         stocks = [_row("HOLDX", 95.5, 109.0), _row("CLOSEX", 205.0, 240.0), _row("OTHER", 50.0, 60.0)]
         eg = types.SimpleNamespace(df=pd.DataFrame([dict(s) for s in stocks]),
-                                   gold_funnel_log_lines=lambda: [], gold_probation_log_lines=lambda: [])
+                                   gold_funnel_log_lines=lambda: [])
         ns = {"excel_gen": eg, "final_100_list": stocks, "_held_monitor_map": {},
               "target_date": trade, "_apply_tracked_levels": _apply_tracked_levels,
               "_note_closed_this_run": _note_closed_this_run, "_rec_key": _rec_key,
@@ -8471,7 +8743,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g53_v17_21_rule_version_instead_of_resets))
     v14_1_results.append(_run_one_test(test_g54_v17_21_replay_tool_walks_picks_with_the_live_exit_model))
     v14_1_results.append(_run_one_test(test_g55_v17_22_price_bars_stored_under_the_trading_date))
-    v14_1_results.append(_run_one_test(test_g56_v17_22_deep_value_probation_is_display_only))
+    v14_1_results.append(_run_one_test(test_g56_v17_24_deep_value_is_left_out_of_gold))
     v14_1_results.append(_run_one_test(test_g57_v17_22_replay_counts_each_position_once_and_reports_r))
     v14_1_results.append(_run_one_test(test_g58_v17_22_2_single_missed_trading_day_is_filled))
     v14_1_results.append(_run_one_test(test_g59_v17_22_2_probation_evidence_keeps_decision_line_and_adds_recheck))
@@ -8483,6 +8755,9 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g65_v17_23_delivery_history_is_stored))
     v14_1_results.append(_run_one_test(test_g66_v17_23_yield_guard_order_fii_unit))
     v14_1_results.append(_run_one_test(test_g67_v17_23_1_adhoc_nse_fetch_really_reaches_github))
+    v14_1_results.append(_run_one_test(test_g68_v17_24_etf_decided_by_isin))
+    v14_1_results.append(_run_one_test(test_g69_v17_24_ownership_changes_compare_like_with_like))
+    v14_1_results.append(_run_one_test(test_g70_v17_24_comparison_group_is_measured_not_counted))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))
