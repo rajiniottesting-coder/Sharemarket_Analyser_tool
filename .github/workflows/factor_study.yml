@@ -1,0 +1,65 @@
+name: Factor_Study
+
+# Order-flow / volatility factor study (backtest/factor_study.py) on the latest
+# market_data.db artifact, plus a fresh Gold-pick replay. READ-ONLY: downloads
+# the DB, never uploads or changes it, never touches the daily pipeline.
+# The report is on the run page (Summary); the files are in "factor-study".
+on:
+  workflow_dispatch:
+  push:
+    branches: ['study/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download market_data.db from the daily pipeline
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: market_run.yml
+          branch: main
+          name: market-data-db
+          path: .
+          if_no_artifact_found: fail
+
+      - name: Replay Gold picks
+        run: |
+          python3 backtest/replay_picks.py --picks backtest/picks_2026H2.csv \
+            --db market_data.db --exit logged --out replay_results.csv
+
+      - name: Factor study
+        run: |
+          python3 backtest/factor_study.py --db market_data.db \
+            --picks replay_results.csv --out factor_study
+          cat factor_study.md replay_results_summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload study results
+        uses: actions/upload-artifact@v4
+        with:
+          name: factor-study
+          path: |
+            factor_study*.csv
+            factor_study.md
+            replay_results.csv
+            replay_results_summary.md
+          retention-days: 30
