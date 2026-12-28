@@ -551,6 +551,27 @@ _V14_6_TARGET_RR_BY_REGIME = {
 _V14_6_TARGET_RR_DEFAULT = 1.5   # fallback if regime_label is unrecognised
 _V14_6_TARGET_SANITY_CEILING_PCT = 50.0   # v17.8.1: guard vs broken-ATR only
 
+def _refresh_risk_guard(stock: dict) -> None:
+    """Section 3H guard (v12.9) on the latest pledge / Altman Z / Beneish M.
+
+    The first pass runs before the pledge snapshot (5A.3b) and the forensics
+    re-run (5A.5), so on its own it never sees a pledge above 20 %.
+    """
+    pledge  = _sf(stock.get("pledge_pct"), 0)
+    altman  = _sf(stock.get("altman_z"), 0)
+    beneish = _sf(stock.get("beneish_m"), 0)
+    reasons = []
+    if pledge > 20:
+        reasons.append("Pledge > 20%")
+    if altman != 0 and altman < 1.81:
+        reasons.append("Altman Z < 1.81")
+    # v16.4: -1.78 = Beneish's "likely manipulation" cutoff (see pre_screener rule 3).
+    if beneish != 0 and beneish > -1.78:
+        reasons.append("Beneish M > -1.78")
+    stock["spike_suppressed"] = stock["risk_flag_active"] = bool(reasons)
+    stock["guard_reasons"]    = ", ".join(reasons)
+
+
 # v17.21: version of the Gold gates + trade-plan rules stamped on every logged
 # pick (gold_recommendations.rule_version). When a rule that changes WHICH
 # stocks are picked or HOW they are traded changes, bump this instead of
@@ -2492,21 +2513,11 @@ def run_master_pipeline():
                 stock.setdefault("pb", _pb_raw if abs(_pb_raw) > 0 and abs(_pb_raw) < 500 else "—")
                 stock.setdefault("earnings_yield",_fvn(ey))
                 stock.setdefault("earn_yield",    _fvn(ey))
-                # Normalise div_yield to % regardless of how it was stored:
-                # DB stores fraction (0.0224), old rows may store % (2.24) or bad (224)
-                # v10.9: Non-dividend stocks (raw=0) show '—' instead of 0 — clearer
-                # distinction between "no dividend" and "0% yield".
+                # v17.23: stored in percent and used as it is. The old guess ("below 1
+                # must be a fraction") showed a 0.11 % yield as 11 %.
+                # v10.9: no dividend → "—".
                 _dy_raw = _fvn(dy)
-                if _dy_raw <= 0:
-                    stock["div_yield"] = "—"   # v10.9: non-dividend → dash
-                else:
-                    if _dy_raw > 12:
-                        _dy_pct = round(_dy_raw / 100, 4)   # 22→0.22%, 224→2.24%
-                    elif _dy_raw < 1.0:
-                        _dy_pct = round(_dy_raw * 100, 4)   # 0.0224 → 2.24%
-                    else:
-                        _dy_pct = round(_dy_raw, 4)          # 2.24 already %
-                    stock["div_yield"] = _dy_pct
+                stock["div_yield"] = round(_dy_raw, 2) if _dy_raw > 0 else "—"
                 stock.setdefault("payout_ratio",  _fv(payout_v) if _fvn(payout_v) > 0 else "—")
 
             # Enrich from shareholding
@@ -2803,25 +2814,6 @@ def run_master_pipeline():
                 if pe > 0 and cmp > 0:
                     stock["eps"] = round(cmp / pe, 2)
 
-            # ── Failsafe: normalise div_yield right before FV engine call ──
-            # Ensures correct % regardless of which path set stock["div_yield"]
-            # Handles all DB formats: fraction (0.022), % (2.2), bad unit (220)
-            # v10.9: guard against '—' string set by the non-dividend branch
-            # at line ~1481 — without this guard, float('—') crashes the loop.
-            _dy_raw_fs = stock.get("div_yield", 0)
-            if _dy_raw_fs in (None, "", "—", "--"):
-                _dy_pre = 0.0
-            else:
-                try:
-                    _dy_pre = float(_dy_raw_fs)
-                except (ValueError, TypeError):
-                    _dy_pre = 0.0
-            if _dy_pre > 12:
-                stock["div_yield"] = round(_dy_pre / 100, 4)   # 220 → 2.2%
-            elif 0 < _dy_pre < 1.0:
-                stock["div_yield"] = round(_dy_pre * 100, 4)   # 0.022 → 2.2%
-            # else: already correct (0 = no dividend, 1-25 = valid %)
-
             models    = fv_engine.calculate_all_models(stock, beta, growth_3yr)
             fv_result = fv_engine.get_composite_fair_value(
                 models, _sf(stock.get("close", 1), 1)
@@ -2835,6 +2827,10 @@ def run_master_pipeline():
         from analysis.scoring_engine import ScoringEngine
         scoring = ScoringEngine()
         for stock in final_100_list:
+
+            # v17.23: the 3H risk guard on fresh data, BEFORE the scores that read
+            # it (safety +5, composite −10). It used to be refreshed after them.
+            _refresh_risk_guard(stock)
 
             # ── Pre-compute technical_score from real technical indicators ───
             if not stock.get("technical_score"):
@@ -3335,6 +3331,11 @@ def run_master_pipeline():
                 pass   # keep existing bs_status/bs_flags from first pass
 
             # Composite score + verdict
+            # NOTE (audit 28-Dec-2026): spike_count is computed further down, so
+            # the +2..+10 spike bonus inside this call has never been added, and
+            # the early-entry "DEEP VALUE + BUY" / "VALUE OPPORTUNITY" points above
+            # never fire (verdict not set yet). Left off on purpose: switching them
+            # on raises scores with no evidence that it picks better stocks.
             score_result = scoring.calculate_composite_score(stock)
             stock.update(score_result)
 
@@ -3470,48 +3471,6 @@ def run_master_pipeline():
                 _spike_tags = _spike_result.get("tags", [])
                 if _spike_tags:
                     stock["spike_triggers"] = " | ".join(_spike_tags)
-
-                # v12.9 FIX: re-run 3H guard with FRESH forensics values.
-                # The original guard at master_funnel:871 ran BEFORE Section
-                # 5A.5 forensics re-run, so for stocks where Altman Z and
-                # Beneish M weren't computed yet (default 0), the guard
-                # could either over- or under-suppress. Specifically:
-                # BANARISUG (Altman 7.15, Beneish -2.5 — both clean) was
-                # showing spike_score=0 in v12.8 production because its
-                # spike_suppressed flag had been set with stale defaults.
-                # Re-evaluate with current forensics to get accurate
-                # suppression. Same rules as v7_engine.apply_section_3H_guards
-                # but reading the latest in-stock values.
-                _refresh_suppress = False
-                _refresh_reasons  = []
-                try:
-                    _alt_re = float(str(stock.get('altman_z', 0) or 0).replace("—","0") or 0)
-                except (ValueError, TypeError):
-                    _alt_re = 0
-                try:
-                    _ben_re = float(str(stock.get('beneish_m', 0) or 0).replace("—","0") or 0)
-                except (ValueError, TypeError):
-                    _ben_re = 0
-                try:
-                    _pl_re = float(str(stock.get('pledge_pct', 0) or 0).replace("—","0") or 0)
-                except (ValueError, TypeError):
-                    _pl_re = 0
-                if _pl_re > 20:
-                    _refresh_suppress = True
-                    _refresh_reasons.append("Pledge > 20%")
-                if _alt_re != 0 and _alt_re < 1.81:
-                    _refresh_suppress = True
-                    _refresh_reasons.append("Altman Z < 1.81")
-                # v16.4: threshold raised from -2.22 to -1.78 (stricter
-                # academic Beneish cutoff for "likely manipulation"). See
-                # screening/pre_screener.py rule 3 comment for full rationale.
-                if _ben_re != 0 and _ben_re > -1.78:
-                    _refresh_suppress = True
-                    _refresh_reasons.append("Beneish M > -1.78")
-                # Update flag + reasons with the fresh evaluation
-                stock["spike_suppressed"] = _refresh_suppress
-                stock["risk_flag_active"] = _refresh_suppress
-                stock["guard_reasons"]    = ", ".join(_refresh_reasons)
 
                 # Session 15: enforce Section 3H anti-trigger guard on displayed
                 # spike_count. Previously a pledge>20 / Altman / Beneish failure
