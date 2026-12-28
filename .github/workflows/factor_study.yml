@@ -2,7 +2,7 @@ name: Factor_Study
 
 # Order-flow / volatility factor study (backtest/factor_study.py) on the latest
 # market_data.db artifact, plus a fresh Gold-pick replay. READ-ONLY: downloads
-# the DB, never uploads or changes it, never touches the daily pipeline.
+# the DB, works on that copy, never uploads it, never touches the daily pipeline.
 # The report is on the run page (Summary); the files are in "factor-study".
 on:
   workflow_dispatch:
@@ -41,6 +41,10 @@ jobs:
           name: market-data-db
           path: .
           if_no_artifact_found: fail
+
+      # Writes only to this runner's copy of the DB, which is thrown away.
+      - name: Fill missing delivery history (local copy)
+        run: python3 -m database.delivery_history --db market_data.db --max-seconds 1200
 
       - name: Replay Gold picks
         run: |
