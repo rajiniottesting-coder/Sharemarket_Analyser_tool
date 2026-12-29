@@ -911,7 +911,8 @@ def _note_closed_this_run(df, stocks, closed_rows) -> int:
 
 def _set_run_status(status: str, detail: str = "") -> None:
     """v17.25.1: how this run ended, for the workflow (run_status.txt).
-    OK · CLOSED (weekend / holiday) · NO_DATA (another machine may get it) · ERROR."""
+    OK (report mailed) · NOT_MAILED · CLOSED (weekend / holiday) ·
+    NO_DATA (another machine may get it) · ERROR."""
     with open("run_status.txt", "w", encoding="utf-8") as fh:
         fh.write(f"{status}\n{detail}\n")
 
@@ -4518,7 +4519,7 @@ def run_master_pipeline():
         from reporting.email_service import send_analysis_email
         attachments = [master_file, gold_file, report_filename]
         attachments = [a for a in attachments if a and os.path.exists(a)]
-        send_analysis_email(attachments=attachments, note=market_stats.get("ai_note", ""))
+        _mailed = send_analysis_email(attachments=attachments, note=market_stats.get("ai_note", ""))
 
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 13: DB MAINTENANCE
@@ -4547,7 +4548,7 @@ def run_master_pipeline():
         conn.close()
 
         print(f"✅ Pipeline Execution Success for {target_date}.")
-        _set_run_status("OK", f"Trading day {target_date}")
+        _set_run_status("OK" if _mailed else "NOT_MAILED", f"Trading day {target_date}")
 
     except Exception as e:
         import traceback

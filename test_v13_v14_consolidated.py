@@ -6753,6 +6753,9 @@ def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
       D. no mail while another machine is still to come; the last one says NO REPORT
       E. the workflow's own shell: at most two new runs, none on OK / CLOSED / ERROR;
          red unless a report was sent or the market was closed
+      F. holiday calendar: NSE first, then stored, then the owner's file (2027 is in it,
+         weekdays only); the file's days reach the table that gap detection reads
+      G. a report that could not be mailed is not OK
     """
     import io, contextlib, datetime as _dtm, shutil, subprocess, tempfile
     from unittest import mock
@@ -6834,8 +6837,45 @@ def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
         assert text in mail.get_content(), f"D: mail text {flag}"
     src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
     body = src[src.index("def run_master_pipeline("):]
-    assert body.count("_halt_run(") == 2 and '_set_run_status("OK"' in body and '_set_run_status("ERROR"' in body, "D: wiring"
-    assert body.index("send_analysis_email(attachments") < body.index('_set_run_status("OK"'), "D: OK only after the report"
+    assert body.count("_halt_run(") == 2 and '_set_run_status("ERROR"' in body, "D: wiring"
+    assert (body.index("_mailed = send_analysis_email(attachments")
+            < body.index('_set_run_status("OK" if _mailed else "NOT_MAILED"')), "D/G: OK only after a mailed report"
+
+    # F
+    import json
+    import ingestion.holiday_calendar as hc
+    from ingestion.trading_day_calendar import missing_trading_days
+    with open(hc.HOLIDAY_FILE, encoding="utf-8") as fh: listed = json.load(fh)
+    assert len(listed["2027"]) == 10, "F: 2027"
+    for y, days in listed.items():
+        assert all(d[:4] == y and _dtm.date.fromisoformat(d).weekday() < 5 for d in days), f"F: {y}"
+    try:
+        os.chdir(tempfile.mkdtemp())
+        with contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.object(hc, "_fetch_nse_holidays_from_api", return_value=None):
+                assert hc.ensure_holiday_calendar_fresh(2027) == listed["2027"], "F: file when NSE is silent"
+                assert hc.ensure_holiday_calendar_fresh(2031) is None, "F: unknown year"
+                gap = missing_trading_days("2027-01-22", _dtm.date(2027, 1, 28))
+                assert [str(d) for d in gap] == ["2027-01-25", "2027-01-27"], f"F: 26-Jan is no gap {gap}"
+            own = {"2027-01-26": "Republic Day", "2027-03-11": "Id"}
+            with mock.patch.object(hc, "_fetch_nse_holidays_from_api", return_value=own):
+                assert hc.ensure_holiday_calendar_fresh(2027) == own, "F: NSE's list wins"
+            with mock.patch.object(hc, "_fetch_nse_holidays_from_api", return_value=None):
+                assert hc.ensure_holiday_calendar_fresh(2027) == own, "F: the stored NSE list stays"
+    finally:
+        os.chdir(old)
+
+    # G
+    class Down(Smtp):
+        def __getattr__(self, n):
+            def f(*a, **k): raise OSError("mail server down")
+            return f
+    for srv, want in ((Smtp, True), (Down, False)):
+        with mock.patch.dict(os.environ, env), mock.patch.object(es.smtplib, "SMTP_SSL", srv), \
+             contextlib.redirect_stdout(io.StringIO()):
+            assert es.send_analysis_email(attachments=[]) is want, "G"
+    with mock.patch.dict(os.environ, {k: "" for k in env}), contextlib.redirect_stdout(io.StringIO()):
+        assert es.send_analysis_email(attachments=[]) is False, "G: no mail settings"
 
     # E
     yml = open(_src_path(".github/workflows/market_run.yml"), encoding="utf-8").read()
@@ -6874,8 +6914,8 @@ def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
             rc, c = run("Execute Master Pipeline", "OK", retry)
             assert rc == 0 and f"left={left}" in c, f"E: mails must stop while retries are left {c!r}"
             assert open(os.path.join(d, "run_status.txt")).read().strip() == "ERROR", "E: a crash is no OK"
-        for status, rc_want in (("OK", 0), ("CLOSED", 0), ("NO_DATA", 1), ("ERROR", 1), ("", 1)):
-            if status in ("OK", "CLOSED", "ERROR"):
+        for status, rc_want in (("OK", 0), ("CLOSED", 0), ("NO_DATA", 1), ("ERROR", 1), ("NOT_MAILED", 1), ("", 1)):
+            if status not in ("NO_DATA", ""):
                 assert run("Try again on another machine", status, "")[1] == "", f"E: {status} must not start a run"
             assert run("Say how the run ended", status, "")[0] == rc_want, f"E: {status!r} colour"
     return "✅ v17.25.1: one refused machine does not cost the day, and a run without a report is red (A–E)"

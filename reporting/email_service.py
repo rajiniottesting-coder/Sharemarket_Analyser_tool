@@ -121,9 +121,10 @@ def send_analysis_email(
     attachments: list = None,
     note: str = "",
     no_data: bool = False,
-) -> None:
+) -> bool:
     """
-    SECTION 12E: Email Delivery.
+    SECTION 12E: Email Delivery. Returns True only when the mail was handed over
+    to the mail server (v17.25.1).
 
     Handles three scenarios:
     1. is_skip=True  → brief skip notification (no attachments)
@@ -137,7 +138,7 @@ def send_analysis_email(
 
     if not all([sender_email, sender_password, recipient_email]):
         print("⚠️  Email config incomplete (SENDER_EMAIL / SENDER_APP_PASSWORD / USER_EMAIL_ID).")
-        return
+        return False
 
     # Use today's run date (India date — v17.22.4) for the header.
     # For skip emails the body also shows the market date extracted from the reason.
@@ -224,8 +225,10 @@ def send_analysis_email(
             smtp.login(sender_email, sender_password)
             smtp.sendmail(sender_email, recipient_email, msg.as_string())
         print(f"✅ Email sent to {recipient_email}")
+        return True
     except Exception as e:
         print(f"❌ Failed to send email: {e}")
+        return False
 
 
 if __name__ == "__main__":

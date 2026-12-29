@@ -53,11 +53,12 @@ Sharemarket_Analyser_tool/
 │                                 — each capped below its next major version (v17.22.4)
 ├── CLAUDE.md · readme.md · pipeline_reference.html · scoring_logic_3Stagefunnel_explained.md
 ├── data/
+│   ├── market_holidays.json      Weekday market holidays per year, owner's list (2027; v17.25.1). Add a year each December
 │   ├── nse_snapshot.json         Weekly NSE pledge/promoter snapshot (overwritten each fetch; history in git)
 │   └── README_NSE_SNAPSHOT.md    Guide for the local fetch (fetch_nse_now.bat)
 ├── ingestion/
 │   ├── orchestrator.py           Gate check C1–C5 → "GATE APPROVED"
-│   ├── holiday_calendar.py       NSE holiday-master fetch + DB cache
+│   ├── holiday_calendar.py       NSE holiday-master fetch + DB cache; then data/market_holidays.json (v17.25.1)
 │   ├── trading_day_calendar.py   Exact trading-day arithmetic (v15.3); missing_trading_days for gap-fill (v17.22.2)
 │   ├── harvester.py              NSE bhav / delivery / SME / F&O downloaders
 │   ├── reconciler.py             NSE+BSE merge on ISIN; sets df.attrs["dual_match_method"]; allowlist fallback
@@ -1154,11 +1155,11 @@ Entries from v17.3 downwards are preserved as written at the time. Where they de
 
 ### v17.25.1 — One refused machine does not cost the day · 29 Dec 2026
 
-**Why.** The owner's first manual run of v17.25 (52492265591) stopped after 32 s without a report; the same command three minutes later (52492714399) ran in full. 32 s is the length of the NSE file check failing twice 30 s apart, as on 24-Nov (inferred from the timing: run logs cannot be read from Claude's environment). NSE's file was there: it was downloaded at 04:34 and 08:43 UTC the same day by other GitHub machines. The run showed green, and the mail said "OK — no action needed". Found while reading the gate: with no holiday calendar for a new year every run stopped, so 1-Jan-2027 depended on one NSE call.
+**Why.** The owner's first manual run of v17.25 (52492265591) stopped after 32 s without a report; the same command three minutes later (52492714399) ran in full. 32 s is the length of the NSE file check failing twice 30 s apart, as on 24-Nov (inferred from the timing: run logs cannot be read from Claude's environment; confirmed by the skip mail, "URL returned non-200"). The check itself was last changed in April 2026, not by v17.25. NSE's file was there: it was downloaded at 04:34 and 08:43 UTC the same day by other GitHub machines. The run showed green, and the mail said "OK — no action needed". Found while reading the gate: with no holiday calendar for a new year every run stopped, so 1-Jan-2027 depended on one NSE call.
 
-**Change.** C3 looks three times, HEAD then GET, and tells "no such file" from "refused". A run that cannot get the file (C3 or C5) ends as NO_DATA and the workflow starts a new run on another machine, at most two; only the last one mails, and says NO REPORT TODAY. No calendar → the price file decides, because NSE publishes none for a closed day. `run_status.txt` → OK / CLOSED / NO_DATA / ERROR; everything but OK and CLOSED is red. One run at a time. Scores, gates, picks and `GOLD_RULE_VERSION` unchanged.
+**Change.** C3 looks three times, HEAD then GET, and tells "no such file" from "refused". A run that cannot get the file (C3 or C5) ends as NO_DATA and the workflow starts a new run on another machine, at most two; only the last one mails, and says NO REPORT TODAY. No calendar → the price file decides, because NSE publishes none for a closed day. 2027's holidays are in `data/market_holidays.json` (owner's list; checked against several published calendars); used only while NSE's own list is missing, and stored in `market_holidays`. `run_status.txt` → OK (report mailed) / NOT_MAILED / CLOSED / NO_DATA / ERROR; everything but OK and CLOSED is red. One run at a time. Scores, gates, picks and `GOLD_RULE_VERSION` unchanged.
 
-**Verification.** G75 (gate with a stubbed network, mails, and the workflow's own shell with a stand-in `gh`). Not verified: a real refusal on Actions.
+**Verification.** G75 (gate with a stubbed network, mails, holiday sources, a failed mail, and the workflow's own shell with a stand-in `gh`). Not verified: a real refusal on Actions.
 
 ### v17.25 — Splits are not crashes; 40 % fair-value limit; the Performance sheet starts again · 29 Dec 2026
 
