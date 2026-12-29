@@ -48,7 +48,7 @@ jobs:
           mkdir -p out1 && cp *.xlsx rehearsal_1.md suite.txt /tmp/run1.txt out1/ || true
           python3 backtest/compare_periods.py --db market_data.db --out out1/period_comparison.md || true
           # The new sheet is empty at first: draw it once from an earlier start date, on real picks.
-          python3 - <<'PY'
+          python3 - <<'PY' || touch /tmp/failed
           import openpyxl
           from analysis import performance_window as pw
           from analysis.market_beta import nifty_returns
@@ -57,6 +57,8 @@ jobs:
           wb = openpyxl.Workbook()
           ExcelGeneratorV6([], "20261228", market_stats={"market_regime": "BULLISH", "nifty_returns": nifty_returns()})._performance_sheet(wb)
           wb.save("out1/performance_sheet_from_october.xlsx")
+          rows = {r[0]: r for r in wb["🎯 Performance"].iter_rows(values_only=True) if r[0] in ("Closed picks", "Open picks (so far)")}
+          assert len(rows) == 2 and all("—" not in r[:8] for r in rows.values()), f"empty figure: {rows}"
           PY
       - name: Daily pipeline, second run on the same day
         run: |

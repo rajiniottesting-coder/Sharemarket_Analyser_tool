@@ -2659,6 +2659,9 @@ class ExcelGeneratorV6:
         # (The before/since and DEEP VALUE comparisons read old picks; they are
         # in backtest/compare_periods.py now.)
         _nifty = (self.market_stats or {}).get("nifty_returns")
+        _pd = str(self.date_str or "")
+        if _nifty is not None and len(_pd) == 8 and _pd.isdigit():   # not past the day of the prices
+            _nifty = _nifty[_nifty.index <= f"{_pd[:4]}-{_pd[4:6]}-{_pd[6:]}"]
         try:
             next_row = self._yardstick_block(ws, next_row, _df_all, _nifty)
         except Exception as _pbe:
