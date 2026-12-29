@@ -995,10 +995,9 @@ TIPS: Dict[str, Tuple[str, str]] = {
     # ────────────────────────────────────────────────────────────────────
     # v14.0: PERFORMANCE SHEET column tooltips (cell-hover variants)
     # ────────────────────────────────────────────────────────────────────
-    "TOTAL TRACKED": ("All Gold-sheet picks ever logged",
-                       "Counts every stock that has ever made it through the\n"
-                       "Gold-tier filter and been logged to gold_recommendations. Includes\n"
-                       "both currently-open positions and historically-closed ones.\n"
+    "TOTAL TRACKED": ("All Gold picks made since the date in the sheet's title",
+                       "Includes open and closed picks. Earlier picks stay in the\n"
+                       "database and are not counted here.\n"
                        "First-appearance rule: a stock is logged once when it FIRST appears\n"
                        "in Gold; re-appearances on subsequent days are skipped UNTIL the\n"
                        "original recommendation closes (Target hit, stop or trailing\n"
@@ -1168,18 +1167,28 @@ TIPS: Dict[str, Tuple[str, str]] = {
                          "if SHORT TERM has lower hit rate than POSITIONAL\n"
                          "despite being stricter (high spike count required),\n"
                          "the SHORT TERM trigger may need recalibration."),
-    "Avg R": ("Average result per closed pick, in units of the risk taken",
-              "R = (exit price − entry) ÷ (entry − original stop).\n"
-              "−1 R = stopped out at the stop; +1.5 R = a Target 1.5×\n"
-              "the stop distance away. The risk-parity sizing risks about\n"
-              "1 % of capital per R, so R compares picks fairly whatever\n"
-              "their stop width. Gross of trading costs."),
-    "Total R": ("Sum of R over the closed picks of the group",
-                "With ~1 % of capital risked per R, Total R ≈ the % of\n"
-                "capital gained or lost by the group (before costs)."),
-    "Won": ("Closed picks that ended above their entry (R > 0)",
-            "Counts Target hits, profitable trailing-stop exits and\n"
-            "expiries above entry."),
+    "Avg P&L %": ("Average result per pick, before trading costs",
+                  "Closed picks: exit price against entry. Open picks: latest\n"
+                  "close against entry."),
+    "After Costs %": ("Result after trading costs",
+                      "P&L minus 0.25 % for a completed buy and sell: taxes, stamp\n"
+                      "duty, exchange fees, depository charge. Price slippage is\n"
+                      "not in it."),
+    "Won After Costs": ("Share of picks above zero after trading costs",
+                        "This is the success rate that matters for your money."),
+    "Avg R After Costs": ("Average result after costs, in units of the risk taken",
+                          "R = result ÷ distance from entry to the original stop.\n"
+                          "−1 R = stopped out at the stop; +1.5 R = a Target 1.5×\n"
+                          "the stop distance away. Above 0 = the rules make money."),
+    "Nifty Same Days %": ("Nifty 50 change between the same two dates",
+                          "From the close of the pick day to the exit (or the latest\n"
+                          "close), averaged over the picks."),
+    "Better Than Nifty": ("Result after costs minus the Nifty 50",
+                          "Above 0 = the picks earned more than holding the index\n"
+                          "over the same days. In percentage points."),
+    "Nifty %": ("Nifty 50 change while this pick was held",
+                "From the close of the pick day to the exit date. '—' when the\n"
+                "Nifty history could not be loaded."),
     "BY RULE VERSION": ("Hit rate per version of the Gold / trade-plan rules",
                         "Each pick is stamped with the rule version that\n"
                         "produced it (v17.21+; earlier picks = 'before v17.21').\n"

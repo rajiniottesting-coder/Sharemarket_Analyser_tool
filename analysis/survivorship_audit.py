@@ -52,8 +52,9 @@ import sqlite3
 from typing import Dict, Any, List
 
 
-def audit_open_positions(db_path: str = "market_data.db") -> Dict[str, Any]:
-    """Run a survivorship audit on all currently-OPEN gold_recommendations.
+def audit_open_positions(db_path: str = "market_data.db", since: str = "") -> Dict[str, Any]:
+    """Run a survivorship audit on all currently-OPEN gold_recommendations
+    (v17.25: picked on or after `since`).
 
     Returns a dict:
         n_open_total            : int — total OPEN positions
@@ -87,8 +88,8 @@ def audit_open_positions(db_path: str = "market_data.db") -> Dict[str, Any]:
                 INNER JOIN gold_outcomes o
                   ON r.symbol = o.symbol
                   AND r.recommendation_date = o.recommendation_date
-                WHERE o.outcome_type = 'OPEN'{gold_only(conn)}
-            """)
+                WHERE o.outcome_type = 'OPEN' AND r.recommendation_date >= ?{gold_only(conn)}
+            """, (since,))
             open_rows = c.fetchall()
             if not open_rows:
                 return out

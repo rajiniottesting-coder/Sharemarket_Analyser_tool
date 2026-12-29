@@ -1218,6 +1218,27 @@ def run_master_pipeline():
             except Exception as _dhe:
                 print(f"   ⚠️  Delivery history refill skipped (non-critical): {_dhe}")
 
+        # ── Section 1.4c (v17.25): splits and bonuses ─────────────────────────
+        # Restates the bars before an ex-date in the new share unit, so a 2:1
+        # bonus is not read as a 67 % crash (database/corporate_actions.py).
+        # After the save and the gap-fill, before the indicators.
+        if _price_dates_ok:
+            try:
+                import sqlite3 as _sq_ca
+                from database.corporate_actions import run_corporate_actions
+                _ca_conn = _sq_ca.connect("market_data.db")
+                try:
+                    _ca = run_corporate_actions(_ca_conn, _get_bse_client())
+                finally:
+                    _ca_conn.close()
+                for _cal in _ca["lines"]:
+                    print(_cal)
+                if _ca["applied"]:
+                    _indicators_refreshed = False
+            except Exception as _cae:
+                print(f"   ⚠️  Splits / bonuses not checked in this run (non-critical): "
+                      f"{type(_cae).__name__}: {_cae}")
+
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 1.5 (v12.7 #12 FIX): DAILY TECHNICAL RECOMPUTE
         # Pre-v12.7 the daily flow saved today's NSE+BSE prices to
@@ -1280,7 +1301,11 @@ def run_master_pipeline():
         try:
             from database.data_bridge import get_open_recommendations as _gor_hm
             _in_top = {str(x.get("symbol", "")).strip() for x in final_100_list}
-            _want = [str(r.get("symbol", "")).strip() for r in (_gor_hm(gold_only=True) or [])]
+            # v17.25: their only use is the AI card on the Performance sheet, so
+            # positions picked before PERFORMANCE_SINCE (not shown there) need none.
+            from analysis.performance_window import in_window as _in_window
+            _want = [str(r.get("symbol", "")).strip() for r in (_gor_hm(gold_only=True) or [])
+                     if _in_window(r.get("recommendation_date"))]
             _want = [x for x in dict.fromkeys(_want) if x and x not in _in_top]
             if _want:
                 _cols = list(final_100_df.columns)
@@ -4250,7 +4275,10 @@ def run_master_pipeline():
         _held_recs = {}   # symbol -> tracker row (for held stocks NOT in top-100)
         try:
             from database.data_bridge import get_open_recommendations
+            from analysis.performance_window import in_window as _in_window
             for _orec in (get_open_recommendations(gold_only=True) or []):
+                if not _in_window(_orec.get("recommendation_date")):
+                    continue            # v17.25: not on the Performance sheet
                 _hs = str(_orec.get("symbol", "")).strip()
                 if _hs:
                     _card_syms.add(_hs)
@@ -4414,6 +4442,9 @@ def run_master_pipeline():
         market_stats["ai_note"] = missing_ai_note(final_100_list, _held_cards_pending)
         if market_stats["ai_note"]:
             print(f"   ⚠️  {market_stats['ai_note']}")
+        # v17.25: Nifty 50 daily changes for "Better Than Nifty" (None = shown as —).
+        from analysis.market_beta import nifty_returns
+        market_stats["nifty_returns"] = nifty_returns()
         # The generator built its DataFrame before cards existed; copy the card
         # text in by symbol so the Full Dashboard / Gold sheet show it.
         try:

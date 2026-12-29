@@ -1084,7 +1084,10 @@ def _run_shadow_pass(include_final: bool = False) -> dict:
     v17.21 migration so rows written by the old shadow logic are redone).
     Observational only: writes shadow_* columns via update_shadow_outcome."""
     out = {"walked": 0, "final": 0}
+    _hold = _symbols_on_hold()                    # v17.25
     for rec in get_shadow_candidates(include_final=include_final):
+        if rec["symbol"] in _hold:
+            continue
         try:
             _sh = _compute_shadow_stop(rec)
             if not _sh:
@@ -1105,6 +1108,19 @@ def _run_shadow_pass(include_final: bool = False) -> dict:
         except Exception as _she:
             print(f"   ⚠️  shadow skipped for {rec.get('symbol','?')} (non-fatal): {_she}")
     return out
+
+
+def _symbols_on_hold() -> set:
+    try:
+        from database.corporate_actions import symbols_on_hold
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            return symbols_on_hold(conn)
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"   ⚠️  Split / bonus hold list not read (non-fatal): {e}")
+        return set()
 
 
 def main():
@@ -1142,6 +1158,13 @@ def main():
             _recheck_now = False   # do not mark — retry next run
 
     opens = get_open_recommendations()
+    # v17.25: a sharp fall that may be a split / bonus nobody has confirmed yet
+    # must not be booked as a stop. Left alone for this run.
+    _hold = _symbols_on_hold()
+    if _hold & {r["symbol"] for r in opens}:
+        print("   ⏸  Not walked in this run (possible split / bonus, no answer yet): "
+              + ", ".join(sorted(_hold & {r["symbol"] for r in opens})))
+        opens = [r for r in opens if r["symbol"] not in _hold]
     counts = {"SL_HIT": 0, "TRAIL_SL": 0, "T1_HIT": 0, "T2_HIT": 0, "T3_HIT": 0,
               "EXPIRED": 0, "OPEN": 0, "ERROR": 0}
     approaching_expiry = 0   # v14.1: track stocks within 14 days of expiry
