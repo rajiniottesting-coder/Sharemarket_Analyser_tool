@@ -1086,6 +1086,9 @@ TIPS: Dict[str, Tuple[str, str]] = {
     "Real Outcome": ("The ACTUAL outcome under live exit logic",
                      "What really happened to this pick — SL_HIT, T1_HIT,\n"
                      "TRAIL_SL, etc. This is unchanged and authoritative."),
+    "Real P&L %": ("Real result of the closed pick, before costs",
+                   "The same figure as P&L % in CLOSED POSITIONS.\n"
+                   "— while the pick is still open."),
     "Shadow Outcome": ("What a regime-aware trailing stop WOULD have done",
                        "Observational only. A Chandelier stop (peak − N × ATR,\n"
                        "N 2.5/3.0/3.5 by horizon, ±10% by volatility regime)\n"

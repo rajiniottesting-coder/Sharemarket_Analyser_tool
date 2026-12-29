@@ -1198,7 +1198,7 @@ GLOSSARY_DATA = [
      "Levels are frozen at recommendation time — re-appearances do NOT update them, preserving measurement integrity. SL renders in red text (downside risk); Target in green (upside).","🎯 Performance"),
     # v14.5: CLOSED POSITIONS section
     ("PERFORMANCE","Closed Positions section",
-     "Chronological log of every closed pick (SL_HIT/TRAIL_SL/T1_HIT/T2_HIT/T3_HIT/EXPIRED), sorted most-recent-first. 15 columns: Symbol, Rec Date, Time Horizon, Outcome (colour-coded — green for targets, red for SL_HIT, blue for TRAIL_SL, amber for EXPIRED), Outcome Date, Days to Outcome, Entry CMP, Outcome Price, P&L %, Max Runup %, Max Drawdown %, Score, Score Band, Archetype, Sector. "
+     "Chronological log of every closed pick (SL_HIT/TRAIL_SL/T1_HIT/T2_HIT/T3_HIT/EXPIRED), sorted most-recent-first. 17 columns: Symbol, Rec Date, Time Horizon, Outcome (colour-coded — green for targets, red for SL_HIT, blue for TRAIL_SL, amber for EXPIRED), Outcome Date, Days to Outcome, Entry CMP, Outcome Price, P&L %, Max Runup %, Max Drawdown %, Score, Score Band, Archetype, Sector, After Costs %, Nifty %. "
      "Realised P&L is computed live from entry vs outcome_price (so it reflects what actually happened, not what was projected). Max Runup % is especially revealing for SL_HIT rows: a high value (e.g. +9%) means the stock rallied significantly BEFORE hitting SL — possible SL too tight. "
      "Max Drawdown % matters for T-HIT rows: shows how much pain you'd have suffered before winning, useful for sizing future positions. Section appears after Diagnostic Breakdowns and before Risk-Adjusted Returns and Open Positions — natural reading flow from aggregates to detail to current state. "
      "Footer summarises counts per outcome bucket.","🎯 Performance"),
@@ -2677,7 +2677,7 @@ class ExcelGeneratorV6:
         # v16.5: TRAIL_SL included — it's a closed outcome (trailing-stop exit).
         _closed_df = _df_all[_df_all["outcome_type"].isin(
             ["SL_HIT","TRAIL_SL","T1_HIT","T2_HIT","T3_HIT","EXPIRED"])].copy()
-        ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=16)
+        ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=17)
         c = ws.cell(next_row,1,
             "📜  CLOSED POSITIONS  ·  Realised outcomes — historical track record  ·  "
             "TRAIL_SL = trailing-stop exit (break-even or locked profit, not a loss)")
@@ -2943,7 +2943,7 @@ class ExcelGeneratorV6:
         # v15.0: span widened 16→18 to cover new Trailing + Regime columns.
         # v15.7: span widened 18→20 to surface Suggested Alloc % + Sizing
         # Rationale on the Performance sheet (same as Full Dashboard/Gold).
-        ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=20)
+        ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=22)
         c = ws.cell(next_row,1,
             "📂  OPEN POSITIONS  ·  Currently-tracked stocks with running P&L vs targets")
         c.fill = _f("B45309"); c.font = _ft(True,WHITE,11); c.alignment = _al("left")
@@ -3001,7 +3001,7 @@ class ExcelGeneratorV6:
         _open_df = _df_all[_df_all["outcome_type"] == "OPEN"].copy()
         _approaching_count = 0   # for an end-of-table summary
         if _open_df.empty:
-            ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=20)
+            ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=22)
             c = ws.cell(next_row,1,"  No currently-open positions.")
             c.fill = _f(LG); c.font = _ft(False,"6B7280",9,True); c.alignment = _al("left")
             next_row += 1
@@ -3118,7 +3118,7 @@ class ExcelGeneratorV6:
                 next_row += 1
             # End-of-table summary line if any approaching expiry
             if _approaching_count > 0:
-                ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=20)
+                ws.merge_cells(start_row=next_row,start_column=1,end_row=next_row,end_column=22)
                 c = ws.cell(next_row,1,
                     f"  ⚠ {_approaching_count} position(s) within 14 days of expiry — "
                     "review for manual exit or accept EXPIRED outcome at the hard cutoff.")
@@ -3355,16 +3355,22 @@ class ExcelGeneratorV6:
             for _, sr in _shadow_df.iterrows():
                 _real_closed = str(sr.get("outcome_type","")) not in ("OPEN","")
                 _real_pnl = float(sr.get("current_pnl_pct",0) or 0)
+                # From the prices, as in CLOSED POSITIONS (JSLL: -18.2 % there, -18.1 % here).
+                _e_sh, _x_sh, _s_sh = (float(sr.get(k, 0) or 0) for k in ("cmp_at_recommendation", "outcome_price", "shadow_exit_price"))
+                if _real_closed and _e_sh > 0 and _x_sh > 0:
+                    _real_pnl = (_x_sh / _e_sh - 1) * 100
                 _sh_status = str(sr.get("shadow_status","OPEN") or "OPEN")
                 _sh_pnl = float(sr.get("shadow_pnl_pct",0) or 0)
                 _sh_closed = _sh_status not in ("OPEN","")
+                if _sh_closed and _e_sh > 0 and _s_sh > 0:
+                    _sh_pnl = (_s_sh / _e_sh - 1) * 100
                 # Difference only meaningful when BOTH closed
                 if _real_closed and _sh_closed:
                     _diff = _sh_pnl - _real_pnl
                     _closed += 1
                     if _diff > 0.05: _beats += 1
                     elif _diff < -0.05: _worse += 1
-                    _diff_str = f"{_diff:+.1f}pp"
+                    _diff_str = f"{_diff if abs(_diff) >= 0.05 else 0.0:+.1f}pp"
                 else:
                     _diff_str = "—"
                 _bg = "FFFFFF" if next_row%2 else "F4ECF7"
@@ -3387,7 +3393,7 @@ class ExcelGeneratorV6:
                     # colour the Difference cell
                     if ci==8 and _diff_str!="—":
                         _d=float(_diff_str.replace("pp","").replace("+",""))
-                        cc.font=_ft(True,"1E8449" if _d>0 else "C0392B",9)
+                        cc.font=_ft(True,"1E8449" if _d>0 else "C0392B" if _d<0 else "6B7280",9)
                 ws.row_dimensions[next_row].height=16
                 next_row += 1
 

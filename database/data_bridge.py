@@ -2157,7 +2157,8 @@ def get_shadow_comparison() -> pd.DataFrame:
                        o.outcome_type, o.current_pnl_pct,
                        o.shadow_status, o.shadow_pnl_pct,
                        o.shadow_stop_price, o.shadow_peak_price,
-                       o.shadow_regime, o.current_price
+                       o.shadow_regime, o.current_price, o.shadow_exit_price,
+                       r.cmp_at_recommendation, o.outcome_price
                 FROM gold_recommendations r
                 INNER JOIN gold_outcomes o
                   ON r.symbol = o.symbol

@@ -274,7 +274,9 @@ def pick_rule(k: pd.DataFrame, rule: str) -> dict:
 
 # ── split / bonus check ───────────────────────────────────────────────────────
 # Ratios looked up in the press, not in the code's own sources.
-KNOWN = {"SBCL": 3.0, "BOSCHLTD": 20.0, "TECHM": 2.0, "INTERARCH": 5.0, "KAPSTON": 5.0, "SPAL": 5.0, "CHOICEIN": 2.0}
+KNOWN = {("SBCL", "2026-12-24"): 3.0, ("BOSCHLTD", "2026-12-23"): 20.0, ("CHOICEIN", "2026-12-18"): 2.0, ("KAPSTON", "2026-12-10"): 5.0,
+         ("SPAL", "2026-12-10"): 5.0, ("TECHM", "2026-11-30"): 2.0, ("INTERARCH", "2026-11-30"): 5.0, ("RNBDENIMS", "2026-04-02"): 3.0,
+         ("KAPSTON", "2026-03-06"): 1.5, ("AJMERA", "2026-01-14"): 5.0, ("AJMERA", "2026-01-15"): None, ("ORIENTTECH", "2026-01-05"): 1.1}
 
 
 def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
@@ -282,11 +284,12 @@ def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
     before = {(s, d) for s, d, q in ca.price_falls(conn, since, 1.4)}
     nr = refresh(conn, max_seconds=1500)
     out = ca.run_corporate_actions(conn)
-    rows = pd.DataFrame(out["rows"], columns=["symbol", "exchange", "ex_date", "factor", "detail", "status", "stored_ratio", "bars", "picks"])
+    rows = pd.DataFrame(out["rows"], columns=["symbol", "exchange", "ex_date", "factor", "detail", "status", "stored_ratio", "bars", "picks",
+                                              "gap", "confirmed", "bar", "before"])
     n = rows[rows.exchange == "NSE"]
     ap = n[n.status == "APPLIED"].sort_values("ex_date", ascending=False)
-    got = dict(zip(ap.symbol, ap.factor))
-    bad = {k: got.get(k) for k, v in KNOWN.items() if abs((got.get(k) or 0) - v) > 0.01}
+    got = dict(zip(zip(ap.symbol, ap.ex_date), ap.factor))
+    bad = {k: got.get(k) for k, v in KNOWN.items() if abs((got.get(k) or 0) - (v or 0)) > 0.01}
     again = ca.run_corporate_actions(conn)
     left = [x for x in ca.price_falls(conn, since, 1.4)]
     ok = not bad and again["applied"] == 0 and nr["left"] == 0
@@ -295,7 +298,7 @@ def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
          + (f"; no answer for {nr['failed'][:5]}" if nr["failed"] else "")]
     L += [f"- {x.strip()}" for x in out["lines"]]
     L.append(f"- NSE stocks: {len(ap)} applied, {(n.status == 'NO_JUMP').sum()} announced but not visible in the stored prices: "
-             + ", ".join(f"{r.symbol} {r.ex_date} ×{r.factor:g} (prices {r.stored_ratio:.2f})" for r in n[n.status == "NO_JUMP"].head(25).itertuples()))
+             + ", ".join(f"{r.symbol} {r.ex_date} ×{r.factor:g} (prices {r.stored_ratio:.2f}{', not in the last file' if not r.confirmed else ''})" for r in n[n.status == "NO_JUMP"].head(25).itertuples()))
     L.append(f"- Known cases {len(KNOWN) - len(bad)} of {len(KNOWN)} right" + (f"; wrong or missing: {bad}" if bad else ""))
     L.append(f"- Second run applies: {again['applied']} (must be 0)")
     L.append(f"- Overnight falls of 29 % or more: {len(before)} before, {len(left)} after")
@@ -309,10 +312,20 @@ def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
     L.append(f"- Ex-date bars whose previous close now equals the adjusted close: {sum(abs(a / b - 1) < .02 for *_, a, b in pc if a and b)} of {len(pc)}")
     jumps = []
     for r in ap.itertuples():
-        if "DEMERGER" not in r.detail:
+        if ca.parse_factor(r.detail) and not r.gap and not ca.parse_rights(r.detail):
             jumps.append(r.stored_ratio / r.factor - 1)
     if jumps:
         L.append(f"- Opening move left after the adjustment: median {np.median(np.abs(jumps)) * 100:.1f} %, largest {np.max(np.abs(jumps)) * 100:.1f} %")
+    # Does Yahoo's earnings figure follow a split? P/E before the ex-date against P/E after it.
+    pe = []
+    for r in ap.itertuples():
+        a_, b_ = (conn.execute(f"SELECT date, pe_ttm, pb FROM fundamental_metrics WHERE symbol=? AND pe_ttm>0 AND date {o} ORDER BY date {w} LIMIT 1",
+                               (r.symbol, r.bar)).fetchone() for o, w in (("< ?", "DESC"), (">= ?", "")))
+        if a_ and b_ and r.factor >= 1.5 and ca._days(a_[0], b_[0]) <= 60:
+            pe.append(f"{r.symbol} ×{r.factor:.3g}: P/E {a_[1]:.1f} ({a_[0]}) → {b_[1]:.1f} ({b_[0]}), P/B {a_[2]:.1f} → {b_[2]:.1f}")
+    L.append(f"- Yahoo's P/E before and after the ex-date (must not fall by the ratio): " + ("; ".join(pe[:20]) or "no stock with both"))
+    odd = ap[ap.gap.astype(bool) | ap.detail.map(lambda x: bool(ca.parse_rights(x)))]
+    L += [f"- {r.symbol} {r.ex_date} ×{r.factor:.3g} (prices {r.stored_ratio:.2f}, bars {r.before} → {r.bar}): {r.detail}" for r in odd.head(30).itertuples()]
     L += ["", "| Stock | Ex-date | Ratio | Stored jump | NSE's wording |", "|---|---|---|---|---|"]
     L += [f"| {r.symbol} | {r.ex_date} | {r.factor:.4g} | {r.stored_ratio:.2f} | {r.detail} |" for r in ap.head(80).itertuples()]
     return L + [""], rows

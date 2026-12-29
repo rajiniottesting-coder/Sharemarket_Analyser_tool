@@ -10,7 +10,8 @@ BSE's do not). Two of its files are read:
           results date
 
 Each file lists what is ahead on its own day, so every trading day is read once
-(nse_report_days) and the entries accumulate.
+(nse_report_days) and the entries accumulate. last_seen tells a valid entry from
+one that was moved: AJMERA's split stood at 15-Jan-2026 until NSE put it on the 14th.
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ WORKERS = 4
 _DDL = (
     "CREATE TABLE IF NOT EXISTS nse_report_days (day TEXT PRIMARY KEY, actions INTEGER, meetings INTEGER)",
     "CREATE TABLE IF NOT EXISTS nse_corporate_actions (symbol TEXT, ex_date TEXT, purpose TEXT, first_seen TEXT, "
-    "PRIMARY KEY (symbol, ex_date, purpose))",
+    "last_seen TEXT, PRIMARY KEY (symbol, ex_date, purpose))",
     "CREATE TABLE IF NOT EXISTS nse_board_meetings (symbol TEXT, meeting_date TEXT, results INTEGER, purpose TEXT, "
     "first_seen TEXT, PRIMARY KEY (symbol, meeting_date))",
 )
@@ -134,8 +135,9 @@ def refresh(conn, fetch=fetch_day, max_seconds: float = MAX_SECONDS) -> dict:
                     failed.append(d)
                     continue
                 acts, meets = got
-                conn.executemany("INSERT INTO nse_corporate_actions VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET "
-                                 "first_seen=min(first_seen, excluded.first_seen)", [(*a, d) for a in acts])
+                conn.executemany("INSERT INTO nse_corporate_actions VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET "
+                                 "first_seen=min(first_seen, excluded.first_seen), last_seen=max(last_seen, excluded.last_seen)",
+                                 [(*a, d, d) for a in acts])
                 conn.executemany("INSERT INTO nse_board_meetings VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET "
                                  "results=max(results, excluded.results), first_seen=min(first_seen, excluded.first_seen)",
                                  [(*m, d) for m in meets])
