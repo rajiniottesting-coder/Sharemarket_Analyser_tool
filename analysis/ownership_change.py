@@ -43,17 +43,26 @@ def _num(v):
     return x if x == x and x > 0 else None
 
 
+def filing_too_old(rec, today=None) -> bool:
+    """True when the record's filing date is known and older than
+    FILING_MAX_AGE_DAYS (ABBOTINDIA: the newest row NSE returned was Dec-2018)."""
+    try:
+        as_on = _dt.date.fromisoformat(str((rec or {})["as_on"])[:10])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return ((today or _dt.date.today()) - as_on).days > FILING_MAX_AGE_DAYS
+
+
 def promoter_change(rec, today=None):
     """Promoter QoQ from one snapshot shareholding record; UNKNOWN when the
     record has no pair of consecutive filings, or the newest one is too old."""
     rec = rec or {}
     try:
         delta = float(rec["promoter_qoq"])
-        as_on = _dt.date.fromisoformat(str(rec["as_on"])[:10])
+        _dt.date.fromisoformat(str(rec["as_on"])[:10])
     except (KeyError, TypeError, ValueError):
         return UNKNOWN
-    today = today or _dt.date.today()
-    if delta != delta or (today - as_on).days > FILING_MAX_AGE_DAYS:
+    if delta != delta or filing_too_old(rec, today):
         return UNKNOWN
     return round(delta, 2)
 
