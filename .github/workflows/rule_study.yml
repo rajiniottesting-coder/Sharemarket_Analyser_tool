@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['rules/**']
-    paths: ['backtest/rule_study.py', 'database/corporate_actions.py', '.github/workflows/rule_study.yml']
+    paths: ['backtest/rule_study.py', 'backtest/dashboard_rows_2026H2.csv', 'database/corporate_actions.py', '.github/workflows/rule_study.yml']
 
 permissions:
   contents: read
