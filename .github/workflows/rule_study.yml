@@ -1,0 +1,66 @@
+name: Rule_Study
+
+# Tests four trading rules and the split / bonus adjustment on past prices
+# (backtest/rule_study.py, rules and pass marks fixed in its header) before any
+# of them goes live. READ-ONLY for the pipeline: it works on a copy of the latest
+# market_data.db artifact and never uploads it. The report is on the run page
+# (Summary); the files are in the artifact "rule-study".
+on:
+  workflow_dispatch:
+  push:
+    branches: ['rules/**']
+    paths: ['backtest/rule_study.py', 'database/corporate_actions.py', '.github/workflows/rule_study.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download market_data.db from the daily pipeline
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: market_run.yml
+          branch: main
+          name: market-data-db
+          path: .
+          if_no_artifact_found: fail
+
+      - name: Replay Gold picks
+        run: |
+          python3 backtest/replay_picks.py --picks backtest/picks_2026H2.csv \
+            --db market_data.db --exit logged --out replay_results.csv
+
+      - name: Rule study
+        run: |
+          python3 backtest/rule_study.py --db market_data.db --picks replay_results.csv --out rule_study
+          cat rule_study.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload study results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rule-study
+          path: |
+            rule_study*
+            replay_results.csv
+          retention-days: 30
