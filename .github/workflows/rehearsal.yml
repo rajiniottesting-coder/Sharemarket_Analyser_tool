@@ -1,0 +1,76 @@
+name: Rehearsal
+
+# The whole daily pipeline on a COPY of the live database, before a change is
+# merged (v17.25). No secrets are passed, so no e-mail is sent and no LLM is
+# called; nothing is uploaded as "market-data-db", so the live tracking is not
+# touched. Runs twice, because a second run on one day must change nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['rules/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Tests on the production Python and libraries
+        run: python test_v13_v14_consolidated.py 2>&1 | grep -E "❌|TOTAL|^  ⚠️  test_" | tee suite.txt
+      - name: Download market_data.db from the daily pipeline
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: market_run.yml
+          branch: main
+          name: market-data-db
+          path: .
+          if_no_artifact_found: fail
+      - name: Daily pipeline, first run
+        run: |
+          cp market_data.db /tmp/before.db
+          python master_funnel.py 2>&1 | tee /tmp/run1.txt | tail -5 || true
+          python3 backtest/rehearsal_check.py --before /tmp/before.db --after market_data.db --log /tmp/run1.txt --out rehearsal_1.md
+          mkdir -p out1 && cp *.xlsx rehearsal_1.md suite.txt /tmp/run1.txt out1/ || true
+          python3 backtest/compare_periods.py --db market_data.db --out out1/period_comparison.md || true
+          # The new sheet is empty at first: draw it once from an earlier start date, on real picks.
+          python3 - <<'PY'
+          import openpyxl
+          from analysis import performance_window as pw
+          from analysis.market_beta import nifty_returns
+          from reporting.excel_generator import ExcelGeneratorV6
+          pw.PERFORMANCE_SINCE = "2026-10-01"
+          wb = openpyxl.Workbook()
+          ExcelGeneratorV6([], "20261228", market_stats={"market_regime": "BULLISH", "nifty_returns": nifty_returns()})._performance_sheet(wb)
+          wb.save("out1/performance_sheet_from_october.xlsx")
+          PY
+      - name: Daily pipeline, second run on the same day
+        run: |
+          cp market_data.db /tmp/after1.db
+          python master_funnel.py 2>&1 | tee /tmp/run2.txt | tail -5 || true
+          python3 backtest/rehearsal_check.py --before /tmp/after1.db --after market_data.db --log2 /tmp/run2.txt --out rehearsal_2.md
+          mkdir -p out2 && cp rehearsal_2.md /tmp/run2.txt out2/
+      - name: Report
+        if: always()
+        run: cat suite.txt rehearsal_1.md rehearsal_2.md out1/period_comparison.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rehearsal
+          path: |
+            out1/
+            out2/
+          retention-days: 30

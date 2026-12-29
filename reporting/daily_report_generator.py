@@ -1,7 +1,7 @@
 import pandas as pd
 from datetime import datetime
 
-from analysis.deep_value_probation import is_on_probation
+from analysis.deep_value_probation import fair_value_too_high, is_on_probation
 
 class DailyReportGenerator:
     # All columns this generator accesses — filled with safe defaults if absent
@@ -93,6 +93,8 @@ class DailyReportGenerator:
         # v17.24: plain DEEP VALUE is not recommended (see the Gold sheet).
         if 'label' in _buy_only.columns:
             _buy_only = _buy_only[~_buy_only['label'].apply(is_on_probation).astype(bool)]
+        # v17.25: nor is a margin of safety above the Gold limit.
+        _buy_only = _buy_only[~_buy_only['mos_pct'].apply(fair_value_too_high).astype(bool)]
         top_buys = _buy_only.sort_values(
             by=['spike_count', 'mos_pct'], ascending=[False, False]).head(5)
         report.append("SECTION B — TOP 5 BUY CANDIDATES")

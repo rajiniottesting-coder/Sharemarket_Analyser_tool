@@ -40,6 +40,7 @@ from database.data_bridge import (
 # Section 0 & 3: Screening & Analytics
 from screening.pre_screener import stage_1_filter, stage_2_fundamental_scorer
 from screening.priority_ranker import get_top_100_candidates
+from analysis.deep_value_probation import GOLD_MOS_MAX
 from analysis.v7_analysis_engine import V7AnalysisEngine
 from analysis.ownership_tracker import analyze_ownership_trends
 from ingestion.instrument_type import instrument_type, COMPANY
@@ -579,7 +580,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.24"
+GOLD_RULE_VERSION = "v17.25"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -1221,14 +1222,20 @@ def run_master_pipeline():
         # ── Section 1.4c (v17.25): splits and bonuses ─────────────────────────
         # Restates the bars before an ex-date in the new share unit, so a 2:1
         # bonus is not read as a 67 % crash (database/corporate_actions.py).
+        # Source: NSE's daily report bundle, every trading day read once.
         # After the save and the gap-fill, before the indicators.
         if _price_dates_ok:
             try:
                 import sqlite3 as _sq_ca
+                from ingestion.nse_daily_reports import refresh as _read_nse_reports
                 from database.corporate_actions import run_corporate_actions
                 _ca_conn = _sq_ca.connect("market_data.db")
                 try:
-                    _ca = run_corporate_actions(_ca_conn, _get_bse_client())
+                    _nr = _read_nse_reports(_ca_conn)
+                    print(f"🗞️  NSE daily reports: {_nr['read']} day(s) read in {_nr['seconds']} s"
+                          + (f" · {_nr['left']} left for the next run" if _nr["left"] else "")
+                          + (f" · no answer for {len(_nr['failed'])}" if _nr["failed"] else ""))
+                    _ca = run_corporate_actions(_ca_conn)
                 finally:
                     _ca_conn.close()
                 for _cal in _ca["lines"]:
@@ -4148,9 +4155,9 @@ def run_master_pipeline():
             _msg += ")"
             print(_msg)
             if len(_ctrl_df):
-                print(f"   🧪 v17.24 DEEP VALUE: {len(_ctrl_df)} stock(s) passed the other "
-                      f"{len(excel_gen._gold_gates()) - 1} gates — not Gold picks, tracked as the "
-                      f"comparison group ({_ctrl_logged} new): "
+                print(f"   🧪 Left out only by the DEEP VALUE label or the {GOLD_MOS_MAX}% fair-value limit: "
+                      f"{len(_ctrl_df)} stock(s) — not Gold picks, tracked as the comparison group "
+                      f"({_ctrl_logged} new): "
                       + ", ".join(str(x) for x in _ctrl_df["symbol"].tolist()[:12]))
         except Exception as _v14e:
             print(f"   ⚠️  v14.0 Gold logging skipped: {_v14e}")

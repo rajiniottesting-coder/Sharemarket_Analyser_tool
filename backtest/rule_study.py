@@ -12,6 +12,8 @@ FIXED BEFORE THE FIRST RUN (29-Dec-2026), so the result is a test, not a search:
                     stop moves to entry from the next bar on.
   E3 results        no new pick when quarterly results come out within the next
                     7 calendar days (after the pick day's close).
+                    First run (52473538281): no dates, BSE did not answer. Second run:
+                    board meetings from NSE's daily file, as announced by the pick day.
   E4 fair value     no pick with a margin of safety above 40 %.
 
   Universe test     E1-E3: every liquid NSE company, every 5th trading day (the
@@ -34,9 +36,7 @@ import argparse
 import os
 import sqlite3
 import sys
-import tempfile
-import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -45,6 +45,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from backtest.factor_study import MIN_BARS, MIN_NAMES, SPLIT, STEP, build_factors, load_panel, nw_t  # noqa: E402
 from database import corporate_actions as ca  # noqa: E402
+from ingestion.nse_daily_reports import refresh  # noqa: E402
 
 COST, SL_MULT, SL_MIN, SL_MAX, RR, HOLD = 0.25, 3.0, 4.5, 15.0, 1.5, 21
 CONFIRM_BARS, RESULT_DAYS, MOS_MIN, MOS_CAP = 3, 7, 15.0, 40.0
@@ -114,54 +115,20 @@ def series(p, sym):
 
 
 # ── quarterly results ─────────────────────────────────────────────────────────
-def fetch_results(client, d0: date, d1: date, max_seconds=1500) -> tuple[pd.DataFrame, str]:
-    """BSE filings in the category 'Result': (code, moment published)."""
-    rows, t0, d, note = [], time.time(), d1, ""
-    while d >= d0 and not note:                # newest first: that is where the picks are
-        a, page = max(d - timedelta(days=6), d0), 1
-        while True:
-            if time.time() - t0 > max_seconds:
-                note = f"stopped after {max_seconds} s; results known from {a + timedelta(days=7)} on"
-                break
-            try:
-                j = client.announcements(page_no=page, category="Result",
-                                         from_date=datetime.combine(a, datetime.min.time()),
-                                         to_date=datetime.combine(d, datetime.min.time()))
-            except Exception as e:
-                note = f"BSE stopped answering at {a} page {page}: {type(e).__name__}: {str(e)[:80]}"
-                break
-            tab = j.get("Table") or []
-            rows += [(str(r.get("SCRIP_CD")), str(r.get("NEWS_DT") or r.get("DT_TM") or "")[:19]) for r in tab]
-            total = int(((j.get("Table1") or [{}])[0]).get("ROWCNT") or 0)
-            if not tab or page * len(tab) >= total or page > 200:
-                break
-            page += 1
-        d = a - timedelta(days=1)
-    df = pd.DataFrame(rows, columns=["code", "at"]).drop_duplicates()
-    df["at"] = pd.to_datetime(df["at"], errors="coerce")
-    return df.dropna(), note or "complete"
-
-
-def result_days(df: pd.DataFrame, conn, symbols) -> dict:
-    """symbol -> sorted ordinals of the first trading moment after each filing."""
-    code_isin = pd.read_sql("SELECT DISTINCT bse_code code, isin FROM daily_prices WHERE bse_code<>'' AND length(isin)=12", conn)
-    code_isin["code"] = code_isin["code"].astype(str).str.replace(".0", "", regex=False)
-    isin_sym = pd.read_sql("SELECT DISTINCT isin, symbol FROM daily_prices WHERE exchange='NSE' AND length(isin)=12", conn)
-    m = code_isin.merge(isin_sym, on="isin")[["code", "symbol"]].drop_duplicates()
-    x = df.merge(m, on="code")
-    x = x[x["symbol"].isin(set(symbols))]
-    # Published after 15:30 = the next day's news.
-    day = x["at"].dt.normalize() + pd.to_timedelta((x["at"].dt.hour * 60 + x["at"].dt.minute >= 930).astype(int), unit="D")
-    x = x.assign(o=[d.date().toordinal() for d in day])
-    return {s: np.unique(g["o"]) for s, g in x.groupby("symbol")}
+def result_days(conn) -> dict:
+    """symbol -> [(ordinal of the board meeting on results, ordinal of the day NSE announced it)]."""
+    out = {}
+    for s, d, seen in conn.execute("SELECT symbol, meeting_date, first_seen FROM nse_board_meetings WHERE results=1"):
+        out.setdefault(s, []).append((date.fromisoformat(d).toordinal(), date.fromisoformat(seen).toordinal()))
+    return out
 
 
 def due(res, sym, o) -> float:
-    """1 = results within RESULT_DAYS after day o, 0 = not, nan = no results known for the stock."""
+    """1 = on day o NSE had announced results for one of the next RESULT_DAYS days."""
     r = res.get(sym)
     if r is None:
         return np.nan
-    return float(((r > o) & (r <= o + RESULT_DAYS)).any())
+    return float(any(o < m <= o + RESULT_DAYS and seen <= o for m, seen in r))
 
 
 # ── universe ──────────────────────────────────────────────────────────────────
@@ -306,37 +273,48 @@ def pick_rule(k: pd.DataFrame, rule: str) -> dict:
 
 
 # ── split / bonus check ───────────────────────────────────────────────────────
-def check_corporate_actions(conn, client) -> tuple[list[str], pd.DataFrame]:
-    out = ca.run_corporate_actions(conn, client)
-    rows = pd.DataFrame(out["rows"], columns=["symbol", "exchange", "ex_date", "factor", "source", "detail", "status", "stored_ratio", "bars", "picks"])
-    n = rows[(rows.exchange == "NSE")]
-    L = ["## Split / bonus adjustment", ""] + [f"- {x.strip()}" for x in out["lines"]]
-    L.append(f"- NSE stocks: {(n.status == 'APPLIED').sum()} applied, {(n.status == 'NO_JUMP').sum()} announced but not visible in the stored prices")
-    log = conn.execute("SELECT status, COUNT(*) FROM corporate_action_log GROUP BY status").fetchall()
-    L.append(f"- Log: {dict(log)}")
-    again = ca.run_corporate_actions(conn, client)
-    L.append(f"- Second run applies: {again['applied']} (must be 0)")
-    ap = n[n.status == "APPLIED"].sort_values("ex_date", ascending=False)
-    ap_b = ap[ap.source == "BSE"].head(40)
-    agree = known = 0
-    odd = []
-    for r in ap_b.itertuples():
-        y = ca.fetch_yahoo_splits(r.symbol)
-        if y is None:
-            continue
-        near = [v for k, v in y.items() if abs((datetime.strptime(k, "%Y-%m-%d") - datetime.strptime(r.ex_date, "%Y-%m-%d")).days) <= 5]
-        known += 1
-        if near and abs(np.prod(near) / r.factor - 1) < 0.02:
-            agree += 1
-        else:
-            odd.append(f"{r.symbol} {r.ex_date} BSE ×{r.factor:g} Yahoo {near or 'none'}")
-    L.append(f"- Checked against Yahoo: {agree} of {known} the same ratio" + (f"; different: {'; '.join(odd[:10])}" if odd else ""))
-    L.append("- SBCL: " + (str(ap[ap.symbol == 'SBCL'][["ex_date", "factor", "stored_ratio", "bars"]].to_dict("records")) or "not found"))
+# Ratios looked up in the press, not in the code's own sources.
+KNOWN = {"SBCL": 3.0, "BOSCHLTD": 20.0, "TECHM": 2.0, "INTERARCH": 5.0, "KAPSTON": 5.0, "SPAL": 5.0, "CHOICEIN": 2.0}
+
+
+def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
     since = (date.today() - timedelta(days=400)).isoformat()
-    left = [x for x in ca.price_falls(conn, since) if x[2] >= 1.4]
-    L.append(f"- Falls of 29 % or more between two bars still in the data: {len(left)} — " + ", ".join(f"{s} {d} ÷{q:.2f}" for s, d, q in left[:15]))
-    L += ["", "| Stock | Ex-date | Ratio | Stored jump | Source | Detail |", "|---|---|---|---|---|---|"]
-    L += [f"| {r.symbol} | {r.ex_date} | {r.factor:g} | {r.stored_ratio:.2f} | {r.source} | {r.detail} |" for r in ap.head(40).itertuples()]
+    before = {(s, d) for s, d, q in ca.price_falls(conn, since, 1.4)}
+    nr = refresh(conn, max_seconds=1500)
+    out = ca.run_corporate_actions(conn)
+    rows = pd.DataFrame(out["rows"], columns=["symbol", "exchange", "ex_date", "factor", "detail", "status", "stored_ratio", "bars", "picks"])
+    n = rows[rows.exchange == "NSE"]
+    ap = n[n.status == "APPLIED"].sort_values("ex_date", ascending=False)
+    got = dict(zip(ap.symbol, ap.factor))
+    bad = {k: got.get(k) for k, v in KNOWN.items() if abs((got.get(k) or 0) - v) > 0.01}
+    again = ca.run_corporate_actions(conn)
+    left = [x for x in ca.price_falls(conn, since, 1.4)]
+    ok = not bad and again["applied"] == 0 and nr["left"] == 0
+    L = ["## Split / bonus adjustment", "", f"**{'PASS' if ok else 'FAIL'}**", "",
+         f"- NSE report bundles: {nr['read']} days read, {nr['left']} not read, {nr['seconds']} s"
+         + (f"; no answer for {nr['failed'][:5]}" if nr["failed"] else "")]
+    L += [f"- {x.strip()}" for x in out["lines"]]
+    L.append(f"- NSE stocks: {len(ap)} applied, {(n.status == 'NO_JUMP').sum()} announced but not visible in the stored prices: "
+             + ", ".join(f"{r.symbol} {r.ex_date} ×{r.factor:g} (prices {r.stored_ratio:.2f})" for r in n[n.status == "NO_JUMP"].head(25).itertuples()))
+    L.append(f"- Known cases {len(KNOWN) - len(bad)} of {len(KNOWN)} right" + (f"; wrong or missing: {bad}" if bad else ""))
+    L.append(f"- Second run applies: {again['applied']} (must be 0)")
+    L.append(f"- Overnight falls of 29 % or more: {len(before)} before, {len(left)} after")
+    for s_, d, q in left[:12]:
+        bars = conn.execute("SELECT date, open, close, prev_close FROM daily_prices WHERE symbol=? AND exchange='NSE' AND date<=? "
+                            "ORDER BY date DESC LIMIT 2", (s_, d)).fetchall()[::-1]
+        L.append(f"  - {s_} ÷{q:.2f}: {bars}")
+    pc = conn.execute("SELECT l.symbol, l.factor, p.prev_close, (SELECT close FROM daily_prices q WHERE q.symbol=l.symbol AND q.exchange='NSE' "
+                      "AND q.date<l.ex_date ORDER BY date DESC LIMIT 1) FROM corporate_action_log l JOIN daily_prices p ON p.symbol=l.symbol "
+                      "AND p.exchange='NSE' AND p.date=l.ex_date WHERE l.status='APPLIED' AND l.exchange='NSE'").fetchall()
+    L.append(f"- Ex-date bars whose previous close now equals the adjusted close: {sum(abs(a / b - 1) < .02 for *_, a, b in pc if a and b)} of {len(pc)}")
+    jumps = []
+    for r in ap.itertuples():
+        if "DEMERGER" not in r.detail:
+            jumps.append(r.stored_ratio / r.factor - 1)
+    if jumps:
+        L.append(f"- Opening move left after the adjustment: median {np.median(np.abs(jumps)) * 100:.1f} %, largest {np.max(np.abs(jumps)) * 100:.1f} %")
+    L += ["", "| Stock | Ex-date | Ratio | Stored jump | NSE's wording |", "|---|---|---|---|---|"]
+    L += [f"| {r.symbol} | {r.ex_date} | {r.factor:.4g} | {r.stored_ratio:.2f} | {r.detail} |" for r in ap.head(80).itertuples()]
     return L + [""], rows
 
 
@@ -350,17 +328,9 @@ def main(argv=None) -> int:
     ap.add_argument("--picks", default="replay_results.csv")
     ap.add_argument("--dashboards", default=os.path.join(ROOT, "backtest", "dashboard_rows_2026H2.csv"))
     ap.add_argument("--out", default="rule_study")
-    ap.add_argument("--result-seconds", type=int, default=1500)
     a = ap.parse_args(argv)
-    try:
-        from bse import BSE
-        client = BSE(download_folder=tempfile.mkdtemp(prefix="bse_"))
-    except Exception as e:
-        client = None
-        print(f"BSE client: {e}")
-
     conn = sqlite3.connect(a.db)                   # a throw-away copy on the runner
-    lines, act = check_corporate_actions(conn, client)
+    lines, act = check_corporate_actions(conn)
     act.to_csv(f"{a.out}_actions.csv", index=False)
     print("\n".join(lines))
     out = ["# Rule study", "", "Rules and pass marks are fixed in the script's header.", ""] + lines
@@ -370,19 +340,10 @@ def main(argv=None) -> int:
     _, uni, atr, _ = build_factors(p)
     days = p["close"].index
 
-    res, note = {}, "no BSE client"
-    res_from = p["_ord"][-1]
-    if client is not None:
-        rdf, note = fetch_results(client, date.fromisoformat(days[MIN_BARS - 1]), date.today(), a.result_seconds)
-        if len(rdf):
-            res = result_days(rdf, conn, p["close"].columns)
-            res_from = rdf["at"].min().date().toordinal()
-        note = f"{len(rdf):,} filings from {rdf['at'].min() if len(rdf) else '—'}, {len(res)} NSE stocks; {note}"
-        try:
-            nxt = client.resultCalendar()
-            note += f". Upcoming results list: {len(nxt)} entries, e.g. {[(r.get('short_name'), r.get('meeting_date')) for r in nxt[:3]]}"
-        except Exception as e:
-            note += f". Upcoming results list not available: {type(e).__name__}"
+    res = result_days(conn)
+    first = conn.execute("SELECT MIN(day) FROM nse_report_days").fetchone()[0] or days[-1]
+    res_from = date.fromisoformat(first).toordinal() + 10
+    note = f"{sum(map(len, res.values())):,} results meetings of {len(res):,} NSE stocks, announced from {first} on"
     print("Results:", note)
 
     obs = universe_run(p, atr, uni, res, res_from)
@@ -414,6 +375,9 @@ def main(argv=None) -> int:
         detail += ["", "| Gold picks (closed) | n without | Win % | avg R | n with | Win % | avg R |", "|---|---|---|---|---|---|---|"]
         for nm, q in (("all", k), ("not DEEP VALUE", kn)):
             detail.append(f"| {nm} | {q['without'][0]} | {fmt(q['without'][1], '.1f')} | {fmt(q['without'][2])} | {q['with'][0]} | {fmt(q['with'][1], '.1f')} | {fmt(q['with'][2])} |")
+        if rule == "E3" and len(obs):
+            for nm, x in (("results due", obs[obs.due == 1]), ("not due", obs[obs.due == 0])):
+                detail.append(f"- {nm}: {len(x):,} trades, {(x.pnl > 0).mean() * 100:.1f} % won, {x.r.mean():+.3f} R" if len(x) else f"- {nm}: none")
         detail.append("")
     if len(dash):
         g = dash.assign(mos=pd.cut(dash.mos_pct, [-1000, -30, 0, 15, 40, 100, 1000]))

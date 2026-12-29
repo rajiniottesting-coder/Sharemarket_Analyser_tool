@@ -253,7 +253,7 @@ def test_fix1_preserves_sort_order_within_buys():
     from reporting.daily_report_generator import DailyReportGenerator
     
     data = [
-        {'symbol': 'A', 'verdict': 'BUY', 'spike_count': 3, 'mos_pct': 50.0,
+        {'symbol': 'A', 'verdict': 'BUY', 'spike_count': 3, 'mos_pct': 30.0,
          'early_entry_score': 0, 'composite_score': 70, 'rotation_stage': 'STAGE 2',
          'smart_money_signals': '', 'vol_ratio': 1.0, 'spike_triggers': '',
          'sector': 'Tech', 'exchange_tag': 'NSE', 'guard_reasons': ''},
@@ -261,7 +261,7 @@ def test_fix1_preserves_sort_order_within_buys():
          'early_entry_score': 0, 'composite_score': 70, 'rotation_stage': 'STAGE 2',
          'smart_money_signals': '', 'vol_ratio': 1.0, 'spike_triggers': '',
          'sector': 'Tech', 'exchange_tag': 'NSE', 'guard_reasons': ''},
-        {'symbol': 'C', 'verdict': 'BUY', 'spike_count': 5, 'mos_pct': 80.0,  # higher MoS, same spike
+        {'symbol': 'C', 'verdict': 'BUY', 'spike_count': 5, 'mos_pct': 38.0,  # higher MoS, same spike
          'early_entry_score': 0, 'composite_score': 70, 'rotation_stage': 'STAGE 2',
          'smart_money_signals': '', 'vol_ratio': 1.0, 'spike_triggers': '',
          'sector': 'Tech', 'exchange_tag': 'NSE', 'guard_reasons': ''},
@@ -591,7 +591,7 @@ def test_fix1_real_top5_scenario():
     
     # Simulate the data from yesterday's run
     data = [
-        {'symbol': 'SANDHAR', 'verdict': 'BUY', 'spike_count': 4, 'mos_pct': 129.92,
+        {'symbol': 'SANDHAR', 'verdict': 'BUY', 'spike_count': 4, 'mos_pct': 29.92,   # 129.92 that day; above 40 % it is left out since v17.25
          'early_entry_score': 55, 'composite_score': 99.28, 'rotation_stage': 'STAGE 2',
          'smart_money_signals': '', 'vol_ratio': 1.0, 'spike_triggers': '',
          'sector': 'Consumer', 'exchange_tag': 'NSE', 'guard_reasons': ''},
@@ -4082,7 +4082,7 @@ def test_g30_v16_2_gold_quality_floor_gate():
     # ── Check 3: mask includes both new gates ──
     # v17.20: the gates live in ONE list returned by _gold_gates(); _get_gold()
     # ANDs every entry (G46 checks that), so the list is the mask.
-    gates_def = src_xl.find("def _gold_gates(self):")
+    gates_def = src_xl.find("def _gold_gates(self, mos_max=GOLD_MOS_MAX):")
     mask_start = src_xl.find("        return [\n", gates_def)
     assert gates_def > 0 and mask_start > 0, "Couldn't find Gold gate mask"
     mask_end = src_xl.find("\n        ]\n", mask_start)
@@ -5939,8 +5939,8 @@ def test_g46_v17_20_gold_empty_reason_logged():
         ({}, None),
         ({"verdict": "WATCHLIST"}, "Verdict = BUY"),
         ({"composite_score": 69.99}, "Score \u2265 70"), ({"composite_score": 70.0}, None),
-        ({"mos_pct": 14.99}, "MoS 15\u2013100%"), ({"mos_pct": 15.0}, None),
-        ({"mos_pct": 100.0}, None), ({"mos_pct": 100.01}, "MoS 15\u2013100%"),
+        ({"mos_pct": 14.99}, "MoS 15\u201340%"), ({"mos_pct": 15.0}, None),
+        ({"mos_pct": 40.0}, None), ({"mos_pct": 40.01}, "MoS 15\u201340%"),
         ({"storm_score": 4}, "Storm \u2265 5"), ({"storm_score": 5}, None),
         ({"rsi": 70.01}, "RSI \u2264 70"), ({"rsi": 70.0}, None), ({"rsi": None}, None),
         ({"bs_status": "ALERT"}, "BS Health not ALERT"), ({"bs_status": "WATCH"}, None),
@@ -6444,7 +6444,7 @@ def test_g70_v17_24_comparison_group_is_measured_not_counted():
     def log_day(day, stocks):
         eg = ExcelGeneratorV6([dict(s_) for s_ in stocks], "20261229", market_stats={"market_regime": "BULLISH"})
         ns = dict(excel_gen=eg, final_100_list=stocks, target_date=day, _alloc_for_log=mfm._alloc_for_log,
-                  GOLD_RULE_VERSION=mfm.GOLD_RULE_VERSION, has_open_recommendation=db.has_open_recommendation,
+                  GOLD_RULE_VERSION=mfm.GOLD_RULE_VERSION, GOLD_MOS_MAX=mfm.GOLD_MOS_MAX, has_open_recommendation=db.has_open_recommendation,
                   insert_gold_recommendation=db.insert_gold_recommendation, horizon_to_expiry_days=db.horizon_to_expiry_days,
                   increment_reappearance=db.increment_reappearance, _dt_v14=_dtm.datetime, _td_v14=_dtm.timedelta)
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -6474,7 +6474,7 @@ def test_g70_v17_24_comparison_group_is_measured_not_counted():
         # A
         dv, wl = dict(base, symbol="NEWDV", label="DEEP VALUE"), dict(base, symbol="NEWWL", label="WATCHLIST")
         log = log_day(d0, [dv, wl, dict(base, symbol="LEGDV", label="DEEP VALUE")])
-        assert "logged 1 Gold pick(s)" in log and "2 stock(s) passed the other 15 gates" in log and "(1 new)" in log, f"A: {log}"
+        assert "logged 1 Gold pick(s)" in log and "fair-value limit: 2 stock(s)" in log and "(1 new)" in log, f"A: {log}"
         log_day(d0 + _dtm.timedelta(days=1), [dv, wl])
         log_day(d0 + _dtm.timedelta(days=2), [dict(dv, label="DEEP VALUE EARLY MOVER"), wl])
         c = sqlite3.connect("market_data.db")
@@ -6530,7 +6530,7 @@ def test_g70_v17_24_comparison_group_is_measured_not_counted():
         finally:
             _perfwin.PERFORMANCE_SINCE, cp.PERFORMANCE_SINCE = "2000-01-01", _REAL_PERFORMANCE_SINCE
         assert [(a, b, c_, sorted(r)) for a, b, c_, r in tbl] == [
-            (3, 2, 1, [-1.0, 1.5]), (1, 1, 1, [1.5]), (2, 0, 0, [])], f"D: {tbl}"
+            (3, 2, 1, [-1.0, 1.5]), (1, 1, 1, [1.5]), (2, 0, 0, []), (1, 1, 1, [1.5])], f"D: {tbl}"
         i_cl, i_op = (next(i for i, r in enumerate(cells) if t in str(r[0])) for t in ("CLOSED POSITIONS", "OPEN POSITIONS"))
         assert "NEWDV" not in [r[0] for r in cells[i_cl:i_op]], "D: the comparison group is not in CLOSED POSITIONS"
         assert "0 of 30 new Gold picks closed" in text, f"D: verdict line"
@@ -6556,11 +6556,12 @@ def test_g70_v17_24_comparison_group_is_measured_not_counted():
 
 def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     """v17.25: SBCL's 2:1 bonus (ex 24-Dec-2026) was read as a 69 % crash.
-      A. ratio from BSE's wording; two actions on one day multiply
+      A. NSE's real files are read (sample rows of 2024-2026): ratios, demergers,
+         both date layouts, share series only, results meetings
       B. prices, volume, ATR and the levels of earlier Gold picks restated; the
          percentages, other stocks and later picks unchanged; a second run does nothing
       C. an announced action the prices do not show, and a real crash, change nothing
-      D. BSE down: Yahoo decides; both down: an open pick is not walked, the
+      D. NSE's file missing: an open pick with a sharp fall is not walked, the
          live and the shadow stop are not booked; next run settles it
       E. a pick already closed by the false stop is re-opened and walked again
       F. the pipeline runs it after the gap-fill, before the indicators, and
@@ -6568,27 +6569,61 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     """
     import io, contextlib, datetime as _dtm
     from database import corporate_actions as ca, data_bridge as db
+    from ingestion import nse_daily_reports as nr
     from backfill_history import init_all_tables
     import track_outcomes as to
     P = ca.parse_factor
-    for txt, want in (("Bonus issue 2:1", 3.0), ("Bonus issue 1:10", 1.1), ("Stock  Split From Rs.10/- to Rs.2/-", 5.0),
-                      ("Stock Split From Rs.2/- to Re.1/-", 2.0), ("Interim Dividend - Rs. - 18.0000", None),
-                      ("Right Issue of Equity Shares", None), ("Bonus NCRPS (preference) 4:1", None), (None, None)):
+    for txt, want in (("BONUS 2:1", 3.0), ("BONUS 1:10", 1.1), ("FVSPLT FRM RS 10 TO RS 2", 5.0), ("FVSPLT FRM RS 2 TO RE 1", 2.0),
+                      ("FVSPLT FRMRS 100 TO RE 1", 100.0), ("FV SPLIT FRM RS10 TO RE 1", 10.0), ("BONUS 1:1/FVSPLT FRM RS 10 TO RS 5", 4.0),
+                      ("INTDIV - RS 12 PER SH", None), ("RIGHTS 55:91 @PRM RS 121", None), ("RGHTS 2:21 @PRM RS 748/-", None),
+                      ("INT PAYMENT/PART REDMPTN", None), ("DEMERGER", None), (None, None)):
         got = P(txt)
         assert (got is None) == (want is None) and (want is None or abs(got - want) < 1e-9), f"A: {txt} -> {got}"
+    H = "SERIES,SYMBOL,SECURITY,RECORD_DT,BC_STRT_DT,BC_END_DT,EX_DT,ND_STRT_DT,ND_END_DT,PURPOSE\n"
+    new = H + ("BE,BANSALWIRE,Bansal Wire Industries L,2026-10-16,,,2026-10-16,,,FVSPLT FRM RS 5 TO RE 1\n"
+               "EQ,BANSALWIRE,Bansal Wire Industries L,2026-10-16,,,2026-10-16,,,FVSPLT FRM RS 5 TO RE 1\n"
+               "SM,OLIL,Oneclick Logistics Ind L,2026-10-15,,,2026-10-15,,,BONUS 1:2\n"
+               "NC,1003IIFL29,Sec Re NCD 10.03% Sr V,2026-10-17,,,2026-10-16,,,INTEREST PAYMENT\n")
+    old = H + ("EQ,KBCGLOBAL,KBC Global Limited,04/04/2025, , ,04/04/2025, , ,BONUS 1:1                \n"
+               "E1,SOLARAPP,Solar Act Rs.3.50 ppd up,04/04/2025, , , , , ,FRSTCAL RS 131.25 PER SH \n"
+               "EQ,NOEX,No Ex Date Ltd,05/04/2025, , , , , ,DEMERGER                 \n")
+    assert nr.parse_actions(new) == [("BANSALWIRE", "2026-10-16", "FVSPLT FRM RS 5 TO RE 1"), ("OLIL", "2026-10-15", "BONUS 1:2")], "A: 2026 layout"
+    assert nr.parse_actions(old) == [("KBCGLOBAL", "2025-04-04", "BONUS 1:1"), ("NOEX", "2025-04-05", "DEMERGER")], "A: 2025 layout"
+    bm = ("COMPANY NAME    SYMBOL     : BM DATE    : BM PURPOSE\n"
+          "Tech Mahindra Limited TECHM : 15-OCT-2026 : Financial Results/Dividend/Bonus/Other business matters To consider and approve\n"
+          "ii. Consider declaration of interim dividend on equity shares for the Financial Year 2026-27, if any.\n"
+          "RMC Switchgears Limited RMC : 09-OCT-2026 : Fund Raising/Other business matters To consider Fund Raising after the results\n")
+    assert [(m_[0], m_[1], m_[2]) for m_ in nr.parse_meetings(bm)] == [("RMC", "2026-10-09", 0), ("TECHM", "2026-10-15", 1)], "A: meetings"
+    for bad, fn in (("<html>Access Denied</html>", nr.parse_actions), ("<html>Access Denied</html>", nr.parse_meetings)):
+        try:
+            fn(bad); raise RuntimeError("accepted")
+        except ValueError:
+            pass
+    import zipfile
+    class Resp:
+        def __init__(self, code, names=()):
+            self.status_code, b_ = code, io.BytesIO()
+            with zipfile.ZipFile(b_, "w") as z:
+                for n_, x_ in names: z.writestr(n_, x_)
+            self.content = b_.getvalue()
+    sess = lambda resp: type("S", (), {"get": staticmethod(lambda u, **k: resp)})
+    d_ = _dtm.date(2026, 10, 14)
+    assert nr.fetch_day(d_, sess(Resp(200, [("bc14102026.csv", new), ("bm14102026.txt", bm)])))[0][0][0] == "BANSALWIRE", "A: bundle"
+    assert len(nr.fetch_day(d_, sess(Resp(200, [("Bc141026.csv", new)])))[0]) == 2, "A: older file name"
+    saved_sleep, nr.time.sleep = nr.time.sleep, lambda s_: None
+    try:
+        assert nr.fetch_day(d_, sess(Resp(200, [("bc13102026.csv", new)]))) is None, "A: another day's file must not count"
+        assert nr.fetch_day(d_, sess(Resp(403))) is None and nr.fetch_day(d_, sess(Resp(404))) == ([], []), "A: no answer / no file"
+    finally:
+        nr.time.sleep = saved_sleep
 
     today = _dtm.date.today()
     days = [(today - _dtm.timedelta(days=60 - k)).isoformat() for k in range(61)]
     ex = days[-2]
 
-    class Bse:
-        def __init__(self, acts): self.acts = acts
-        def actions(self, from_date, to_date, by_date):
-            if self.acts is None:
-                raise ConnectionError("blocked")
-            a, b = from_date.strftime("%Y%m%d"), to_date.strftime("%Y%m%d")
-            return [r for r in self.acts if a <= r["exdate"] <= b]
-    act = lambda code, name, txt, d=ex: dict(scrip_code=code, short_name=name, Purpose=txt, exdate=d.replace("-", ""))
+    def feed(c, acts):
+        """NSE's file as read two days before the ex-date; None = nothing could be read."""
+        return nr.refresh(c, fetch=lambda d: None if acts is None else (acts if d.isoformat() == days[-4] else [("ZZZ", ex, "DIV - RE 1 PER SH")], []))
 
     def build(c):
         init_all_tables(c); db.initialize_v7_tables(c)
@@ -6605,6 +6640,7 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
         bars("SPL", "500002", "INE000002010", 10, isin2="INE000002028")      # split and bonus: 5 x 2
         bars("FLAT", "500003", "INE000003010", 1)                             # announced, not in the prices
         bars("CRASH", "500004", "INE000004010", 1 / 0.7)                      # a real fall
+        bars("DEM", "500005", "INE000005010", 1.6)                            # demerger: no ratio announced
         for s_, d in (("BON", days[20]), ("BON", days[-1]), ("CRASH", days[20])):
             px = 100.0 if d == days[-1] else 300.0
             c.execute("INSERT INTO gold_recommendations (symbol, recommendation_date, cmp_at_recommendation, stop_loss, "
@@ -6614,15 +6650,16 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
         c.execute("INSERT INTO technical_indicators (symbol, date, atr_14) VALUES ('BON', ?, 9), ('BON', ?, 3)", (days[10], days[-1]))
         c.commit()
     q = lambda c, sql, *a: c.execute(sql, a).fetchall()
-    acts = [act(500001, "BON LTD", "Bonus issue 2:1"), act(500002, "SPL", "Stock  Split From Rs.10/- to Rs.2/-"),
-            act(500002, "SPL", "Bonus issue 1:1"), act(500003, "FLAT", "Bonus issue 1:1")]
-    none = lambda s_: {}
+    acts = [("BON", ex, "BONUS 2:1"), ("SPL", ex, "FVSPLT FRM RS 10 TO RS 2"), ("SPL", ex, "BONUS 1:1"),
+            ("FLAT", ex, "BONUS 1:1"), ("DEM", ex, "DEMERGER"), ("BON", (today + _dtm.timedelta(days=9)).isoformat(), "BONUS 1:1")]
     test_db, original = _setup_temp_db('g72')
     try:
         c = sqlite3.connect("market_data.db"); build(c)
-        out = ca.run_corporate_actions(c, Bse(acts), yahoo=none)
+        got = feed(c, acts)
+        assert got["left"] == 0 and got["read"] == len(days) and feed(c, None)["read"] == 0, f"A: each day once {got}"
+        out = ca.run_corporate_actions(c)
         # B
-        for s_ in ("BON", "SPL"):
+        for s_ in ("BON", "SPL", "DEM"):
             for x in ("NSE", "BSE"):
                 px = q(c, "SELECT DISTINCT round(close, 6), round(volume, 3) FROM daily_prices WHERE symbol=? AND exchange=?", s_, x)
                 assert len(px) == 1, f"B: {s_} {x} still has a jump: {px}"
@@ -6631,15 +6668,15 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
                        "WHERE symbol='BON' AND recommendation_date=?", d)[0] for d in (days[20], days[-1]))
         assert [round(v, 4) for v in r1] == [100, 90, 90, 115, 2.5] and [round(v, 4) for v in r2] == [100, 90, 90, 115, 2.5], f"B: {r1} {r2}"
         assert q(c, "SELECT atr_14 FROM technical_indicators WHERE symbol='BON' ORDER BY date") == [(3.0,), (3.0,)], "B: ATR history"
-        assert out["applied"] == 4 and any("BON ×3" in l and "SPL ×10" in l for l in out["lines"]), f"B: {out['lines']}"
+        assert out["applied"] == 6 and any("BON ×3" in l and "SPL ×10" in l for l in out["lines"]), f"B: {out['lines']}"
         assert ca.factor_since(c, "BON", days[20]) == 3 and ca.factor_since(c, "BON", ex) == 1, "B: factor_since"
         # C
         assert q(c, "SELECT DISTINCT close FROM daily_prices WHERE symbol='FLAT'") == [(300.0,)], "C: no jump, no change"
         assert len(q(c, "SELECT DISTINCT round(close,2) FROM daily_prices WHERE symbol='CRASH'")) == 2, "C: a crash stays a crash"
         st = dict(q(c, "SELECT symbol, status FROM corporate_action_log WHERE exchange='NSE'"))
-        assert st == {"BON": "APPLIED", "SPL": "APPLIED", "FLAT": "NO_JUMP", "CRASH": "NO_SPLIT"}, f"C: {st}"
+        assert st == {"BON": "APPLIED", "SPL": "APPLIED", "FLAT": "NO_JUMP", "DEM": "APPLIED"}, f"C: {st}"
         snap = q(c, "SELECT * FROM daily_prices ORDER BY symbol, exchange, date")
-        assert ca.run_corporate_actions(c, Bse(acts), yahoo=none)["applied"] == 0 and \
+        assert ca.run_corporate_actions(c)["applied"] == 0 and \
             q(c, "SELECT * FROM daily_prices ORDER BY symbol, exchange, date") == snap, "B: second run must change nothing"
         assert dict(q(c, "SELECT symbol, status FROM corporate_action_log WHERE exchange='NSE'")) == st, "B: nor the log"
         assert not ca.symbols_on_hold(c), "C: an answered fall is not on hold"
@@ -6657,15 +6694,17 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
             with contextlib.redirect_stdout(io.StringIO()) as o:
                 to.main()
             return o.getvalue()
-        out = ca.run_corporate_actions(c, Bse(None), yahoo=lambda s_: None)
-        assert {"BON", "CRASH"} <= out["hold"] and out["applied"] == 0, f"D: {out}"
+        feed(c, None)
+        out = ca.run_corporate_actions(c)
+        assert out["hold"] == {"BON", "CRASH"} and out["applied"] == 0, f"D: {out}"
         log = track()
         assert "Not walked in this run" in log and row()[0] == "OPEN" and row()[1] not in to._SHADOW_FINAL, f"D: held pick booked {row()}"
         c.execute("DELETE FROM corporate_action_log"); c.commit()             # as before v17.25: no protection
         track()
         assert row()[0] == "SL_HIT", "E: set-up needs the false stop"
-        out = ca.run_corporate_actions(c, Bse(None), yahoo=lambda s_: {ex: 3.0} if s_ == "BON" else {})
-        assert out["applied"] >= 1 and row()[0] == "OPEN", f"E: not re-opened {row()}"
+        feed(c, acts)
+        out = ca.run_corporate_actions(c)
+        assert out["applied"] == 6 and not out["hold"] and row()[0] == "OPEN", f"E: not re-opened {row()}"
         track()
         assert row()[0] == "OPEN" and row()[1] == "OPEN", f"E: after the walk {row()}"
         assert q(c, "SELECT outcome_type FROM gold_outcomes WHERE symbol='CRASH'") == [("SL_HIT",)], "E: the real crash is a stop"
@@ -6674,14 +6713,15 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
         _restore(original, test_db)
     # F
     src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
-    i = [src.index(x) for x in ("SECTION 1.4: GAP-FILL", "run_corporate_actions(_ca_conn, _get_bse_client())", "Refreshing technicals with today's prices")]
+    i = [src.index(x) for x in ("SECTION 1.4: GAP-FILL", "_nr = _read_nse_reports(_ca_conn)", "_ca = run_corporate_actions(_ca_conn)", "Refreshing technicals with today's prices")]
     assert i == sorted(i), "F: order"
     blk = _source_block("master_funnel.py", "        if _price_dates_ok:\n            try:\n                import sqlite3 as _sq_ca", "        # ─────────────────────────────────────────────────────────────────────\n        # SECTION 1.5")
-    saved = ca.run_corporate_actions
+    saved, saved_r = ca.run_corporate_actions, nr.refresh
     try:
         for n_, want in ((2, False), (0, True)):
-            ca.run_corporate_actions = lambda conn, cl: {"applied": n_, "hold": set(), "lines": ["✂️ x"], "rows": []}
-            ns = dict(_price_dates_ok=True, _indicators_refreshed=True, _get_bse_client=lambda: None)
+            nr.refresh = lambda conn: {"read": 1, "left": 0, "failed": [], "seconds": 0}
+            ca.run_corporate_actions = lambda conn: {"applied": n_, "hold": set(), "lines": ["✂️ x"], "rows": []}
+            ns = dict(_price_dates_ok=True, _indicators_refreshed=True)
             test_db, original = _setup_temp_db('g72f')
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -6690,7 +6730,7 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
                 _restore(original, test_db)
             assert ns["_indicators_refreshed"] is want, f"F: {n_} applied"
     finally:
-        ca.run_corporate_actions = saved
+        ca.run_corporate_actions, nr.refresh = saved, saved_r
     return "✅ v17.25: splits and bonuses restated once, false stops prevented and repaired (A–F)"
 
 
@@ -6776,7 +6816,7 @@ def test_g73_v17_25_performance_sheet_starts_again():
         assert 'if _in_window(r.get("recommendation_date"))]' in src and 'if not _in_window(_orec.get("recommendation_date")):' in src, "C: card scope"
         # D
         got = [(s["picks"], s["closed"], s["won"]) for s in cp.groups(cp.load(test_db)).values()]
-        assert got == [(3, 2, 1), (3, 2, 1), (3, 2, 1)], f"D: {got}"
+        assert got == [(3, 2, 1), (3, 2, 1), (3, 2, 1), (0, 0, 0)], f"D: {got}"
         assert "too early to say" in cp.report(cp.load(test_db)), "D: verdict"
         assert "compare_periods.py" in open(_src_path('.github/workflows/replay.yml'), encoding='utf-8').read(), "D: workflow"
         c.close()
@@ -7518,7 +7558,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.24"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.25"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -7824,8 +7864,9 @@ def test_g55_v17_22_price_bars_stored_under_the_trading_date():
 def test_g56_v17_24_deep_value_is_left_out_of_gold():
     """v17.22 put plain DEEP VALUE on probation; v17.24 (owner decision) leaves
     it out of Gold and tracks it as a comparison group.
-      A. _get_gold() without plain DEEP VALUE; _gold_control() = stocks failing
-         ONLY that gate; both empty on a BEARISH day
+      A. _get_gold() without plain DEEP VALUE and (v17.25) without a margin of
+         safety above 40 %; _gold_control() = stocks failing ONLY one or both of
+         these; both empty on a BEARISH day
       B. Gold sheet names the comparison stocks in one line, never as a row
       C. Trade Summary, Delivery Preview, Alert Log and text report do not
          recommend them
@@ -7848,6 +7889,11 @@ def test_g56_v17_24_deep_value_is_left_out_of_gold():
               dict(base, symbol="WLPICK", label="WATCHLIST", mos_pct=20.0),
               dict(base, symbol="DVEM", label="DEEP VALUE EARLY MOVER", early_entry_score=65),
               dict(base, symbol="NOLABEL"),
+              dict(base, symbol="MOS40", label="WATCHLIST", mos_pct=40.0),              # v17.25: the limit itself passes
+              dict(base, symbol="MOSHI", label="DEEP VALUE EARLY MOVER", mos_pct=40.1, spike_count=6),
+              dict(base, symbol="MOSBOTH", label="DEEP VALUE", mos_pct=95.0),
+              dict(base, symbol="MOSWEAK", label="WATCHLIST", mos_pct=95.0, roe=5.0),
+              dict(base, symbol="MOSMAX", label="WATCHLIST", mos_pct=100.1),
               dict(base, symbol="DVWEAK", label="DEEP VALUE", roe=5.0)]
     test_db, original = _setup_temp_db('g56')
     try:
@@ -7856,8 +7902,8 @@ def test_g56_v17_24_deep_value_is_left_out_of_gold():
         g = ExcelGeneratorV6(stocks, "20261229", run_time="05:00 IST", prev_scores={},
                              market_stats={"market_regime": "BULLISH"})
         # A
-        assert sorted(g._get_gold()["symbol"]) == ["DVEM", "NOLABEL", "WLPICK"], "A: Gold"
-        assert list(g._gold_control()["symbol"]) == ["DVPICK"], \
+        assert sorted(g._get_gold()["symbol"]) == ["DVEM", "MOS40", "NOLABEL", "WLPICK"], "A: Gold"
+        assert sorted(g._gold_control()["symbol"]) == ["DVPICK", "MOSBOTH", "MOSHI"], \
             f"A: comparison group {list(g._gold_control()['symbol'])}"
         bear = ExcelGeneratorV6(stocks, "20261229", market_stats={"market_regime": "BEARISH"})
         assert bear._get_gold().empty and bear._gold_control().empty, "A: BEARISH day"
@@ -7870,21 +7916,22 @@ def test_g56_v17_24_deep_value_is_left_out_of_gold():
         ws = wb["⭐ Gold – Early Movers"]
         col1 = [str(ws.cell(r, 1).value or "") for r in range(1, ws.max_row + 1)]
         assert "DVPICK" not in col1 and {"WLPICK", "DVEM", "NOLABEL"} <= set(col1), f"B: rows {col1[:12]}"
-        note = [v for v in col1 if "Left out today because the label is plain DEEP VALUE" in v]
-        assert len(note) == 1 and "DVPICK" in note[0] and "DVWEAK" not in note[0], f"B: note {note}"
-        assert "3 stocks qualify" in col1[1] and "ALL 16 must pass" in col1[1], f"B: row 2 {col1[1][-90:]}"
+        note = [v for v in col1 if "Left out today only because of the DEEP VALUE label or a margin of safety above 40%" in v]
+        assert len(note) == 1 and all(x in note[0] for x in ("DVPICK", "MOSHI", "MOSBOTH")) and "DVWEAK" not in note[0] and "MOSHI" not in col1, f"B: note {note}"
+        assert "4 stocks qualify" in col1[1] and "15%≤MoS≤40%" in col1[1] and "ALL 16 must pass" in col1[1], f"B: row 2 {col1[1][-90:]}"
         ts = wb["📊 Trade Summary"]
         tcol = [str(ts.cell(r, 1).value or "") for r in range(3, ts.max_row + 1)]
-        assert sorted(t for t in tcol if t) == ["DVEM", "NOLABEL", "WLPICK"], f"C: Trade Summary {tcol}"
+        assert sorted(t for t in tcol if t) == ["DVEM", "MOS40", "NOLABEL", "WLPICK"], f"C: Trade Summary {tcol}"
         dp = wb["📱 Delivery Preview"]
         dtext = " | ".join(str(dp.cell(r, 2).value or "") for r in range(1, dp.max_row + 1))
-        assert "EARLY MOVERS TODAY: 3 stocks identified" in dtext and "DVPICK" not in dtext, f"C: {dtext[:300]}"
+        assert "EARLY MOVERS TODAY: 4 stocks identified" in dtext and "DVPICK" not in dtext, f"C: {dtext[:300]}"
         al = wb["🔔 Alert Log"]
         acts = {str(al.cell(r, 3).value): str(al.cell(r, 9).value) for r in range(1, al.max_row + 1)}
         assert acts["DVPICK"] == "MONITOR ONLY — DEEP VALUE" and acts["WLPICK"] == "CONSIDER ENTRY", f"C: {acts}"
+        assert acts["MOSHI"] == "MONITOR ONLY — FAIR VALUE TOO HIGH" and acts["MOS40"] == "CONSIDER ENTRY", f"C: {acts}"
         txt = DailyReportGenerator(stocks, {}).generate_research_report()
         top = txt[txt.index("SECTION B"):txt.index("SECTION C")]
-        assert "DVPICK" not in top and "WLPICK" in top, f"C: text report {top}"
+        assert "DVPICK" not in top and "MOSHI" not in top and "WLPICK" in top, f"C: text report {top}"
     finally:
         _restore(original, test_db)
     # D
@@ -8071,7 +8118,12 @@ def test_g58_v17_22_2_single_missed_trading_day_is_filled():
                   "datetime": _dtm}
             import io, contextlib
             with contextlib.redirect_stdout(io.StringIO()) as out:
-                exec(compile(block, "master_funnel.py[1.2-1.5]", "exec"), ns)
+                from ingestion import nse_daily_reports as _nr58      # v17.25: no download here (G72 tests it)
+                _fetch58, _nr58.refresh = _nr58.refresh, lambda conn: {"read": 0, "left": 0, "failed": [], "seconds": 0}
+                try:
+                    exec(compile(block, "master_funnel.py[1.2-1.5]", "exec"), ns)
+                finally:
+                    _nr58.refresh = _fetch58
             return calls, ns, out.getvalue()
         finally:
             _restore(original, test_db)

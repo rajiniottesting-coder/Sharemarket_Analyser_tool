@@ -21,6 +21,8 @@ from reporting.tooltip_formatter import (
 )
 # DEEP VALUE: forward test (v17.22) and Gold gate + comparison group (v17.24)
 from analysis.deep_value_probation import (
+    GOLD_MOS_MAX,
+    fair_value_too_high as _fv_too_high,
     is_on_probation as _on_probation,
     probation_evidence_text as _prob_evidence,
 )
@@ -1061,7 +1063,7 @@ GLOSSARY_DATA = [
      "Market-regime gate first: no Gold picks on days the Nifty is more than "
      "2% below its 20-day SMA. Then a stock qualifies only if ALL 16 "
      "conditions are met: (1) Verdict = BUY (not WATCHLIST), (2) Composite "
-     "Score ≥ 70, (3) Margin of Safety between 15% and 100%, (4) Storm Score "
+     "Score ≥ 70, (3) Margin of Safety between 15% and 40%, (4) Storm Score "
      "≥ 5 (defensively sound), (5) RSI ≤ 70 (not overbought), (6) BS Health "
      "Flag ≠ ALERT, (7) Pledge % ≤ 10, (8) not spike-suppressed, "
      "(9) Altman Z ≥ 1.8 or missing (not in distress zone), "
@@ -1879,7 +1881,7 @@ class ExcelGeneratorV6:
         # v10.11: criteria text expanded from 8 → 11 conditions to match the
         # _get_gold() filter. New gates: Altman Z≥1.8 | EQ≠LOW | IntCov≥1.5×.
         regime_note = "" if self.market_regime != "BEARISH" else " · ⚠ BEARISH REGIME — Gold suppressed today"
-        c2=ws.cell(2,1,f"Gold-Tier Criteria (ALL 16 must pass): BUY verdict · Score≥70 · 15%≤MoS≤100% · Storm≥5 · RSI≤70 · BS not ALERT · Pledge≤10% · not spike-suppressed · Altman Z≥1.8 · EQ≠LOW · Int Coverage≥1.5× · ROE≥10% · PEG≤8 · 3d-ROC≥0 · Sector-cycle OK · not plain DEEP VALUE  ·  {gc} stocks qualify{regime_note}")
+        c2=ws.cell(2,1,f"Gold-Tier Criteria (ALL 16 must pass): BUY verdict · Score≥70 · 15%≤MoS≤{GOLD_MOS_MAX}% · Storm≥5 · RSI≤70 · BS not ALERT · Pledge≤10% · not spike-suppressed · Altman Z≥1.8 · EQ≠LOW · Int Coverage≥1.5× · ROE≥10% · PEG≤8 · 3d-ROC≥0 · Sector-cycle OK · not plain DEEP VALUE  ·  {gc} stocks qualify{regime_note}")
         c2.fill=_f("FEF3C7"); c2.font=_ft(False,"92400E",8,True); c2.alignment=_al("left","center")
         ws.row_dimensions[2].height=14
         # R3 summary strip
@@ -1982,9 +1984,9 @@ class ExcelGeneratorV6:
             rn += 1
             ws.merge_cells(start_row=rn,start_column=1,end_row=rn,end_column=N)
             c=ws.cell(rn,1,
-                f"  🧪 Left out today because the label is plain DEEP VALUE (they passed the other "
-                f"15 conditions): {', '.join(str(x) for x in cdf['symbol'])}. Not recommended; tracked "
-                f"only to check this rule.  {_prob_evidence()}.")
+                f"  🧪 Left out today only because of the DEEP VALUE label or a margin of safety above "
+                f"{GOLD_MOS_MAX}% (all other conditions passed): {', '.join(str(x) for x in cdf['symbol'])}. Not "
+                f"recommended; tracked only to check these rules.  {_prob_evidence()}.")
             c.fill=_f("F1EFE8"); c.font=_ft(False,"44403C",9,True); c.alignment=_al("left","center",True)
             ws.row_dimensions[rn].height=42
             rn += 1
@@ -2286,6 +2288,8 @@ class ExcelGeneratorV6:
                     act = "REVIEW FOR EXIT"
                 elif verd == "BUY" and _on_probation(stk.get("label")):
                     act = "MONITOR ONLY — DEEP VALUE"     # v17.24: not recommended
+                elif verd == "BUY" and _fv_too_high(stk.get("mos_pct")):
+                    act = "MONITOR ONLY — FAIR VALUE TOO HIGH"     # v17.25
                 elif verd == "BUY" and mos > 10 and comp >= 65:
                     act = "CONSIDER ENTRY"
                 elif verd == "BUY":
@@ -3490,7 +3494,7 @@ class ExcelGeneratorV6:
             c=ws.cell(ri,4,_desc_str); c.fill=_f(bg); c.font=_ft(False,"475569",9); c.alignment=_al("left","top",True); c.data_type="s"
             c=ws.cell(ri,5,where); c.fill=_f(bg); c.font=_ft(False,NAVY,9); c.alignment=_al("center","top")
 
-    def _gold_gates(self):
+    def _gold_gates(self, mos_max=GOLD_MOS_MAX):
         """The 16 Gold gates, in filter order: a list of (key, label, mask).
 
         v17.20: single source of truth for the Gold filter. _get_gold() ANDs
@@ -3503,7 +3507,8 @@ class ExcelGeneratorV6:
 
          1. Verdict = BUY                 — system-confident, not WATCHLIST
          2. Score >= 70                   — uniform Gold bar, not cap-adjusted
-         3. 15 <= MoS <= 100              — real upside, not phantom inflation
+         3. 15 <= MoS <= 40               — v17.25 (was 100): a bigger "discount"
+                                            did worse; see GOLD_MOS_MAX
          4. Storm Score >= 5              — defensively sound
          5. RSI <= 70                     — not already overbought
          6. BS Health Flag != ALERT       — no balance-sheet red flags
@@ -3650,7 +3655,7 @@ class ExcelGeneratorV6:
         return [
             ("buy",    "Verdict = BUY",           self.df["verdict"] == "BUY"),
             ("score",  "Score ≥ 70",              self.df["composite_score"] >= 70),
-            ("mos",    "MoS 15–100%",             (_mos >= 15) & (_mos <= 100)),
+            ("mos",    f"MoS 15–{mos_max}%",       (_mos >= 15) & (_mos <= mos_max)),
             ("storm",  "Storm ≥ 5",               _storm >= 5),
             ("rsi",    "RSI ≤ 70",                pd.to_numeric(_rsi, errors="coerce").fillna(50) <= 70),
             ("bs",     "BS Health not ALERT",     ~_bs.str.contains("ALERT", na=False)),
@@ -3668,17 +3673,19 @@ class ExcelGeneratorV6:
         ]
 
     def _gold_control(self):
-        """v17.24: the DEEP VALUE comparison group — stocks that pass every Gold
-        gate except the last one. Never recommended; master_funnel logs them as
-        track_group CONTROL so the forward test can go on. Empty on a BEARISH
+        """The comparison group: stocks kept out of Gold only by the DEEP VALUE
+        label (v17.24) or by the 40 % fair-value limit (v17.25), i.e. what Gold
+        was before both. Never recommended; master_funnel logs them as
+        track_group CONTROL so the two rules can be checked. Empty on a BEARISH
         day, like Gold."""
         if self.df.empty or self.market_regime == "BEARISH":
             return pd.DataFrame()
         try:
-            gates = self._gold_gates()
-            mask = ~gates[-1][2]
-            for _key, _label, _gate in gates[:-1]:
+            mask = pd.Series(True, index=self.df.index)
+            _wide = self._gold_gates(mos_max=100)
+            for _key, _label, _gate in _wide[:-1]:
                 mask = mask & _gate
+            mask = mask & (~_wide[-1][2] | self.df["mos_pct"].apply(_fv_too_high))
             return self.df[mask].copy().reset_index(drop=True)
         except Exception as _ce:
             print(f"   ⚠️  _gold_control() failed — comparison group skipped: {type(_ce).__name__}: {_ce}")

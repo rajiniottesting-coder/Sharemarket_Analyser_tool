@@ -58,7 +58,9 @@ def groups(rows) -> dict:
     dv = lambda r: is_on_probation(r.get("quick_pick_label"))
     return {f"Before {PERFORMANCE_SINCE}: all Gold picks": tally(old),
             f"Before {PERFORMANCE_SINCE}: without DEEP VALUE": tally(r for r in old if not dv(r)),
-            f"Since {PERFORMANCE_SINCE}: Gold picks": tally(r for r in gold if in_window(r.get("recommendation_date")))}
+            f"Since {PERFORMANCE_SINCE}: Gold picks": tally(r for r in gold if in_window(r.get("recommendation_date"))),
+            f"Since {PERFORMANCE_SINCE}: left out (DEEP VALUE or above 40 %)": tally(
+                r for r in rows if r.get("track_group") == "CONTROL" and in_window(r.get("recommendation_date")))}
 
 
 def deep_value_test(rows) -> tuple[dict, dict]:
@@ -80,10 +82,10 @@ def table(gs: dict) -> list[str]:
 
 def report(rows) -> str:
     g = groups(rows)
-    _, without, b = g.values()
+    _, without, b, _ = g.values()
     t, v = deep_value_test(rows)
     return "\n".join(["# Earlier picks and picks since the restart", "", *table(g), "",
-                      f"Result: {change_verdict(without['r'], b['r'])}. Compare the last line with “without DEEP VALUE”: "
+                      f"Result: {change_verdict(without['r'], b['r'])}. Compare “Gold picks” with “without DEEP VALUE”: "
                       "leaving that group out lifts the win rate over “all Gold picks” by itself. "
                       f"Costs: {COST_PCT:g} % per trade; R is before costs.", "",
                       f"## DEEP VALUE against all other picks, logged from {PROBATION_SINCE}", "", *table(t), "",
