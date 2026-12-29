@@ -1224,6 +1224,7 @@ def run_master_pipeline():
         # bonus is not read as a 67 % crash (database/corporate_actions.py).
         # Source: NSE's daily report bundle, every trading day read once.
         # After the save and the gap-fill, before the indicators.
+        _ex_day_prev = {}      # ex-date today: previous close in the new share unit
         if _price_dates_ok:
             try:
                 import sqlite3 as _sq_ca
@@ -1240,6 +1241,7 @@ def run_master_pipeline():
                     _ca_conn.close()
                 for _cal in _ca["lines"]:
                     print(_cal)
+                _ex_day_prev = _ca["ex_day"]
                 if _ca["applied"]:
                     _indicators_refreshed = False
             except Exception as _cae:
@@ -1285,6 +1287,12 @@ def run_master_pipeline():
         if all_stocks.empty:
             print("❌ Consolidation produced empty DataFrame. Aborting.")
             return
+
+        # v17.25: on the ex-date of a split the bhavcopy's previous close is still in
+        # the old unit; the circuit filter would drop the stock as "-67 %".
+        if _ex_day_prev:
+            _xd = all_stocks["symbol"].map(_ex_day_prev)
+            all_stocks["prev_close"] = _xd.where(_xd.notna(), all_stocks["prev_close"])
 
         stage1_candidates = stage_1_filter(all_stocks.to_dict("records"))
         stage2_qualified  = stage_2_fundamental_scorer(pd.DataFrame(stage1_candidates))

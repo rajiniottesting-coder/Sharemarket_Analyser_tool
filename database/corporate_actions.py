@@ -10,18 +10,28 @@ tried first on the real database (run 52473538281) and is not good enough: it
 does not know SBCL's bonus and gives 5 instead of 20 for BOSCHLTD (split and
 bonus on one day). BSE's list came back empty on GitHub.
 
-  1. All actions of one stock on one ex-date are multiplied.
-  2. They are applied only when the stored prices show the jump: last close
-     before / open on the ex-date must be nearer to the ratio than to 1. That
-     prevents adjusting twice, or adjusting a moved or cancelled date.
+  1. All actions of one stock on one ex-date are multiplied. Entries NSE took back
+     (moved or reworded: no longer in its later files) are left out.
+  2. Is it in the prices? The opening jump on the ex-date (last close before / open)
+     must fit the ratio, see fits(). That prevents adjusting twice and adjusting a
+     moved date. A small bonus can hide behind a strong opening (ORIENTTECH, 1:10,
+     5-Jan-2026: opened 4 % higher), so an entry that NSE's last file before the
+     ex-date still lists also counts when the rest is a normal day's move.
   3. Everything before the ex-date is restated in the new share unit: prices
-     divided by the ratio, volumes multiplied, stored ATR divided; the levels of
-     Gold picks made before it likewise. No percentage changes. A pick closed on
-     or after the ex-date (a false stop) is re-opened and walked again.
+     divided by the ratio, volumes multiplied, stored ATR and earnings per share
+     divided; the levels of Gold picks made before it likewise. No percentage
+     changes. A pick closed on or after the ex-date (a false stop) is re-opened
+     and walked again.
   4. A demerger names no ratio: the opening jump itself is taken, because the
-     holder received the rest as shares of the new company.
-  5. If an open pick falls sharply and NSE's file has not been read for those
+     holder received the rest as shares of the new company. The same for a scheme
+     of arrangement or a capital reduction, but only beyond any normal day's move.
+  5. A rights issue: last close / theoretical ex-rights price, because the holder
+     received the rights (SADHNANIQ, 8 new for 1 at Re 1: 5.61 -> 1.66).
+  6. If an open pick falls sharply and NSE's file has not been read for those
      days, the tracker leaves it alone for this run instead of booking a stop.
+  7. The previous close in the ex-date's own bhavcopy is still in the old unit;
+     ex_day hands the right one to the screener, whose circuit filter would
+     otherwise drop the stock that day.
 
 Every decision is a row in corporate_action_log, so it can be checked or undone.
 NSE names only: a share listed on BSE alone is not covered (and never reaches
@@ -31,11 +41,14 @@ from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_left, bisect_right
 from datetime import date, datetime, timedelta
 
-MAX_MISMATCH = math.log(1.25)  # stored jump vs announced ratio
+MAX_MISMATCH = math.log(1.25)  # one night's real move beside the ratio (NSE's widest price band is 20 %)
 MIN_FACTOR = 1.04
-DEMERGER_MIN = 1.05
+DEMERGER_MIN = 1.05            # also for rights
+UNNAMED_MIN = 1.20             # scheme of arrangement, capital reduction: could mean anything
+REVISED_DAYS = 10              # the same action again within so many days is a moved date
 SHARP_FALL = 1.10              # an open pick opening this far below its last close
 ADJACENT_DAYS = 7              # bars further apart say nothing about one night
 HOLD_DAYS = 6
@@ -49,6 +62,7 @@ _DDL = """CREATE TABLE IF NOT EXISTS corporate_action_log (
 _NUM = r"(\d+(?:\.\d+)?)"
 _FACE = re.compile(rf"(?:FV|FACE\s*VAL|SPLIT|SPLT|SUB.?DIV|CONSOL).*?(?:FRM|FROM)\s*(?:R[SE])?\.?\s*{_NUM}\s*(?:/-)?.*?TO\s*(?:R[SE])?\.?\s*{_NUM}")
 _BONUS = re.compile(rf"\bBONUS\b[^:\d]*{_NUM}\s*:\s*{_NUM}")
+_RIGHTS = re.compile(rf"\b(?:RIGHTS?|RGHTS?)\b[^:\d]*{_NUM}\s*:\s*{_NUM}(?:.*?(?:PRM|PREM\w*)\D*?(\.?\d+(?:\.\d+)?))?")
 
 
 def parse_factor(purpose: str) -> float | None:
@@ -65,36 +79,77 @@ def parse_factor(purpose: str) -> float | None:
     return f if found else None
 
 
+def parse_rights(purpose: str) -> tuple[float, float] | None:
+    """(new shares per share held, premium): 'RIGHTS 3:5 @PRM RS 45' -> (0.6, 45.0)."""
+    m = _RIGHTS.search(re.sub(r"\bR[SE]\.(?=\s*\d)", "RS ", " ".join(str(purpose or "").upper().split())))
+    return (float(m[1]) / float(m[2]), float(m[3] or 0)) if m and float(m[1]) > 0 and float(m[2]) > 0 else None
+
+
+def rights_factor(rights: tuple[float, float], close: float, jump: float) -> float:
+    """Last close / theoretical ex-rights price. The face value is not in the text;
+    of the usual ones, the one that fits the stored opening best is taken."""
+    n, prem = rights
+    return min((close * (1 + n) / (close + n * (prem + fv)) for fv in (1, 2, 5, 10)), key=lambda f: abs(math.log(jump / f)))
+
+
 def announced(conn) -> dict:
-    """(symbol, ex-date) -> (ratio or None for a demerger, text)."""
+    """(symbol, ex-date) -> {factor, rights, unnamed, detail, confirmed}. confirmed =
+    NSE's last file before the ex-date still listed it."""
+    groups = {}
+    for s, d, p, seen in conn.execute("SELECT symbol, ex_date, purpose, last_seen FROM nse_corporate_actions ORDER BY symbol, ex_date, purpose"):
+        groups.setdefault((s, d), []).append((p, seen))
+    read = [r[0] for r in conn.execute("SELECT day FROM nse_report_days WHERE actions > 0 ORDER BY day")]
     out = {}
-    for s, d, p in conn.execute("SELECT symbol, ex_date, purpose FROM nse_corporate_actions ORDER BY symbol, ex_date, purpose"):
-        f, dem = parse_factor(p), "DEMERGER" in p
-        if f is None and not dem:
-            continue
-        old = out.get((s, d))
-        if old:
-            f = f if old[0] is None else old[0] if f is None else old[0] * f
-            p = old[1] + " + " + p
-        out[(s, d)] = (f, p)
+    for (s, d), items in groups.items():
+        newest = max(seen for _, seen in items)
+        f, rights, unnamed, text = None, None, 0.0, []
+        for p, seen in items:
+            if seen < newest:                   # reworded or taken back since
+                continue
+            x, rt = parse_factor(p), parse_rights(p)
+            if x is not None:
+                f = (f or 1.0) * x
+            elif rt:
+                rights = rt
+            elif "DEMERGER" in p:
+                unnamed = DEMERGER_MIN
+            elif re.search(r"SCHEME OF ARR|SCH(?:EME)? OF AMAL|CAPITAL REDUC", p):
+                unnamed = unnamed or UNNAMED_MIN
+            else:
+                continue
+            text.append(p)
+        if text:
+            k = bisect_left(read, d)
+            last_file = read[k - 1] if k else ""
+            out[(s, d)] = dict(factor=f, rights=rights, unnamed=unnamed, detail=" + ".join(text),
+                               confirmed=bool(last_file) and newest >= last_file and _days(last_file, d) <= HOLD_DAYS)
     return out
+
+
+def _days(a: str, b: str) -> int:
+    return (date.fromisoformat(b) - date.fromisoformat(a)).days
 
 
 # ── stored prices ─────────────────────────────────────────────────────────────
 def _jump(conn, symbol: str, exchange: str, ex_date: str):
-    """(first bar on/after ex_date, last close before / its open) or None."""
+    """(first bar on/after ex_date, last close before / its open, that close, its date) or None."""
     b = conn.execute("SELECT date, open, close FROM daily_prices WHERE symbol=? AND exchange=? AND date>=? "
                      "AND close>0 ORDER BY date LIMIT 1", (symbol, exchange, ex_date)).fetchone()
-    a = conn.execute("SELECT close FROM daily_prices WHERE symbol=? AND exchange=? AND date<? "
+    a = conn.execute("SELECT close, date FROM daily_prices WHERE symbol=? AND exchange=? AND date<? "
                      "AND close>0 ORDER BY date DESC LIMIT 1", (symbol, exchange, ex_date)).fetchone()
     if not a or not b:
         return None
-    return b[0], a[0] / (b[1] if b[1] and b[1] > 0 else b[2])
+    return b[0], a[0] / (b[1] if b[1] and b[1] > 0 else b[2]), a[0], a[1]
 
 
-def shows_jump(ratio: float, factor: float) -> bool:
+def fits(ratio: float, factor: float, gap: bool = False, confirmed: bool = False) -> bool:
+    """Is the announced factor in the stored prices? ratio = last close before / open.
+    Neighbouring trading days: the rest must be a normal day's move, and the ratio
+    must explain the jump better than nothing does, or be confirmed by NSE's last file.
+    gap = trading days are missing in between (the stock was in another series, RNBDENIMS
+    2-Apr-2026): the rest may be any size."""
     off = abs(math.log(ratio / factor))
-    return off < abs(math.log(ratio)) and off < MAX_MISMATCH
+    return (gap or off < MAX_MISMATCH) and (confirmed or off < abs(math.log(ratio)))
 
 
 def price_falls(conn, since: str, at_least: float) -> list[tuple]:
@@ -121,21 +176,35 @@ def _scale(conn, table: str, cols, factor: float, where: str, args, up=()) -> in
     return conn.execute(f"UPDATE {table} SET {', '.join(sets)} WHERE {where}", {"f": factor, **args}).rowcount
 
 
+def _eps_unit(conn, symbol: str, ex_bar: str, factor: float) -> None:
+    """Earnings per share fetched before the ex-date (kept up to 7 days in symbol_master:
+    'date|eps=…|mcap=…|pe=…'): left in the old unit they would triple the fair value."""
+    row = conn.execute("SELECT updated_on FROM symbol_master WHERE symbol=?", (symbol,)).fetchone() if _cols(conn, "symbol_master") else None
+    m = re.match(r"(\d{4}-\d\d-\d\d)(.*\|eps=)(-?[\d.]+)(.*)$", str(row[0] or "")) if row else None
+    if m and m[1] < ex_bar:
+        conn.execute("UPDATE symbol_master SET updated_on=? WHERE symbol=?", (f"{m[1]}{m[2]}{float(m[3]) / factor:.4f}{m[4]}", symbol))
+
+
+def _fix_prev_close(conn, symbol, exchange, ex_bar, old, new) -> None:
+    """The ex-date bar itself: its previous close may still be in the old unit."""
+    row = conn.execute("SELECT prev_close, close FROM daily_prices WHERE symbol=? AND exchange=? AND date=?",
+                       (symbol, exchange, ex_bar)).fetchone()
+    if row and row[0] and row[1] and abs(math.log(row[0] / old)) < abs(math.log(row[0] / new)):
+        conn.execute("UPDATE daily_prices SET prev_close=?, day_chg_pct=? WHERE symbol=? AND exchange=? AND date=?",
+                     (new, round((row[1] / new - 1) * 100, 2), symbol, exchange, ex_bar))
+
+
 def _restate(conn, symbol: str, exchange: str, ex_bar: str, factor: float) -> tuple[int, int]:
     a = {"s": symbol, "x": exchange, "d": ex_bar}
     old_close = conn.execute("SELECT close FROM daily_prices WHERE symbol=:s AND exchange=:x AND date<:d AND close>0 "
                              "ORDER BY date DESC LIMIT 1", a).fetchone()
     bars = _scale(conn, "daily_prices", ("open", "high", "low", "close", "prev_close", "week_high_52", "week_low_52"),
                   factor, "symbol=:s AND exchange=:x AND date<:d", a, up=("volume", "vol_50d_avg"))
-    # The ex-date bar itself: its previous close may still be in the old unit.
-    row = conn.execute("SELECT prev_close, close FROM daily_prices WHERE symbol=:s AND exchange=:x AND date=:d", a).fetchone()
-    if row and old_close and row[0] and row[1]:
-        old, new = old_close[0], old_close[0] / factor
-        if abs(math.log(row[0] / old)) < abs(math.log(row[0] / new)):
-            conn.execute("UPDATE daily_prices SET prev_close=?, day_chg_pct=? WHERE symbol=? AND exchange=? AND date=?",
-                         (new, round((row[1] / new - 1) * 100, 2), symbol, exchange, ex_bar))
+    if old_close:
+        _fix_prev_close(conn, symbol, exchange, ex_bar, old_close[0], old_close[0] / factor)
     if exchange != "NSE":
         return bars, 0
+    _eps_unit(conn, symbol, ex_bar, factor)
     _scale(conn, "technical_indicators", ("sma_20", "sma_50", "sma_200", "ema_12", "ema_26", "macd", "macd_signal",
            "macd_hist", "atr_14", "vwap", "bb_upper", "bb_lower", "support1", "support2", "resist1", "resist2"),
            factor, "symbol=:s AND date<:d", a)
@@ -184,37 +253,59 @@ def _bse_twins(conn, symbols: set) -> dict:
 
 def run_corporate_actions(conn, today: date | None = None) -> dict:
     """Apply what NSE's file announced and is not applied yet. Commits.
-    {'applied', 'hold', 'lines', 'rows'}."""
+    {'applied', 'hold', 'lines', 'rows', 'ex_day'}; ex_day = NSE symbol -> previous
+    close in the new unit, for stocks whose ex-date is the newest stored day."""
     iso, rows, lines = (today or date.today()).strftime("%Y-%m-%d"), [], []
     from ingestion.nse_daily_reports import ensure_tables
     ensure_tables(conn)
     conn.execute(_DDL)
     last = conn.execute("SELECT MAX(date) FROM daily_prices WHERE exchange='NSE'").fetchone()[0]
     if not last:
-        return {"applied": 0, "hold": set(), "lines": [], "rows": []}
-    first = conn.execute("SELECT MIN(date) FROM daily_prices WHERE exchange='NSE'").fetchone()[0]
+        return {"applied": 0, "hold": set(), "lines": [], "rows": [], "ex_day": {}}
+    days = [r[0] for r in conn.execute("SELECT DISTINCT date FROM daily_prices WHERE exchange='NSE' ORDER BY date")]
     seen = {(r[0], r[1], r[2]): r[3] for r in conn.execute("SELECT symbol, ex_date, exchange, status FROM corporate_action_log")}
-    todo = {k: v for k, v in announced(conn).items() if first < k[1] <= last
-            and (v[0] is None or v[0] >= MIN_FACTOR or v[0] < 1 / MIN_FACTOR)
+    ann = announced(conn)
+    todo = {k: v for k, v in ann.items() if days[0] < k[1] <= last
+            and (v["factor"] is None or not 1 / MIN_FACTOR < v["factor"] < MIN_FACTOR)
             and seen.get((*k, "NSE")) not in ("APPLIED", "NO_JUMP")}
     twins = _bse_twins(conn, {s for s, _ in todo})
-    for (sym, ex), (factor, detail) in sorted(todo.items(), key=lambda r: r[0][1]):
+    for (sym, ex), a in sorted(todo.items(), key=lambda r: r[0][1]):
         for s, exch in [(sym, "NSE"), *sorted(twins.get(sym, ()))]:
             if seen.get((s, ex, exch)) in ("APPLIED", "NO_JUMP"):
                 continue
             j = _jump(conn, s, exch, ex)
             if j is None:                       # no bar yet on or after the ex-date
                 continue
-            f = factor
-            if f is None:                       # demerger: the opening jump itself
-                f, ok = j[1], j[1] >= DEMERGER_MIN
-            else:
-                ok = shows_jump(j[1], f)
-            bars, picks = _restate(conn, s, exch, j[0], f) if ok else (0, 0)
+            bar, ratio, close, before = j
+            gap = bisect_left(days, bar) - bisect_right(days, before) > 0
+            f, sure = a["factor"], a["confirmed"]
+            if a["rights"]:                     # with a split on the same day: on the split price
+                r_ = rights_factor(a["rights"], close / (f or 1.0), ratio / (f or 1.0))
+                f = (f or 1.0) * r_ if r_ >= DEMERGER_MIN else f
+            if f is not None:
+                ok = fits(ratio, f, gap, sure)
+            else:                               # demerger …: the opening jump itself
+                f, m = ratio, a["unnamed"]
+                ok = m > 0 and (ratio >= m or (m == UNNAMED_MIN and ratio <= 1 / m))
+            if ok and any(o_ex != ex and abs(_days(o_ex, ex)) <= REVISED_DAYS and det == a["detail"] for o_ex, det in conn.execute(
+                    "SELECT ex_date, detail FROM corporate_action_log WHERE symbol=? AND exchange=? AND status='APPLIED'", (s, exch))):
+                ok = False                      # the same action, date moved
+            bars, picks = _restate(conn, s, exch, bar, f) if ok else (0, 0)
             st = "APPLIED" if ok else "NO_JUMP"
-            _log(conn, s, ex, exch, f, detail, st, j[1], bars, picks, iso)
-            rows.append(dict(symbol=s, exchange=exch, ex_date=ex, factor=f, detail=detail, status=st,
-                             stored_ratio=j[1], bars=bars, picks=picks))
+            _log(conn, s, ex, exch, f, a["detail"], st, ratio, bars, picks, iso)
+            rows.append(dict(symbol=s, exchange=exch, ex_date=ex, factor=f, detail=a["detail"], status=st,
+                             stored_ratio=ratio, bars=bars, picks=picks, gap=gap, confirmed=sure, bar=bar, before=before))
+
+    # Ex-date = newest day. A second run on that day has saved the raw bar again.
+    ex_day = {}
+    lo = days[max(0, len(days) - 2 - HOLD_DAYS)]
+    for s, exch, ex, f in conn.execute("SELECT symbol, exchange, ex_date, factor FROM corporate_action_log WHERE status='APPLIED' "
+                                       "AND ex_date>=?", (lo,)).fetchall():
+        j = _jump(conn, s, exch, ex)
+        if j and j[0] == last:
+            _fix_prev_close(conn, s, exch, last, j[2] * f, j[2])
+            if exch == "NSE":
+                ex_day[s] = j[2]
 
     # Open picks with a sharp fall while NSE's file for those days is missing.
     hold = set()
@@ -245,7 +336,7 @@ def run_corporate_actions(conn, today: date | None = None) -> dict:
     if hold:
         lines.append("   ⚠️  Sharp fall, and NSE's file of splits / bonuses could not be read — not walked by the tracker in this run: "
                      + ", ".join(sorted(hold)))
-    return {"applied": sum(r["status"] == "APPLIED" for r in rows), "hold": hold, "lines": lines, "rows": rows}
+    return {"applied": sum(r["status"] == "APPLIED" for r in rows), "hold": hold, "lines": lines, "rows": rows, "ex_day": ex_day}
 
 
 def symbols_on_hold(conn) -> set:

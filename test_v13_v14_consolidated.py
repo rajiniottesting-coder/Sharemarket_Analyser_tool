@@ -6575,10 +6575,20 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     P = ca.parse_factor
     for txt, want in (("BONUS 2:1", 3.0), ("BONUS 1:10", 1.1), ("FVSPLT FRM RS 10 TO RS 2", 5.0), ("FVSPLT FRM RS 2 TO RE 1", 2.0),
                       ("FVSPLT FRMRS 100 TO RE 1", 100.0), ("FV SPLIT FRM RS10 TO RE 1", 10.0), ("BONUS 1:1/FVSPLT FRM RS 10 TO RS 5", 4.0),
-                      ("INTDIV - RS 12 PER SH", None), ("RIGHTS 55:91 @PRM RS 121", None), ("RGHTS 2:21 @PRM RS 748/-", None),
+                      ("INTDIV - RS 12 PER SH", None), ("RIGHTS 55:91 @PRM RS 121", None), ("RGHTS 2:21 @PRM RS 748/-", None), ("SCH AGMT-BONUS NCRPS46:1", None),
                       ("INT PAYMENT/PART REDMPTN", None), ("DEMERGER", None), (None, None)):
         got = P(txt)
         assert (got is None) == (want is None) and (want is None or abs(got - want) < 1e-9), f"A: {txt} -> {got}"
+    for txt, want in (("RIGHTS 3:5 @PRM RS 45", (.6, 45)), ("RGHTS 2:21 @PRM RS 748/-", (2 / 21, 748)), ("RIGHTS 8:1", (8, 0)), ("RIGHTS 1:2 @ PREMIUM RE 1.50/-", (.5, 1.5)),
+                      ("RIGHTS 1:4 @PRM RE .50", (.25, .5)), ("RIGHTS 1:4 @PRM RS.10", (.25, 10)), ("BONUS 1:1", None), ("DIV - RS 5 PER SH", None)):
+        got = ca.parse_rights(txt)
+        assert (got is None) == (want is None) and (want is None or max(abs(x - y) for x, y in zip(got, want)) < 1e-9), f"A: {txt} -> {got}"
+    # Real cases: last close, first open. SADHNANIQ 8:1 at Re 1, GENESYS 3:5 at Rs 5 + 45.
+    assert abs(ca.rights_factor((8, 0), 5.61, 5.61 / 1.66) - 5.61 * 9 / 13.61) < 1e-9 and abs(ca.rights_factor((.6, 45), 328.7, 328.7 / 231.85) - 1.466) < .02, "A: ex-rights price"
+    # RNBDENIMS over a gap, ORIENTTECH's small bonus behind a strong opening, AJMERA's old date, a real crash beside a bonus
+    for args, want in (((16.93, 3.0, True, True), True), ((16.93, 3.0, False, True), False), ((0.965, 1.1, False, True), True), ((0.965, 1.1, False, False), False),
+                       ((1.0, 5.0, False, False), False), ((1.0, 2.0, False, True), False), ((2.9, 3.0, False, False), True), ((1.2, 1.5, True, True), True), ((1.2, 1.5, True, False), False)):
+        assert ca.fits(*args) is want, f"A: fits{args}"
     H = "SERIES,SYMBOL,SECURITY,RECORD_DT,BC_STRT_DT,BC_END_DT,EX_DT,ND_STRT_DT,ND_END_DT,PURPOSE\n"
     new = H + ("BE,BANSALWIRE,Bansal Wire Industries L,2026-10-16,,,2026-10-16,,,FVSPLT FRM RS 5 TO RE 1\n"
                "EQ,BANSALWIRE,Bansal Wire Industries L,2026-10-16,,,2026-10-16,,,FVSPLT FRM RS 5 TO RE 1\n"
@@ -6720,7 +6730,7 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     try:
         for n_, want in ((2, False), (0, True)):
             nr.refresh = lambda conn: {"read": 1, "left": 0, "failed": [], "seconds": 0}
-            ca.run_corporate_actions = lambda conn: {"applied": n_, "hold": set(), "lines": ["✂️ x"], "rows": []}
+            ca.run_corporate_actions = lambda conn: {"applied": n_, "hold": set(), "lines": ["✂️ x"], "rows": [], "ex_day": {}}
             ns = dict(_price_dates_ok=True, _indicators_refreshed=True)
             test_db, original = _setup_temp_db('g72f')
             try:
@@ -6734,6 +6744,91 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     return "✅ v17.25: splits and bonuses restated once, false stops prevented and repaired (A–F)"
 
 
+def test_g74_v17_25_split_cases_found_on_the_real_database():
+    """v17.25, second run on the real database (29-Dec-2026): 7 of 112 announced
+    actions were left out or could go wrong.
+      A. bars missing around the ex-date (RNBDENIMS, DBEIL, KOTYARK, KAPSTON)
+      B. small bonus behind a strong opening, listed in NSE's last file (ORIENTTECH);
+         the same without that listing stays untouched
+      C. moved date (AJMERA) and reworded entry: applied once
+      D. rights issue; scheme of arrangement only beyond a normal day's move
+      E. earnings per share fetched before the ex-date follow; later ones do not
+      F. ex-date = today: the screener gets the previous close in the new unit, also
+         when the same day is run and saved a second time; Stage 1 keeps the stock
+    """
+    import io, contextlib, datetime as _dtm
+    import pandas as pd
+    from database import corporate_actions as ca, data_bridge as db
+    from ingestion import nse_daily_reports as nr
+    from backfill_history import init_all_tables
+    from screening.pre_screener import stage_1_filter
+    today = _dtm.date.today()
+    days = [(today - _dtm.timedelta(days=30 - k)).isoformat() for k in range(31)]
+    ex, prev, last = days[-6], days[-7], days[-1]
+    q = lambda c, sql, *a: c.execute(sql, a).fetchall()
+    test_db, original = _setup_temp_db('g74')
+    try:
+        c = sqlite3.connect("market_data.db"); init_all_tables(c); db.initialize_v7_tables(c)
+        def bars(sym, opening, factor, at=ex, missing=()):
+            """300 before; opens at `opening` on `at`; previous close raw, as NSE writes it."""
+            for d in days:
+                if d in missing: continue
+                px = opening if d >= at else 300.0
+                c.execute("INSERT INTO daily_prices (symbol, isin, date, open, high, low, close, prev_close, volume, exchange) "
+                          "VALUES (?,?,?,?,?,?,?,?,1000,'NSE')", (sym, "", d, px, px, px, px, 300.0 if d <= at else px))
+        gap = days[-20:-4]
+        bars("GAPOK", 300 / 17.0, 3, missing=gap); bars("GAPNEAR", 300 / 1.2, 1.5, missing=gap)
+        bars("SMALL", 300 / .965, 1.1); bars("SMALLOLD", 300 / .965, 1.1)
+        bars("MOVED", 60.0, 5); bars("MOVED2", 300 / 1.12, 1.1); bars("REWORD", 30.0, 10)
+        bars("RIGHT", 300 / 1.5, 1.5); bars("SCHEME", 150.0, 2); bars("SCHEMEDAY", 270.0, 1)
+        bars("BOTH", 300 / 1.12, 1.1); bars("REDUC", 3000.0, .1)
+        bars("TODAY", 100.0, 3, at=last)
+        for s_, d in (("GAPOK", prev), ("TODAY", ex), ("MOVED", last)):
+            c.execute("INSERT OR REPLACE INTO symbol_master (symbol, updated_on) VALUES (?,?)", (s_, f"{d}|eps=30.0|mcap=5000.0|pe=-10.5"))
+        c.commit()
+        after = days[-5]
+        always = [("GAPOK", ex, "BONUS 1:2"), ("GAPOK", ex, "FVSPLT FRM RS 2 TO RE 1"), ("GAPNEAR", ex, "BONUS 1:2"), ("SMALL", ex, "BONUS 1:10"),
+                  ("MOVED", ex, "FVSPLT FRM RS 10 TO RS 2"), ("MOVED2", ex, "BONUS 1:10"), ("REWORD", ex, "BONUS 1:1/FVSPLT FRM RS 10 TO RS 2"),
+                  ("RIGHT", ex, "RIGHTS 1:1 @PRM RS 95"), ("SCHEME", ex, "SCHEME OF ARRANGEMENT"), ("SCHEMEDAY", ex, "SCHEME OF ARRANGEMENT"),
+                  ("BOTH", ex, "BONUS 1:10"), ("BOTH", after, "BONUS 1:10"), ("REDUC", ex, "CAPITAL REDUCTION"), ("TODAY", last, "BONUS 2:1")]
+        old = [("SMALLOLD", ex, "BONUS 1:10"), ("MOVED", after, "FVSPLT FRM RS 10 TO RS 2"), ("MOVED2", after, "BONUS 1:10"), ("REWORD", ex, "BONUS 1:1")]
+        nr.refresh(c, fetch=lambda d: ((always + old if d.isoformat() < days[-10] else always), []))
+        out = ca.run_corporate_actions(c)
+        st = {(s_, d): (x, round(f, 3)) for s_, d, x, f in q(c, "SELECT symbol, ex_date, status, factor FROM corporate_action_log")}
+        want = {("GAPOK", ex): 3, ("GAPNEAR", ex): 1.5, ("SMALL", ex): 1.1, ("MOVED", ex): 5, ("MOVED2", ex): 1.1, ("REWORD", ex): 10, ("SCHEME", ex): 2, ("BOTH", ex): 1.1, ("REDUC", ex): .1, ("TODAY", last): 3}
+        for k, f in want.items():
+            assert st[k] == ("APPLIED", f), f"A-D: {k} {st[k]}"
+        assert st[("RIGHT", ex)][0] == "APPLIED" and abs(st[("RIGHT", ex)][1] - 1.5) < .02, f"D: {st[('RIGHT', ex)]}"
+        for k in (("SMALLOLD", ex), ("MOVED", after), ("MOVED2", after), ("BOTH", after), ("SCHEMEDAY", ex)):
+            assert st[k][0] == "NO_JUMP", f"B-D: {k} {st[k]}"
+        first = lambda s_: q(c, "SELECT round(close, 2) FROM daily_prices WHERE symbol=? ORDER BY date LIMIT 1", s_)[0][0]
+        assert [first(x) for x in ("GAPOK", "SMALL", "SMALLOLD", "MOVED", "REWORD", "SCHEMEDAY")] == [100, 272.73, 300, 60, 30, 300], "A-D: prices"
+        # E
+        eps = lambda s_: q(c, "SELECT updated_on FROM symbol_master WHERE symbol=?", s_)[0][0]
+        assert eps("GAPOK") == f"{prev}|eps=10.0000|mcap=5000.0|pe=-10.5" and "eps=10.0000" in eps("TODAY") and "eps=30.0" in eps("MOVED"), "E: EPS unit"
+        # F
+        assert out["ex_day"] == {"TODAY": 100.0}, f"F: {out['ex_day']}"
+        c.execute("UPDATE daily_prices SET prev_close=300, day_chg_pct=-66.67 WHERE symbol='TODAY' AND date=?", (last,)); c.commit()   # saved again
+        again = ca.run_corporate_actions(c)
+        assert again["applied"] == 0 and again["ex_day"] == {"TODAY": 100.0}, "F: second run on the ex-date"
+        assert q(c, "SELECT prev_close, day_chg_pct FROM daily_prices WHERE symbol='TODAY' AND date=?", last) == [(100.0, 0.0)], "F: stored bar"
+        assert first("TODAY") == 100, "F: restated once only"
+        c.close()
+        blk = _source_block("master_funnel.py", "        if _ex_day_prev:\n", "        stage1_candidates = stage_1_filter(")
+        row = dict(volume=90000, close=100.0, delivery_pct=65.0, isin="INE999X01010", turnover=9e6)
+        ns = dict(_ex_day_prev=out["ex_day"], all_stocks=pd.DataFrame([dict(row, symbol="TODAY", prev_close=300.0), dict(row, symbol="OTHER", prev_close=101.0)]))
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert [r_["symbol"] for r_ in stage_1_filter(ns["all_stocks"].to_dict("records"))] == ["OTHER"], "F: set-up needs the circuit drop"
+            exec(blk, ns)
+            assert ns["all_stocks"]["prev_close"].tolist() == [100.0, 101.0], "F: frame"
+            assert [r_["symbol"] for r_ in stage_1_filter(ns["all_stocks"].to_dict("records"))] == ["TODAY", "OTHER"], "F: Stage 1"
+        mf = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+        assert mf.index("_ex_day_prev = {}") < mf.index('_ex_day_prev = _ca["ex_day"]') < mf.index("if _ex_day_prev:"), "F: wiring"
+    finally:
+        _restore(original, test_db)
+    return "✅ v17.25: gaps, small bonuses, moved dates, rights, EPS unit, ex-date itself (A–F)"
+
+
 def test_g73_v17_25_performance_sheet_starts_again():
     """v17.25 (owner decision 29-Dec-2026): the sheet shows only picks made since
     PERFORMANCE_SINCE, after costs and against the Nifty; old picks stay in the DB.
@@ -6742,6 +6837,7 @@ def test_g73_v17_25_performance_sheet_starts_again():
       C. old rows are untouched and still tracked; AI cards only for shown picks
       D. compare_periods has both periods
       E. nothing new yet: the empty banner, no old figures
+      F. the tables agree with each other; ties are grey; title bars cover their table
     """
     import io, contextlib, openpyxl
     import numpy as np
@@ -6810,6 +6906,20 @@ def test_g73_v17_25_performance_sheet_starts_again():
         hdr = [str(x or "").replace(" ⓘ", "") for x in cells[i + 1]]
         cl = {r[0]: r for r in cells[i + 2:i + 5]}
         assert cl["NEWT"][hdr.index("After Costs %")] == "+14.8%" and cl["NEWT"][hdr.index("Nifty %")] == f"{n10:+.1f}%", f"B: {cl['NEWT']}"
+        # F (sheet drawn from October 2026: JSLL -18.2 % in one table, -18.1 % in the other; ties in red; title bars short)
+        c.execute("UPDATE gold_outcomes SET outcome_price=81.848, current_pnl_pct=-18.15, shadow_status='SL_HIT', shadow_pnl_pct=-18.15, shadow_exit_price=81.848 WHERE symbol='NEWSL'")
+        c.commit()
+        ws, cells = sheet()
+        at = lambda t: next(k for k, r in enumerate(cells) if t in str(r[0] or ""))
+        sl = lambda i_: next(k for k in range(i_, len(cells)) if cells[k][0] == "NEWSL")
+        i, j = sl(at("CLOSED POSITIONS")), sl(at("SHADOW EXIT"))
+        assert cells[i][8] == cells[j][4] == cells[j][6] == "-18.2%" and cells[j][7] == "+0.0pp", f"F: {cells[i][8]} {cells[j][4:8]}"
+        assert str(ws.cell(j + 1, 8).font.color.rgb)[-6:] == "6B7280", "F: a tie is neither green nor red"
+        for t in ("CLOSED POSITIONS", "OPEN POSITIONS"):
+            k = at(t)
+            wide = next(m.max_col for m in ws.merged_cells.ranges if m.min_row == k + 1)
+            assert wide == sum(v is not None for v in cells[k + 1]), f"F: {t} title bar {wide} columns"
+        assert all("ⓘ" in str(v) for t in ("CLOSED POSITIONS", "OPEN POSITIONS", "SHADOW EXIT") for v in cells[at(t) + 1] if v), "F: header without help text"
         # C
         assert len(db.get_open_recommendations()) == 2 and c.execute("SELECT COUNT(*) FROM gold_recommendations").fetchone()[0] == 6, "C: DB"
         src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
@@ -6823,7 +6933,7 @@ def test_g73_v17_25_performance_sheet_starts_again():
     finally:
         pw.PERFORMANCE_SINCE = saved
         _restore(original, test_db)
-    return "✅ v17.25: Performance sheet starts again, after costs and against the Nifty; old picks kept (A–E)"
+    return "✅ v17.25: Performance sheet starts again, after costs and against the Nifty; old picks kept (A–F)"
 
 
 def test_g67_v17_23_1_adhoc_nse_fetch_really_reaches_github():
@@ -8359,11 +8469,12 @@ def test_g60_v17_22_3_llm_replies_are_never_paid_for_twice():
         assert re.search(r"get_ai_analysis\(pd\.DataFrame\(_ai_input_stocks\),\s*trade_date=target_date\)", mf), \
             "C: master_funnel must pass the trading date to the card cache"
         assert "enrich_stocks_with_news(final_100_list)" in mf, "C: Section 5A.6 must use the cached enrichment"
-        import yaml
-        wf = yaml.safe_load(open(_src_path('.github/workflows/market_run.yml'), encoding='utf-8'))
-        steps = [s for s in wf["jobs"][list(wf["jobs"])[0]]["steps"] if "actions/cache" in str(s.get("uses", ""))]
-        assert steps and steps[0]["with"]["path"] == "downloads/ai_cache", "C: cache step must keep downloads/ai_cache"
-        assert "github.run_attempt" in steps[0]["with"]["key"] and "github.run_id" in steps[0]["with"]["key"], \
+        # Read as text: PyYAML is not in requirements.txt, so it is missing on Actions (29-Dec-2026).
+        step = next(x for x in re.split(r"\n      - ", open(_src_path('.github/workflows/market_run.yml'), encoding='utf-8').read())
+                    if re.search(r"^\s*uses: actions/cache@", x, re.M))
+        assert re.search(r"^\s+path: downloads/ai_cache\s*$", step, re.M), "C: cache step must keep downloads/ai_cache"
+        key = re.search(r"^\s+key: (.+)$", step, re.M)[1]
+        assert "github.run_attempt" in key and "github.run_id" in key, \
             "C: the cache key must include the run attempt"
     finally:
         for k, v in saved_env.items():
@@ -8695,10 +8806,9 @@ def test_g62_v17_22_5_run_log_lines_tell_the_truth():
         pr.get_20d_avg_vol_batch, pr.get_prior_analysis_map = saved_pr
 
     # ── E. workflow: Python output unbuffered for the whole job ──
-    import yaml
-    wf = yaml.safe_load(open(_src_path('.github/workflows/market_run.yml'), encoding='utf-8'))
-    job = wf["jobs"][list(wf["jobs"])[0]]
-    assert str(job.get("env", {}).get("PYTHONUNBUFFERED")) == "1", "E: job env must set PYTHONUNBUFFERED=1"
+    import re as _re62
+    head = open(_src_path('.github/workflows/market_run.yml'), encoding='utf-8').read().split("\n    steps:")[0]
+    assert _re62.search(r"^    env:\n(?:      .*\n?)*?      PYTHONUNBUFFERED: \"1\"", head, _re62.M), "E: job env must set PYTHONUNBUFFERED=1"
     import shutil
     shutil.rmtree(tmp, ignore_errors=True)
     return "✅ v17.22.5: run-log lines are accurate — all news reasons + failures, one snapshot line, real counts (A–E)"
@@ -8707,7 +8817,7 @@ def test_g62_v17_22_5_run_log_lines_tell_the_truth():
 def test_g63_factor_study_is_honest():
     """backtest/factor_study.py: fills like the live tracker, never reads a bar
     after the pick date, refuses unadjusted splits, and its workflow is read-only."""
-    import numpy as np, sqlite3, yaml
+    import numpy as np, sqlite3, re
     import backtest.factor_study as fs
 
     # A. fills: entry 100, ATR 2 % -> stop 94, Target 109; 0.25 % cost
@@ -8774,9 +8884,10 @@ def test_g63_factor_study_is_honest():
 
     # D. workflow: read-only, never writes the pipeline's DB artifact
     txt = open(_src_path(".github/workflows/factor_study.yml"), encoding="utf-8").read()
-    wf = yaml.safe_load(txt)
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}, "D: must be read-only"
-    ups = [st["with"]["name"] for st in wf["jobs"]["study"]["steps"] if "upload-artifact" in st.get("uses", "")]
+    perm = re.search(r"^permissions:\n((?:[ #].*\n)+)", txt, re.M)[1]
+    assert sorted(re.findall(r"^\s+(\w+): (\w+)", perm, re.M)) == [("actions", "read"), ("contents", "read")], "D: must be read-only"
+    assert txt.count("permissions:") == 1, "D: no second permissions block"
+    ups = [re.search(r"^\s+name: (\S+)", x.split("with:")[1], re.M)[1] for x in re.split(r"\n      - ", txt) if "upload-artifact" in x]
     assert ups == ["factor-study"], f"D: uploads {ups}"
     import shutil
     shutil.rmtree(tmp, ignore_errors=True)
@@ -9197,6 +9308,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g70_v17_24_comparison_group_is_measured_not_counted))
     v14_1_results.append(_run_one_test(test_g71_v17_24_1_used_up_llm_budget_is_said_not_hidden))
     v14_1_results.append(_run_one_test(test_g72_v17_25_splits_and_bonuses_are_not_crashes))
+    v14_1_results.append(_run_one_test(test_g74_v17_25_split_cases_found_on_the_real_database))
     v14_1_results.append(_run_one_test(test_g73_v17_25_performance_sheet_starts_again))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
