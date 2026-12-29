@@ -4,12 +4,13 @@ This is the single source of truth for how the pipeline turns ~5,150 daily bhav 
 
 Read it top-to-bottom and you'll understand the entire decision chain.
 
-> **Current-state note (October 2026, v17.19).** Parts 1–3 below — the funnel, the five sub-scores, the composite and the verdict — still describe the code accurately: the scoring and screening modules have not changed since v16.4 (Beneish anti-trigger now fires at M > −1.78). What has changed *around* them since this document was last revised:
+> **Current-state note (December 2026, v17.25).** Parts 1–3 below — the funnel, the five sub-scores, the composite and the verdict — still describe the code accurately: the scoring and screening modules have not changed since v16.4 (Beneish anti-trigger now fires at M > −1.78). What has changed *around* them since this document was last revised:
 >
 > - **LLM.** Google Gemini was removed in v17.10. One company OpenAI-compatible endpoint now does two jobs: headline sentiment for the analysed stocks (Section 5A.6, feeds the sentiment sub-score: POSITIVE +4 / NEGATIVE −5) and Block H notes for **Gold picks and open positions only** (generated after the tracker runs, cached per day). The AVOID-skip in Step 6 below is therefore historical.
-> - **Gold filter.** A market-regime gate (no Gold when the Nifty is > 2 % below its 20-day SMA) followed by **15** conditions — the 11 described here plus ROE ≥ 10 %, PEG ≤ 8, 3-day momentum ≥ 0 and a sector-cycle check.
+> - **Gold filter.** A market-regime gate (no Gold when the Nifty is > 2 % below its 20-day SMA) followed by **16** conditions — the 11 described here plus ROE ≥ 10 %, PEG ≤ 8, 3-day momentum ≥ 0, a sector-cycle check and "not plain DEEP VALUE" (v17.24); the margin of safety must be 15–40 % (v17.25, was up to 100 %).
 > - **Trade plan.** Stop-loss = ATR-14 × horizon multiplier, adjusted for sector tier and volatility regime, bounded 4.5–15 % (SHORT TERM ≤ 7 %). A single Target = 1.3× / 1.5× / 1.8× the SL distance by regime; T2/T3 are dormant.
-> - **Outcome tracking.** Every Gold pick is logged and walked forward daily (live trailing stop, shadow stop, continuation audit) into the 🎯 Performance sheet.
+> - **Outcome tracking.** Every Gold pick is logged and walked forward daily (live trailing stop, shadow stop, continuation audit) into the 🎯 Performance sheet, which shows picks since 29-Dec-2026.
+> - **Splits and bonuses.** Stored prices are restated on the ex-date from NSE's own file (v17.25), so momentum, RSI and averages no longer read a bonus as a crash.
 >
 > For the full current pipeline see `pipeline_reference.html`; for every change since v12.6.1 see the version history in `readme.md` / `CLAUDE.md`.
 
