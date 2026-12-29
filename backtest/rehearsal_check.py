@@ -123,7 +123,7 @@ def main(argv=None) -> int:
     print(text)
     if a.out:
         open(a.out, "w", encoding="utf-8").write(text)
-    return 0
+    return 1 if bad else 0          # the run on GitHub turns red
 
 
 if __name__ == "__main__":

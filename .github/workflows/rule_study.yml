@@ -52,8 +52,10 @@ jobs:
 
       - name: Rule study
         run: |
-          python3 backtest/rule_study.py --db market_data.db --picks replay_results.csv --out rule_study
+          bad=0
+          python3 backtest/rule_study.py --db market_data.db --picks replay_results.csv --out rule_study || bad=1
           cat rule_study.md >> "$GITHUB_STEP_SUMMARY"
+          exit $bad      # red when the split check fails
 
       - name: Upload study results
         if: always()
