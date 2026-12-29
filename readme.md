@@ -1,10 +1,10 @@
 # NSE / BSE Stock Analyser
 
-[![Tests](https://img.shields.io/badge/regression%20tests-99-brightgreen)](./test_v13_v14_consolidated.py)
+[![Tests](https://img.shields.io/badge/regression%20tests-123-brightgreen)](./test_v13_v14_consolidated.py)
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Pipeline](https://img.shields.io/badge/pipeline-daily%20cron-orange)](./.github/workflows/market_run.yml)
-[![Version](https://img.shields.io/badge/version-v17.22.1-informational)](#version-history)
+[![Version](https://img.shields.io/badge/version-v17.24.1-informational)](#version-history)
 
 > **Fully automated · Daily pre-market intelligence for Indian equities**
 > ~5,200 NSE/BSE stocks → scored Excel dashboard with regime-gated Gold picks → your inbox every trading morning.
@@ -62,7 +62,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (identical to the scheduled run)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (122 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (123 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -406,6 +406,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.24.1** | **A used-up LLM budget is said, not hidden.** On 29-Dec-2026 the LLM key had no budget left: the run sent 115 requests in vain and showed NEUTRAL / NONE / NO as if the news had been read. The run now stops asking after the first such error, shows `—` for unread news, and says so on the Full Dashboard and at the top of the e-mail. Also: no 200-day average of 0 for new listings, promoter filings older than 200 days ignored, impossible FII % not shown. No scoring, gate or level changed. |
 | **v17.24** | **Three fixes from the December audit.** (1) Plain DEEP VALUE no longer enters Gold; such stocks are tracked apart as a comparison group and two Performance tables show whether the change helps. Open positions and history keep their dates and levels. (2) ETFs and fund units are recognised by ISIN (INF…) at Stage 1 instead of being removed after taking 8–9 of the 100 places; companies whose ticker or price looked like a fund are no longer dropped. (3) Ownership changes compare one source, one quarter apart: promoter from two NSE filings (it compared a filing with a Yahoo estimate), FII from two Yahoo figures 80–130 days apart; pledge direction no longer reads FALLING for every pledged stock. Promoter % shows the NSE filing. New picks carry rule version v17.24. Guards G68–G70. |
 | **v17.23.1** | **NSE pledge fetch: one click, no scheduled task.** The fetches of 21-Dec and 28-Dec-2026 were saved on the laptop but never reached GitHub: the download step worked and only the push failed, and every push ran with the GitHub sign-in window disabled. `fetch_nse_now.bat` now allows that window when the quiet push fails, stops early on a wrong branch, undoes a failed rebase, says DONE only when the data is on GitHub, and shows how long the data lasts. It also no longer runs stray lines when `git pull` replaces the bat while it is running. No scoring, gate or report number changed. Guard G67. |
 | **v17.23** | **Beta is a real beta; delivery history is stored; tiny dividend yields are no longer shown 100× too high.** Audit of 28-Dec-2026. (1) "Beta" was volatility × 15 and came out below 0.8 on 1,884 of 1,912 dashboard rows, so nearly every stock collected the defensive Storm +2 and Safety +5 and the DCF rate sat on its 10 % floor. It is now a regression beta against the Nifty 50; unknown shows "—" and counts as 1.0. (2) Every daily-saved price bar had delivery % = 0; new days store it and missing days are refilled. (3) Yields below about 0.13 % were multiplied by 100 (KEI 0.11 % shown as 11 %), which also earned Storm +1 and a dividend-model value. (4) The pledge / Altman / Beneish risk guard now runs before the scores that use it. (5) The report's FII figure is a contract count, not ₹ Cr. New picks carry rule version v17.23. Also adds the order-flow / volatility factor study (`backtest/factor_study.py`). Guards G63–G66 |
