@@ -6867,7 +6867,7 @@ def test_g73_v17_25_performance_sheet_starts_again():
                           "t2, t3, composite_score, sector, quick_pick_label, time_horizon, expiry_days, rule_version, track_group) "
                           "VALUES (?,?,100,90,90,115,120,127,85,'Healthcare','WATCHLIST','SHORT TERM',30,'v17.24','GOLD')", (s_, d))
                 c.execute("INSERT INTO gold_outcomes (symbol, recommendation_date, outcome_type, outcome_date, outcome_price, current_price, "
-                          "current_pnl_pct, last_checked_date, days_to_outcome, shadow_status, shadow_stop_price) VALUES (?,?,?,?,?,?,?,'2027-01-20',10,'OPEN',91)",
+                          "current_pnl_pct, last_checked_date, days_to_outcome, shadow_status, shadow_stop_price) VALUES (?,?,?,?,?,?,?,'2027-01-22',10,'OPEN',91)",
                           (s_, d, o, od, px, cur, cur - 100))
                 if o == "T1_HIT":
                     c.execute("INSERT INTO gold_continuation (symbol, recommendation_date, t1_hit_date, status) VALUES (?,?,?,'COMPLETE')", (s_, d, od))
@@ -6901,7 +6901,9 @@ def test_g73_v17_25_performance_sheet_starts_again():
         assert abs(float(row["Closed picks"].pop(4)) - 0.225) < 0.006, f"B: R after costs {row['Closed picks']}"
         assert row["Closed picks"] == [2, "+2.50", "+2.25", "50.0%", format((n10 + nsl) / 2, "+.2f"),
                                        format(2.25 - (n10 + nsl) / 2, "+.2f")], f"B: {row['Closed picks']}"
-        assert row["Open picks (so far)"][:3] == [1, "+3.00", "+2.75"], f"B: {row['Open picks (so far)']}"
+        nop = pw.nifty_change(nifty, "2026-12-29", "2027-01-20")      # up to the prices' day, not a day Yahoo already has
+        assert row["Open picks (so far)"][:3] == [1, "+3.00", "+2.75"] and row["Open picks (so far)"][-2:] == \
+            [format(nop, "+.2f"), format(2.75 - nop, "+.2f")], f"B: {row['Open picks (so far)']} {nop}"
         i = next(k for k, r in enumerate(cells) if "CLOSED POSITIONS" in str(r[0]))
         hdr = [str(x or "").replace(" ⓘ", "") for x in cells[i + 1]]
         cl = {r[0]: r for r in cells[i + 2:i + 5]}

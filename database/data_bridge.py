@@ -2190,7 +2190,7 @@ def get_outcome_stats() -> dict:
             df = pd.read_sql_query("""
                 SELECT r.*, o.outcome_type, o.outcome_date, o.outcome_price,
                        o.days_to_outcome, o.max_drawdown_pct, o.max_runup_pct,
-                       o.current_price, o.current_pnl_pct,
+                       o.current_price, o.current_pnl_pct, o.last_checked_date,
                        o.trailing_sl_pct, o.trailing_sl_price, o.peak_price_seen,
                        o.dd_duration_days, o.dd_recovered
                 FROM gold_recommendations r
