@@ -87,7 +87,7 @@
 <body>
 <div class="wrap">
 <h1>NSE/BSE Stock Analyser — Pipeline Reference</h1>
-<div class="meta">v17.24.1 · 29 December 2026 · Code-verified reference for the whole daily pipeline: gate and data in, screening and scoring, Gold gate and trade plan, outcome tracking, AI / news / NSE snapshot, outputs and operations. Funnel counts are from production logs. Release history: readme.md and CLAUDE.md.</div>
+<div class="meta">v17.25 · 29 December 2026 · Code-verified reference for the whole daily pipeline: gate and data in, screening and scoring, Gold gate and trade plan, outcome tracking, AI / news / NSE snapshot, outputs and operations. Funnel counts are from production logs. Release history: readme.md and CLAUDE.md.</div>
 <div class="toc">
   <h3>Contents</h3>
   <ol start="0">
@@ -864,7 +864,7 @@
 
 <g class="c-gray"><rect x="40" y="1284" width="600" height="44" rx="8" stroke-width="0.5"/><text class="th" x="340" y="1306" text-anchor="middle">Side-output 2 · Gold-tier filter (binary include/exclude)</text></g>
 
-<g class="c-amber"><rect x="40" y="1342" width="600" height="160" rx="8" stroke-width="0.5"/><text class="th" x="340" y="1362" text-anchor="middle" dominant-baseline="central">Gold membership — regime gate + ALL 16 must pass (excel_generator.py::_get_gold)</text><text class="ts" x="340" y="1384" text-anchor="middle" dominant-baseline="central">1) verdict==BUY · 2) score≥70 · 3) MoS 15-100 · 4) Storm≥5 · 5) RSI≤70</text><text class="ts" x="340" y="1402" text-anchor="middle" dominant-baseline="central">6) bs_status≠ALERT · 7) <tspan font-family="ui-monospace,Menlo,monospace" font-size="11">pledge_pct≤10</tspan> · 8) spike_suppressed=False</text><text class="ts" x="340" y="1420" text-anchor="middle" dominant-baseline="central">9) Altman Z≥1.8 OR "—" · 10) Earn Quality≠LOW · 11) Int Coverage≥1.5 OR "—"</text><text class="ts" x="340" y="1442" text-anchor="middle" dominant-baseline="central">12) ROE≥10% · 13) PEG≤8 (v16.2) · 14) 3d-ROC≥0 · 15) sector cycle · 16) label ≠ plain DEEP VALUE (v17.24)</text><text class="ts" x="340" y="1464" text-anchor="middle" dominant-baseline="central">High pledge → never reaches Gold even if score=95+verdict=BUY (binary exclusion)</text><text class="ts" x="340" y="1486" text-anchor="middle" dominant-baseline="central">Permissive on missing data: ROE=None / PEG=None / loss-makers pass these gates</text></g>
+<g class="c-amber"><rect x="40" y="1342" width="600" height="160" rx="8" stroke-width="0.5"/><text class="th" x="340" y="1362" text-anchor="middle" dominant-baseline="central">Gold membership — regime gate + ALL 16 must pass (excel_generator.py::_get_gold)</text><text class="ts" x="340" y="1384" text-anchor="middle" dominant-baseline="central">1) verdict==BUY · 2) score≥70 · 3) MoS 15-40 · 4) Storm≥5 · 5) RSI≤70</text><text class="ts" x="340" y="1402" text-anchor="middle" dominant-baseline="central">6) bs_status≠ALERT · 7) <tspan font-family="ui-monospace,Menlo,monospace" font-size="11">pledge_pct≤10</tspan> · 8) spike_suppressed=False</text><text class="ts" x="340" y="1420" text-anchor="middle" dominant-baseline="central">9) Altman Z≥1.8 OR "—" · 10) Earn Quality≠LOW · 11) Int Coverage≥1.5 OR "—"</text><text class="ts" x="340" y="1442" text-anchor="middle" dominant-baseline="central">12) ROE≥10% · 13) PEG≤8 (v16.2) · 14) 3d-ROC≥0 · 15) sector cycle · 16) label ≠ plain DEEP VALUE (v17.24)</text><text class="ts" x="340" y="1464" text-anchor="middle" dominant-baseline="central">High pledge → never reaches Gold even if score=95+verdict=BUY (binary exclusion)</text><text class="ts" x="340" y="1486" text-anchor="middle" dominant-baseline="central">Permissive on missing data: ROE=None / PEG=None / loss-makers pass these gates</text></g>
 </svg>
 </div>
 
@@ -976,7 +976,7 @@
 <text class="ts" x="340" y="48" text-anchor="middle">reporting/excel_generator.py · ExcelGeneratorV6._get_gold() · 16 = Quick Pick label is not plain DEEP VALUE (v17.24)</text>
 <g class="c-teal"><rect x="40.0" y="72" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="92" text-anchor="middle" dominant-baseline="central">1 · BUY verdict</text><text class="ts" x="136.65" y="114" text-anchor="middle" dominant-baseline="central">not WATCHLIST</text></g>
 <g class="c-teal"><rect x="243.3" y="72" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="92" text-anchor="middle" dominant-baseline="central">2 · score ≥ 70</text><text class="ts" x="339.95" y="114" text-anchor="middle" dominant-baseline="central">uniform bar</text></g>
-<g class="c-teal"><rect x="446.7" y="72" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="92" text-anchor="middle" dominant-baseline="central">3 · 15 % ≤ MoS ≤ 100 %</text><text class="ts" x="543.35" y="114" text-anchor="middle" dominant-baseline="central">real upside</text></g>
+<g class="c-teal"><rect x="446.7" y="72" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="92" text-anchor="middle" dominant-baseline="central">3 · 15 % ≤ MoS ≤ 40 %</text><text class="ts" x="543.35" y="114" text-anchor="middle" dominant-baseline="central">40 % since v17.25</text></g>
 <g class="c-teal"><rect x="40.0" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="164" text-anchor="middle" dominant-baseline="central">4 · storm ≥ 5</text><text class="ts" x="136.65" y="186" text-anchor="middle" dominant-baseline="central">defensive quality</text></g>
 <g class="c-teal"><rect x="243.3" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="164" text-anchor="middle" dominant-baseline="central">5 · RSI ≤ 70</text><text class="ts" x="339.95" y="186" text-anchor="middle" dominant-baseline="central">not overbought</text></g>
 <g class="c-blue"><rect x="446.7" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="164" text-anchor="middle" dominant-baseline="central">6 · BS health ≠ ALERT</text><text class="ts" x="543.35" y="186" text-anchor="middle" dominant-baseline="central">balance sheet</text></g>
@@ -1097,13 +1097,12 @@
 <div id="g3" class="panel">
 <table class="tbl" aria-label="Performance sheet sections in order">
 <thead><tr><th>#</th><th>🎯 Performance section (sheet order)</th><th>What it answers</th></tr></thead><tbody>
-<tr><td>1</td><td>Title + sample-size banner</td><td>Preliminary until 30 positions have closed</td></tr>
+<tr><td>1</td><td>Title + sample-size banner</td><td>Only picks since 29-Dec-2026 (v17.25); one line counts the earlier ones, which stay in the database and are compared by the workflow Gold_Pick_Replay. Preliminary until 30 positions have closed</td></tr>
 <tr><td>2</td><td>Headline metrics</td><td>Total · Closed · Open · Hit rate · SL rate · tiles TARGET HIT / SL HIT / EXPIRED / TRAIL SL</td></tr>
 <tr><td>3</td><td>Speed metrics</td><td>Average days to Target and to SL</td></tr>
 <tr><td>4</td><td>Diagnostic breakdowns</td><td>Hit rate by score band, archetype, sector, time horizon, rule version (v17.21)</td></tr>
-<tr><td>4b</td><td>Did the v17.24 changes help?</td><td>Gold picks before and since v17.24; the fair comparison is with the old picks that were not DEEP VALUE; no result before 30 new closes</td></tr>
-<tr><td>4c</td><td>DEEP VALUE vs Gold (v17.22 rule)</td><td>the comparison group vs all other picks logged from 23-Nov-2026, in R; after 30 closes the rule says keep it out or bring it back</td></tr>
-<tr><td>5</td><td>Closed positions (15 columns)</td><td>Every realised outcome, newest first, with Score Band / Archetype / Sector</td></tr>
+<tr><td>4b</td><td>After costs and against the Nifty (v17.25)</td><td>Average result after 0.25 % costs, in R, and the Nifty 50 over the same days</td></tr>
+<tr><td>5</td><td>Closed positions (17 columns)</td><td>Every realised outcome, newest first, with Score Band / Archetype / Sector, result after costs, Nifty</td></tr>
 <tr><td>6</td><td>Risk-adjusted returns</td><td>Sharpe · Sortino · Calmar (risk-free 6.5 %) · drawdown duration</td></tr>
 <tr><td>7</td><td>Open positions</td><td>SL (the original stop, frozen at log time), Target, Trailing (level locked so far — the tracker exits on the higher of the two), Regime, Suggested Alloc, AI Card; ⚠ when ≤ 14 days left</td></tr>
 <tr><td>8</td><td>Expired — missed-runup diagnostic</td><td>How far expired picks ran before timing out (≥ 3 expired)</td></tr>
@@ -1191,7 +1190,7 @@
 <table class="tbl" aria-label="Workbook sheets">
 <thead><tr><th>#</th><th>Sheet</th><th>Contents</th></tr></thead><tbody>
 <tr><td>1</td><td>📊 Full Dashboard</td><td>Top 100 × 126 columns in 18 bands. Row 2: header-colour legend and <em>Pledge/Promoter data as of … IST (Nd old)</em>. Red header = no free source and &lt; 30 % populated.</td></tr>
-<tr><td>2</td><td>⭐ Gold – Early Movers</td><td>41 columns incl. the AI Analysis Summary; row 2 lists the 16 criteria and any bearish-regime notice; one line below the picks names the stocks left out only for the DEEP VALUE label (v17.24); resilience strip below.</td></tr>
+<tr><td>2</td><td>⭐ Gold – Early Movers</td><td>41 columns incl. the AI Analysis Summary; row 2 lists the 16 criteria and any bearish-regime notice; one line below the picks names the stocks left out only for the DEEP VALUE label (v17.24) or the 40 % limit (v17.25); resilience strip below.</td></tr>
 <tr><td>3</td><td>📊 Trade Summary</td><td>Entry range · SL · Target · R:R · horizon · risk for Gold picks — one value per header (v17.21).</td></tr>
 <tr><td>4</td><td>🔔 Alert Log</td><td>Score vs the previous trading date (also on a same-day re-run, v17.21): ⬇ SCORE DEGRADED only on a real ≥ 3-point drop; ⚠ LOW SCORE for weak-but-stable; action label per row.</td></tr>
 <tr><td>5</td><td>📱 Delivery Preview</td><td>WhatsApp / email text; count and top pick from recommended picks only (v17.22); the subject line is the one actually sent, built by <code>email_service.report_subject()</code> (v17.22.4).</td></tr>
@@ -1237,8 +1236,10 @@
    Universe: 5234 → Stage1: 1993 → Stage2: 1696 → Stage3: 100
    ✅ NSE snapshot: N pledge + M shareholding records, Xd old (≤ 14d) — used as fallback for blanks
    📌 NSE snapshot applied to blanks: pledge N · DII 0 · FII 0 · promoter % from the NSE filing: N
+   🗞️  NSE daily reports: 1 day(s) read in 1 s
+   ✂️  Splits / bonuses: nothing new   (or: N NSE stock(s) restated in the new share unit: SBCL ×3 (2026-12-24))
    👥 [Section 5A.4] Ownership changes: promoter N (NSE filings) · FII N (Yahoo, about 90 days apart) · pledge direction N of M stocks — the rest show —
-   🧪 v17.24 DEEP VALUE: N stock(s) passed the other 15 gates — not Gold picks, tracked as the comparison group (k new): SYMBOLS
+   🧪 Left out only by the DEEP VALUE label or the 40% fair-value limit: N stock(s) — not Gold picks, tracked as the comparison group (k new): SYMBOLS
    📰 News sentiment: LIVE (feeds score) · model=… · N stocks
    📰 News sentiment: k/N stocks got an informed signal
    📰 News LLM calls: M · failed: F · from cache: N · no LLM needed: K   ← M = 0 on a re-run unless headlines changed
@@ -1247,7 +1248,7 @@
    📊 Market regime: BULLISH (Nifty X vs 20d-SMA Y, gap +Z%, tolerance -2.0%)
    📈 v14.1 outcome tracking: logged N Gold pick(s) …
    🥇 Gold empty on a BULLISH day (Nifty -1.91% vs 20d-SMA, tolerance -2.0%) — 0 of 95 stocks passed all 16 gates.
-   🥇 Funnel: 95 stocks → Verdict = BUY: 17 → Score ≥ 70: 13 → MoS 15–100%: 4 → not spike-suppressed: 1 → ROE ≥ 10%: 0
+   🥇 Funnel: 95 stocks → Verdict = BUY: 17 → Score ≥ 70: 13 → MoS 15–100%: 4 → not spike-suppressed: 1 → ROE ≥ 10%: 0   ← 25-Sep run, before the 40 % limit
    🥇 Emptied by: ROE ≥ 10% — removed the last 1: PLASTIBLEN (ROE 9.5%)
    🥇 One gate short: WEALTH (MoS +6.7%), GNFC (MoS +7.0%), …   ← 🥇 only when Gold is empty (v17.20)
 🤖 [Section 7/8 — deferred, v17.14] Generating AI Cards for Gold + open positions...
@@ -1274,18 +1275,21 @@
 <tr><td>Gold filter</td><td><code>reporting/excel_generator.py::ExcelGeneratorV6._get_gold</code></td></tr>
 <tr><td>Outcome tracking</td><td><code>track_outcomes.py::main</code>, <code>_walk_forward</code>, <code>_fill_price</code>, <code>_compute_shadow_stop</code>, <code>_restate_closed_outcomes</code>, <code>_recheck_closed_after_redate</code> (v17.22) · <code>data_bridge</code> outcome helpers · replay: <code>backtest/replay_picks.py</code> (workflow <code>replay.yml</code>)</td></tr>
 <tr><td>Price-bar dates</td><td><code>database/data_bridge.py::save_to_database(trade_date=…)</code> · one-time repair <code>database/price_date_repair.py::run_price_date_repair</code> (log table <code>price_date_repair_log</code>) (v17.22)</td></tr>
-<tr><td>DEEP VALUE comparison group</td><td><code>analysis/deep_value_probation.py</code> · <code>database/track_group.py</code> · <code>ExcelGeneratorV6._gold_control</code>, <code>change_stats</code>, <code>probation_forward_stats</code> (v17.24)</td></tr>
+<tr><td>DEEP VALUE comparison group</td><td><code>analysis/deep_value_probation.py</code> · <code>database/track_group.py</code> · <code>ExcelGeneratorV6._gold_control</code>, <code>GOLD_MOS_MAX</code> · comparison: <code>backtest/compare_periods.py</code></td></tr>
+<tr><td>Splits · bonuses · rights · demergers</td><td><code>ingestion/nse_daily_reports.py</code> · <code>database/corporate_actions.py::run_corporate_actions</code> (v17.25)</td></tr>
+<tr><td>Performance start · costs · Nifty</td><td><code>analysis/performance_window.py</code> (v17.25)</td></tr>
+<tr><td>Rule tests · rehearsal</td><td><code>backtest/rule_study.py</code> · <code>backtest/rehearsal_check.py</code> (v17.25)</td></tr>
 <tr><td>ETF test · ownership changes</td><td><code>ingestion/instrument_type.py</code> · <code>analysis/ownership_change.py</code> (v17.24)</td></tr>
 <tr><td>AI notes</td><td><code>ai/ai_analyst.py::get_ai_analysis</code> → <code>_generate_ai_analysis</code> · <code>_load_card_system_prompt</code></td></tr>
 <tr><td>Workbook · tooltips</td><td><code>reporting/excel_generator.py</code> (8 sheets) · <code>reporting/tooltip_formatter.py::TIPS</code></td></tr>
-<tr><td>Regression suite</td><td><code>test_v13_v14_consolidated.py</code> — 123 guards, all green on Linux and in the Windows-like run (v17.24.1)</td></tr>
+<tr><td>Regression suite</td><td><code>test_v13_v14_consolidated.py</code> — 126 guards, all green on Linux and in the Windows-like run (v17.25)</td></tr>
 </tbody></table>
 
 <h3>Key constants &amp; thresholds</h3>
 <p style="margin-top:0">
 <code>AVOID_BELOW = 38</code> · <code>CAP_THRESHOLDS</code> LARGE (60,50) · MID (63,53) · SMALL (66,56) · MICRO (70,60)<br>
 <code>mos_gate</code> −20 if tech-confirmed (score ≥ 70 + Supertrend BUY + Stage 2) else −10 · <code>forensic_adj</code> ∈ [−10, +8]<br>
-<code>_REGIME_TOLERANCE_PCT = 2.0</code> · Gold: score ≥ 70 · MoS 15–100 · storm ≥ 5 · RSI ≤ 70 · pledge ≤ 10 · Altman ≥ 1.8 · IntCov ≥ 1.5 · ROE ≥ 10 · PEG ≤ 8 · 3d ROC ≥ 0<br>
+<code>_REGIME_TOLERANCE_PCT = 2.0</code> · Gold: score ≥ 70 · MoS 15–40 · storm ≥ 5 · RSI ≤ 70 · pledge ≤ 10 · Altman ≥ 1.8 · IntCov ≥ 1.5 · ROE ≥ 10 · PEG ≤ 8 · 3d ROC ≥ 0<br>
 SL: horizon mult 2.5 / 3.5 / 5.0 · bounds 4.5–15 % · SHORT ≤ 7 % · regime 1.20 / 0.80 → ×1.10 / ×0.90 · Target multipliers 1.3 / 1.5 / 1.8 · ceiling 50 %<br>
 Trailing: ≥ 25 % → +12 · ≥ 20 % → +9 · ≥ 15 % → +5 · ≥ 12 % and 10 days → break-even · expiry 30 / 90 / 270 days<br>
 Beneish anti-trigger M &gt; −1.78 · news confidence floor 0.6 · snapshot ≤ 14 days · DB window 400 days · MAX_OVERRIDES 20 · cap mix LARGE ≥ 20, MID ≥ 15, SMALL+MICRO ≤ 65<br>
@@ -1307,7 +1311,7 @@ Display thresholds (v10.16 Option B): PE / PB / PS / EV-EBITDA above 500 and PEG
 <h3>Quick-pick labels are separate from the verdict</h3>
 <p style="margin-top:0"><code>stock["verdict"]</code> (BUY / WATCHLIST / NEUTRAL / OVERVALUED / AVOID) and <code>stock["label"]</code> (DEEP VALUE / EARLY MOVER / …) come from different functions. The verdict drives colour and the Gold filter; the label is an archetype used for sorting and for the Performance breakdowns.</p>
 <div class="footer">
-NSE/BSE Stock Analyser · Pipeline reference · v17.24.1 (29 December 2026). Replaces pipeline_reference_v16_5.html; the file name no longer carries a version so links do not go stale.<br>
+NSE/BSE Stock Analyser · Pipeline reference · v17.25 (29 December 2026). Replaces pipeline_reference_v16_5.html; the file name no longer carries a version so links do not go stale.<br>
 Parts 1–4 are the v16.5 scoring deep-dives, re-checked against the code — the screening and scoring modules are unchanged since v16.4; only funnel counts and output facts were updated. Parts 0 and 5–8 are new and describe v17.0–v17.20.1: market-regime gate and 15-condition Gold filter (v17.0, v17.5.1), single regime-aware Target (v17.8.1), live trailing tiers (v17.0), continuation audit (v17.3), shadow stop (v17.7), news engine (v17.9/v17.11), company-LLM analyst notes with per-day cache (v17.10–v17.16), weekly NSE snapshot (v17.13), allowlist write-time guards (v17.17), Full Dashboard without the AI column (v17.18), the Trailing-label fix (v17.19), the empty-Gold reason in the run log (v17.20) the NSE fetcher keeping the previous snapshot on a partial fetch (v17.20.1), and v17.21: one live Target with open-price fills and a one-time restatement, the shadow stop armed from day 1 and walked to its own end, sizing from logged allocations with held stocks shown at their tracked levels, previous-trading-date comparisons, rule-version tagging instead of resets, and the pick replay tool; v17.22: price bars stored under the trading date with a one-time re-dating of the history and a re-check of closed picks, DEEP VALUE Gold picks shown on probation (display only, forward test on the Performance sheet), and the replay counting a stock once while it is held, in R.
 </div>
 </div>
