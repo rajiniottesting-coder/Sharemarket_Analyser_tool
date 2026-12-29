@@ -908,7 +908,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
                        "Sentiment score impact:\n"
                        "  POSITIVE: Favourable → +4\n"
                        "  NEUTRAL: No news movement → 0\n"
-                       "  NEGATIVE: Headwinds → −5"),
+                       "  NEGATIVE: Headwinds → −5\n"
+                       "— = headlines were not read today (LLM not available)."),
     "Primary Risk": ("Biggest downside risk", "Always read before investing."),
     "SEBI Flags": ("NONE = clean | Any flag = investigate first",
                    "Any flag = investigate before buying."),
@@ -1202,15 +1203,18 @@ TIPS: Dict[str, Tuple[str, str]] = {
                        "Extracted by the company LLM ONLY when a headline explicitly\n"
                        "reports insider/promoter buying or selling. A BUY here upgrades\n"
                        "insider_buy_alert (additive: never overrides a real SAST YES).\n"
-                       "NONE = no such headline. No figures are ever inferred."),
+                       "NONE = no such headline. No figures are ever inferred.\n"
+                       "— = headlines were not read today (LLM not available)."),
     "Bulk Deal": ("Bulk/block deal reported in headlines (v17.11)",
                   "BUY / SELL only when a headline names a bulk or block deal.\n"
                   "Supplements the NSE bulk-deal feed, which is often blocked\n"
-                  "for cloud runners."),
+                  "for cloud runners.\n"
+                  "— = headlines were not read today (LLM not available)."),
     "Reg Flag": ("SEBI / RBI / court / auditor action stated in headlines (v17.11)",
                  "YES only when a headline explicitly reports regulatory or\n"
                  "legal action, an auditor resignation, or a fraud probe.\n"
-                 "A hard fact worth reading before acting on any BUY."),
+                 "A hard fact worth reading before acting on any BUY.\n"
+                 "— = headlines were not read today (LLM not available)."),
     "Target": ("Single price target (v17.8.1) = regime × SL",
                "1.3× SL in a calm regime, 1.5× normal, 1.8× volatile.\n"
                "Fair-value and the old +10% cap were removed. T2/T3 hidden."),

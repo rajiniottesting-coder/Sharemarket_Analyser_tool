@@ -970,7 +970,7 @@ GLOSSARY_DATA = [
      "LLM verdict on recent headlines: POSITIVE / NEUTRAL / NEGATIVE. "
      "Up to 15 Google News headlines from the last 14 days; only verdicts with "
      "confidence ≥ 0.6 count (others become NEUTRAL). POSITIVE adds +4 and "
-     "NEGATIVE −5 to the sentiment sub-score.","Full Dashboard"),
+     "NEGATIVE −5 to the sentiment sub-score. — = headlines were not read today (LLM not available).","Full Dashboard"),
     ("NEWS & RISK","Primary Risk",
      "The single most important risk factor for this stock right now. "
      "Examples: regulatory overhang, promoter pledge, client concentration, commodity exposure. "
@@ -1691,7 +1691,8 @@ class ExcelGeneratorV6:
         ws.row_dimensions[1].height=34
         # R2
         ws.merge_cells(start_row=2,start_column=1,end_row=2,end_column=N)
-        c2=ws.cell(2,1,"AutoFilter (row 4): Exchange · Cap Category · Sector · Verdict · MoS Label · BS Flag · Risk · Storm · Sector Stage · Weekly Change   |  AI analyst notes: Gold sheet (Analysis Summary) and Performance sheet (AI Card) — generated for Gold picks and open positions only   |  GOLD=Early Mover · GREEN=Deep Value · BLUE=Buy · AMBER=Watch · RED=Avoid   |  RED column header = No free data source (requires paid API / BSE filings). Normal header = calculated from free sources (yfinance / NSE)."
+        _ai_note=str((self.market_stats or {}).get("ai_note") or "")   # v17.24.1
+        c2=ws.cell(2,1,(f"⚠ {_ai_note}   |  " if _ai_note else "") + "AutoFilter (row 4): Exchange · Cap Category · Sector · Verdict · MoS Label · BS Flag · Risk · Storm · Sector Stage · Weekly Change   |  AI analyst notes: Gold sheet (Analysis Summary) and Performance sheet (AI Card) — generated for Gold picks and open positions only   |  GOLD=Early Mover · GREEN=Deep Value · BLUE=Buy · AMBER=Watch · RED=Avoid   |  RED column header = No free data source (requires paid API / BSE filings). Normal header = calculated from free sources (yfinance / NSE)."
                     + self._nse_snapshot_note())
         c2.fill=_f(LG); c2.font=_ft(False,"475569",8,True); c2.alignment=_al("left","center")
         ws.row_dimensions[2].height=16
@@ -1804,6 +1805,9 @@ class ExcelGeneratorV6:
                 # v13.x: tie MoS % / MoS Label display to CFV availability —
                 # when CFV is missing the MoS math is a meaningless -100.
                 if _cfv_missing and key in ("mos_pct", "mos_label"):
+                    val = "—"
+                # v17.24.1: under 200 trading days there is no 200-day average.
+                if key == "sma_200" and val in (0, 0.0, None, ""):
                     val = "—"
                 cell=ws.cell(rn,ci,val)
                 # v13.x: Quick Pick column uses its own archetype color

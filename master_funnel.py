@@ -4409,6 +4409,11 @@ def run_master_pipeline():
                 _held_cards[_sy] = _st.get("Analysis_Summary_Block_H", "") or ""
         _held_cards_pending = _held_cards
         market_stats["held_cards"] = _held_cards_pending
+        # v17.24.1: say on the dashboard and in the e-mail when the LLM part failed.
+        from ai.llm_errors import missing_ai_note
+        market_stats["ai_note"] = missing_ai_note(final_100_list, _held_cards_pending)
+        if market_stats["ai_note"]:
+            print(f"   ⚠️  {market_stats['ai_note']}")
         # The generator built its DataFrame before cards existed; copy the card
         # text in by symbol so the Full Dashboard / Gold sheet show it.
         try:
@@ -4453,7 +4458,7 @@ def run_master_pipeline():
         from reporting.email_service import send_analysis_email
         attachments = [master_file, gold_file, report_filename]
         attachments = [a for a in attachments if a and os.path.exists(a)]
-        send_analysis_email(attachments=attachments)
+        send_analysis_email(attachments=attachments, note=market_stats.get("ai_note", ""))
 
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 13: DB MAINTENANCE

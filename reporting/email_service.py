@@ -119,6 +119,7 @@ def send_analysis_email(
     is_error: bool = False,
     error_msg: str = None,
     attachments: list = None,
+    note: str = "",
 ) -> None:
     """
     SECTION 12E: Email Delivery.
@@ -126,7 +127,8 @@ def send_analysis_email(
     Handles three scenarios:
     1. is_skip=True  → brief skip notification (no attachments)
     2. is_error=True → critical error alert (no attachments)
-    3. default       → full report with attachments
+    3. default       → full report with attachments; `note` (v17.24.1) is one
+       line shown first, e.g. that the AI part is incomplete today
     """
     sender_email    = os.getenv("SENDER_EMAIL")
     sender_password = os.getenv("SENDER_APP_PASSWORD")
@@ -182,6 +184,7 @@ def send_analysis_email(
         msg["Subject"] = report_subject(run_date_str)
         msg.set_content(
             f"NSE/BSE Analyser · {run_date_str}\n\n"
+            + (f"PLEASE NOTE: {note}\n\n" if note else "") +
             f"Today's institutional-grade research dashboards are attached.\n\n"
             f"Files included:\n"
             + "\n".join(

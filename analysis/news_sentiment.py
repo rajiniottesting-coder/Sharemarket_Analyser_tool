@@ -89,6 +89,8 @@ _NEWS_MAX_TOKENS = int(os.getenv("NEWS_MAX_TOKENS", "3000") or 3000)
 _REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "").strip()
 _RATE_LIMIT_S = 0.4   # polite gap between LLM calls
 
+from ai.llm_errors import stop_reason as _stop_reason   # v17.24.1
+
 NEWS_AVAILABLE = bool(_API_KEY and _API_BASE and _MODEL) and _ENABLED and requests is not None
 
 # v17.22.3: per-prompt reply cache (see module docstring).
@@ -116,6 +118,7 @@ def _neutral(reason: str, headlines=None, raw: str = "") -> dict:
         "news_regulatory_flag": False, "news_regulatory_evidence": "",
         "news_results_tone": "NONE",
         "news_llm_source": "",   # v17.22.3: no LLM reply involved
+        "news_unread": False,    # v17.24.1: True = headlines exist but no LLM reply
     }
 
 
@@ -315,10 +318,12 @@ def _call_llm(symbol: str, headlines: list) -> tuple:
 
 
 # ── 3. Public entry point ────────────────────────────────────────────────────
-def get_news_sentiment(symbol: str, company_name: str = "") -> dict:
+def get_news_sentiment(symbol: str, company_name: str = "", stop: str = "") -> dict:
     """Fetch + score news for one stock. ALWAYS returns a dict with the keys
     shown in _neutral(); never raises. If NEWS_AVAILABLE is False the result
-    is uninformed NEUTRAL and the scoring engine redistributes as before."""
+    is uninformed NEUTRAL and the scoring engine redistributes as before.
+    v17.24.1: `stop` = why no LLM call can succeed in this run (budget used up,
+    key refused); a stored reply is still used, but nothing is sent."""
     if not NEWS_AVAILABLE:
         return _neutral("news engine not configured (OPENAI_API_KEY/BASE/LLM_MODEL) or disabled")
 
@@ -333,6 +338,10 @@ def get_news_sentiment(symbol: str, company_name: str = "") -> dict:
     if _hit is not None:
         parsed, raw = _hit
         _source = "cache"
+    elif stop:
+        _res = _neutral(f"not asked: {stop}", headlines, stop)
+        _res["news_unread"] = True
+        return _res
     else:
         time.sleep(_RATE_LIMIT_S)
         parsed, raw = _call_llm(symbol, headlines)
@@ -344,6 +353,7 @@ def get_news_sentiment(symbol: str, company_name: str = "") -> dict:
         _why = (_r[:45] if _r.startswith(("HTTP", "EXC", "empty reply")) else "reply was not JSON")
         _res = _neutral(f"LLM: {_why}", headlines, raw)
         _res["news_llm_source"] = _source
+        _res["news_unread"] = True
         return _res
 
     sent = str(parsed.get("sentiment", "NEUTRAL")).upper().strip()
@@ -417,6 +427,7 @@ def enrich_stocks_with_news(stocks: list, log_fn=print) -> int:
         log_fn(f"   📰 News reply cache: removed {_pruned} reply(ies) unused for "
                f"{NEWS_CACHE_KEEP_DAYS}+ days")
     informed = 0
+    _stop = ""   # v17.24.1: set by the first error that every later call would repeat
     for st in stocks:
         try:
             sym = str(st.get("symbol", "") or "").strip()
@@ -429,10 +440,17 @@ def enrich_stocks_with_news(stocks: list, log_fn=print) -> int:
             if st.get("_v158_etf_filtered"):
                 res = _neutral(_NOT_SENT_ETF)
             else:
-                res = get_news_sentiment(sym, str(st.get("company_name", "") or ""))
+                res = get_news_sentiment(sym, str(st.get("company_name", "") or ""), stop=_stop)
+                if res.get("news_unread") and not _stop:
+                    _stop = _stop_reason(res.get("news_raw_llm"))
+                    if _stop:
+                        log_fn(f"   ⚠️  {_stop} — no more news calls in this run (stored replies are still used)")
             st["news_detail"] = res
             if not _SHADOW:
-                st["news_sentiment"] = res["news_sentiment"]
+                # v17.24.1: "—" when the headlines were never judged. NEUTRAL /
+                # NONE / NO said "read, nothing found" on 107 unread stocks.
+                _unread = bool(res.get("news_unread"))
+                st["news_sentiment"] = "—" if _unread else res["news_sentiment"]
                 if res.get("news_catalyst"):
                     st["key_catalyst"] = res["news_catalyst"]
                 if res.get("news_risk"):
@@ -448,9 +466,9 @@ def enrich_stocks_with_news(stocks: list, log_fn=print) -> int:
                 if res.get("news_regulatory_flag"):
                     st["regulatory_flag"] = "YES"
                 # Lift the structured facts onto the row for the dashboard columns.
-                st["news_insider"]   = res.get("news_insider", "NONE")
-                st["news_bulk_deal"] = res.get("news_bulk_deal", "NONE")
-                st.setdefault("regulatory_flag", "NO")
+                st["news_insider"]   = "—" if _unread else res.get("news_insider", "NONE")
+                st["news_bulk_deal"] = "—" if _unread else res.get("news_bulk_deal", "NONE")
+                st.setdefault("regulatory_flag", "—" if _unread else "NO")
             if res.get("news_informed"):
                 informed += 1
         except Exception as e:
@@ -467,8 +485,10 @@ def enrich_stocks_with_news(stocks: list, log_fn=print) -> int:
         _failed = [st for st in stocks
                    if _det(st).get("news_llm_source") == "llm"
                    and str(_det(st).get("news_reason", "")).startswith("LLM:")]
+        _n_stop = sum(str(_det(st).get("news_reason", "")).startswith("not asked:") for st in stocks)
         log_fn(f"   📰 News LLM calls: {_n_llm} · failed: {len(_failed)} · from cache: {_n_cache} · "
-               f"no LLM needed: {len(stocks) - _n_llm - _n_cache}"
+               f"no LLM needed: {len(stocks) - _n_llm - _n_cache - _n_stop}"
+               + (f" · not asked: {_n_stop}" if _n_stop else "")
                + ("" if _NEWS_CACHE_ENABLED else " · cache OFF (AI_CACHE/NEWS_CACHE=0)"))
     except Exception:
         pass

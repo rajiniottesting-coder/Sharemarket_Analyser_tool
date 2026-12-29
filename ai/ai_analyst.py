@@ -23,6 +23,7 @@ import hashlib
 import datetime as _dt
 from dotenv import load_dotenv
 from analysis.fundamental_engine import FundamentalEngine
+from ai.llm_errors import stop_reason
 
 try:
     import requests
@@ -163,6 +164,8 @@ def _load_master_prompt() -> str:
 
 def _is_quota_error(err: Exception) -> bool:
     """Detect LLM quota/billing exhaustion — no point retrying these."""
+    if stop_reason(err).startswith("LLM spend budget"):   # v17.24.1: HTTP 402
+        return True
     err_str = str(err).lower()
     quota_markers = (
         "resource_exhausted",
@@ -411,8 +414,8 @@ CATALYST SEARCH QUERIES (use for Block H grounding):
         if quota_exhausted:
             # v12.6 (#14): standardised "[AI <verb> — <reason>]" format.
             all_investor_cards.append(_mark_batch(batch,
-                f"[AI skipped — LLM quota exhausted or key invalid (batch {idx + 1}). "
-                f"Check OPENAI_API_KEY / OPENAI_API_BASE / LLM_MODEL.]"
+                f"[AI unavailable — LLM {_reason}. "
+                f"All other Excel data is complete and accurate.]"
             ))
             continue
 
@@ -450,8 +453,9 @@ CATALYST SEARCH QUERIES (use for Block H grounding):
             # Detect quota exhaustion — no point retrying
             if _is_quota_error(e) or _is_auth_error(e):
                 quota_exhausted = True   # reuse the same abort flag for both
-                _reason = ("quota exhausted" if _is_quota_error(e)
-                           else "API key invalid or not configured")
+                _reason = (stop_reason(e).removeprefix("LLM ")   # v17.24.1: "spend budget used up (HTTP 402)"
+                           or ("quota exhausted" if _is_quota_error(e)
+                               else "API key invalid or not configured"))
                 # v17.6: on the FIRST bad-key/quota batch, stop trying the rest.
                 # Requested behaviour: don't run any further cards once we know
                 # the key won't work — every subsequent batch would fail the same.
