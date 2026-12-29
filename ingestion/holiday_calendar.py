@@ -14,10 +14,10 @@ DESIGN
 2. On success: upsert all fetched dates for the API's covered year(s)
    into market_holidays (exchange='NSE'). Cache survives across runs.
 3. On failure: fall back to whatever's already in market_holidays.
-4. Hard-fail mode: if BOTH the API fails AND the DB has no holidays for
-   the target year, return None — the caller treats this as "calendar
-   unknown" and conservatively blocks the run rather than risking a run
-   on an actual holiday.
+4. Nothing stored for the year: data/market_holidays.json (v17.25.1), the
+   owner's list per year. NSE's own list replaces it as soon as it arrives.
+5. Not there either: return None ("calendar unknown"); NSE's price file
+   then decides whether the market was open (gate check C3, v17.25.1).
 
 NSE API quirks worth knowing
 ────────────────────────────
@@ -34,6 +34,8 @@ NSE API quirks worth knowing
 from __future__ import annotations
 
 import datetime
+import json
+import os
 import sqlite3
 from typing import Optional
 
@@ -43,6 +45,8 @@ import requests
 NSE_HOMEPAGE      = "https://www.nseindia.com"
 NSE_HOLIDAY_API   = "https://www.nseindia.com/api/holiday-master?type=trading"
 DB_PATH           = "market_data.db"
+HOLIDAY_FILE      = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 "data", "market_holidays.json")
 HTTP_TIMEOUT_SEC  = 15
 USER_AGENT        = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -59,8 +63,7 @@ def ensure_holiday_calendar_fresh(year: int) -> Optional[dict]:
 
     Returns:
         dict[str, str]   mapping "YYYY-MM-DD" → holiday name, OR
-        None             if API failed AND DB has no holidays for `year`
-                         (caller should conservatively block the run).
+        None             if neither NSE, the DB nor the holiday file has `year`.
     """
     api_holidays = _fetch_nse_holidays_from_api()
 
@@ -77,9 +80,15 @@ def ensure_holiday_calendar_fresh(year: int) -> Optional[dict]:
     if db_holidays:
         return db_holidays
 
-    # No API, no cache — calendar unknown for this year.
-    print(f"   ⚠ Holiday calendar UNKNOWN for {year}: "
-          f"NSE API unreachable AND market_holidays cache is empty.")
+    from_file = _load_holidays_from_file(year)
+    if from_file:
+        _sync_holidays_to_db(year, from_file)   # gap detection reads the table
+        print(f"   📅 Holiday calendar {year} loaded from data/market_holidays.json "
+              f"({len(from_file)} dates).")
+        return from_file
+
+    print(f"   ⚠ Holiday calendar UNKNOWN for {year}: not from NSE, "
+          f"not stored, not in data/market_holidays.json.")
     return None
 
 
@@ -195,6 +204,17 @@ def _sync_holidays_to_db(year: int, holidays: dict) -> None:
         conn.close()
     except Exception as exc:
         print(f"   ⚠ Holiday DB sync failed for year {year}: {exc!r}")
+
+
+def _load_holidays_from_file(year: int) -> dict:
+    """{date: name} for `year` from data/market_holidays.json, {} if not there."""
+    try:
+        with open(HOLIDAY_FILE, encoding="utf-8") as fh:
+            days = json.load(fh).get(str(year), {})
+        return {datetime.date.fromisoformat(d).isoformat(): str(n) for d, n in days.items()}
+    except (OSError, ValueError, AttributeError) as exc:
+        print(f"   ⚠ data/market_holidays.json not usable: {exc!r}")
+        return {}
 
 
 def _load_holidays_from_db(year: int) -> dict:
