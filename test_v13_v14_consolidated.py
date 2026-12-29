@@ -6656,7 +6656,7 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     try:
         c = sqlite3.connect("market_data.db"); build(c)
         got = feed(c, acts)
-        assert got["left"] == 0 and got["read"] == len(days) and feed(c, None)["read"] == 0, f"A: each day once {got}"
+        assert got["left"] == 0 and got["read"] == len(days) and feed(c, acts)["read"] == 0, f"A: each day once {got}"
         out = ca.run_corporate_actions(c)
         # B
         for s_ in ("BON", "SPL", "DEM"):
