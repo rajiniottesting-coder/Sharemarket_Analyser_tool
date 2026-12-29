@@ -292,7 +292,8 @@ def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
     bad = {k: got.get(k) for k, v in KNOWN.items() if abs((got.get(k) or 0) - (v or 0)) > 0.01}
     again = ca.run_corporate_actions(conn)
     left = [x for x in ca.price_falls(conn, since, 1.4)]
-    ok = not bad and again["applied"] == 0 and nr["left"] == 0
+    named = [f"{s_} {d}" for s_, d, _ in left if any(k[0] == s_ and abs(ca._days(k[1], d)) <= 3 for k in ca.announced(conn))]
+    ok = not bad and not named and again["applied"] == 0 and nr["left"] == 0
     L = ["## Split / bonus adjustment", "", f"**{'PASS' if ok else 'FAIL'}**", "",
          f"- NSE report bundles: {nr['read']} days read, {nr['left']} not read, {nr['seconds']} s"
          + (f"; no answer for {nr['failed'][:5]}" if nr["failed"] else "")]
@@ -301,7 +302,8 @@ def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
              + ", ".join(f"{r.symbol} {r.ex_date} ×{r.factor:g} (prices {r.stored_ratio:.2f}{', not in the last file' if not r.confirmed else ''})" for r in n[n.status == "NO_JUMP"].head(25).itertuples()))
     L.append(f"- Known cases {len(KNOWN) - len(bad)} of {len(KNOWN)} right" + (f"; wrong or missing: {bad}" if bad else ""))
     L.append(f"- Second run applies: {again['applied']} (must be 0)")
-    L.append(f"- Overnight falls of 29 % or more: {len(before)} before, {len(left)} after")
+    L.append(f"- Overnight falls of 29 % or more: {len(before)} before, {len(left)} after"
+             + (f"; NSE names a reason for {named}" if named else ""))
     for s_, d, q in left[:12]:
         bars = conn.execute("SELECT date, open, close, prev_close FROM daily_prices WHERE symbol=? AND exchange='NSE' AND date<=? "
                             "ORDER BY date DESC LIMIT 2", (s_, d)).fetchall()[::-1]
@@ -407,7 +409,7 @@ def main(argv=None) -> int:
         fh.write(text)
     print(text)
     conn.close()
-    return 0
+    return 1 if "**FAIL**" in lines else 0      # split check only: a rule may fail, that is a result
 
 
 if __name__ == "__main__":
