@@ -34,6 +34,7 @@ bse_bhav_*/
 bse_live_*/
 # Daily generated report files (emailed — no need in repo)
 Daily_Analysis_Report_*.txt
+run_status.txt
 
 
 ngrok Installer.exe

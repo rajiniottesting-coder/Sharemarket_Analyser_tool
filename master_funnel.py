@@ -909,6 +909,28 @@ def _note_closed_this_run(df, stocks, closed_rows) -> int:
     return len(done)
 
 
+def _set_run_status(status: str, detail: str = "") -> None:
+    """v17.25.1: how this run ended, for the workflow (run_status.txt).
+    OK · CLOSED (weekend / holiday) · NO_DATA (another machine may get it) · ERROR."""
+    with open("run_status.txt", "w", encoding="utf-8") as fh:
+        fh.write(f"{status}\n{detail}\n")
+
+
+def _halt_run(reason: str, retry: bool) -> None:
+    """v17.25.1: a run that stops before the analysis. While the workflow can still
+    try another machine (RETRIES_LEFT), no mail: the next try reports."""
+    print(f"🛑 Pipeline Halted: {reason}")
+    _set_run_status("NO_DATA" if retry else "CLOSED", reason)
+    if retry and int(os.getenv("RETRIES_LEFT") or 0) > 0:
+        print("🔁 A new run on another machine starts now; no mail for this one.")
+        return
+    from reporting.email_service import send_analysis_email
+    try:
+        send_analysis_email(is_skip=True, skip_reason=reason, no_data=retry)
+    except Exception as e:
+        print(f"⚠️  Skip notification failed: {e}")
+
+
 def run_master_pipeline():
     cleanup_temp_files()
 
@@ -994,12 +1016,7 @@ def run_master_pipeline():
     gate_result = gate_check()
 
     if not gate_result["run"]:
-        from reporting.email_service import send_analysis_email
-        print(f"🛑 Pipeline Halted: {gate_result['reason']}")
-        try:
-            send_analysis_email(is_skip=True, skip_reason=gate_result["reason"])
-        except Exception as e:
-            print(f"⚠️  Skip notification failed: {e}")
+        _halt_run(gate_result["reason"], bool(gate_result.get("retry")))
         return
 
     # Gate passed — extract the target trading date.
@@ -1035,10 +1052,7 @@ def run_master_pipeline():
         # ─────────────────────────────────────────────────────────────────────
         integrity = check_data_integrity(raw_nse, raw_bse)
         if not integrity["pass"]:
-            reason = f"C5 FAIL: {integrity['message']}"
-            print(f"🛑 {reason}")
-            from reporting.email_service import send_analysis_email
-            send_analysis_email(is_skip=True, skip_reason=reason)
+            _halt_run(f"C5 FAIL: {integrity['message']}", True)
             return
         print(f"✅ C5 PASS: {integrity['message']}")
 
@@ -4533,10 +4547,12 @@ def run_master_pipeline():
         conn.close()
 
         print(f"✅ Pipeline Execution Success for {target_date}.")
+        _set_run_status("OK", f"Trading day {target_date}")
 
     except Exception as e:
         import traceback
         print(f"❌ CRITICAL FAILURE: {e}")
+        _set_run_status("ERROR", type(e).__name__)   # public page: no error text
         traceback.print_exc()
         try:
             from reporting.email_service import send_analysis_email

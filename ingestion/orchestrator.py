@@ -34,9 +34,9 @@ IST = pytz.timezone('Asia/Kolkata')
 # rows. Old years are retained for historical lookups.
 #
 # Cold-start safety: if the API fails AND no rows are cached for the target
-# year, _is_market_holiday_or_unknown() returns ("unknown", None) and the
-# gate check conservatively blocks the run. This prevents the pipeline from
-# silently running on an actual holiday because we couldn't reach NSE.
+# year, the calendar is "unknown" and NSE's price file decides (v17.25.1):
+# there is no file for a day the market was closed, so a holiday still stops
+# at C3, and a missing January calendar no longer stops trading days.
 
 
 def _build_nse_bhav_url(target_date: datetime.date) -> str:
@@ -59,23 +59,33 @@ def _build_bse_bhav_url(target_date: datetime.date) -> str:
     return f"https://www.bseindia.com/download/BhavCopy/Equity/EQ{ds}_CSV.ZIP"
 
 
-def _http_head_ok(url: str, timeout: int = 15) -> bool:
+# v17.25.1: waits (seconds) before each look at NSE's file. On 24-Nov and
+# 29-Dec-2026 one refused look plus one retry 30 s later cost the whole run,
+# while other machines downloaded the same file the same day.
+C3_WAITS = (0, 20, 40)
+
+
+def _nse_file_state(url: str, timeout: int = 20) -> tuple[str, str]:
     """
-    Safe HTTP HEAD request. Uses nsearchives CDN directly — no Cloudflare block.
-    Returns True only on 200 or 302.
+    ("available" | "missing" | "refused", detail). HEAD first, then the same
+    kind of GET the downloader makes, because a server can refuse one and
+    answer the other. "missing" = NSE says there is no such file (404/410);
+    anything else that is not the file is "refused".
     """
-    try:
-        headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/124.0.0.0 Safari/537.36"
-            )
-        }
-        r = requests.head(url, headers=headers, timeout=timeout, allow_redirects=True)
-        return r.status_code in [200, 302]
-    except Exception:
-        return False
+    from ingestion.harvester import NSE_HEADERS
+    codes = []
+    for method in ("HEAD", "GET"):
+        try:
+            with requests.request(method, url, headers=NSE_HEADERS, timeout=timeout,
+                                  allow_redirects=True, stream=True) as r:
+                codes.append(r.status_code)
+                if r.status_code == 200 and (
+                        method == "HEAD" or next(r.iter_content(2), b"") == b"PK"):
+                    return "available", f"HTTP 200 ({method})"
+        except Exception as exc:
+            codes.append(type(exc).__name__)
+    detail = "NSE answered " + " / ".join(str(c) for c in codes)
+    return ("missing" if codes[-1] in (404, 410) else "refused"), detail
 
 
 def _check_market_holiday(date_str: str, year: int) -> tuple[str, str | None, dict]:
@@ -86,7 +96,7 @@ def _check_market_holiday(date_str: str, year: int) -> tuple[str, str | None, di
       ("holiday",      <name>, calendar)   — confirmed holiday, skip the run
       ("trading_day",  None,   calendar)   — confirmed not a holiday, proceed
       ("unknown",      None,   {})         — calendar unknown (API fail + cache empty)
-                                             → caller must fail-closed (block run)
+                                             → C3 decides (v17.25.1)
 
     Source of truth is the NSE holiday-master API, cached in market_holidays.
     See ingestion/holiday_calendar.py for the full fetch + fallback story.
@@ -113,7 +123,8 @@ def gate_check() -> dict:
       ensuring files are always available before the pipeline starts.
 
     Returns dict: {"run": bool, "reason": str, "target_date": date,
-                   "bse_available": bool, "log": list}
+                   "bse_available": bool, "log": list}, plus "retry": True when
+    NSE's file could not be had, i.e. another machine may still get it.
     """
     now = datetime.datetime.now(IST)
     log = []
@@ -137,17 +148,6 @@ def gate_check() -> dict:
     # ── C2: Market Holiday Check ─────────────────────────────────────────────
     holiday_status, holiday_name, _calendar = _check_market_holiday(target_str, target_date.year)
 
-    if holiday_status == "unknown":
-        reason = (
-            f"BLOCK: Holiday calendar unknown for {target_date.year}. "
-            f"NSE holiday API unreachable AND market_holidays cache is empty. "
-            f"Refusing to run — risk of executing on an actual holiday."
-        )
-        log.append({"condition": "C2 Holiday", "status": "FAIL", "detail": reason})
-        print(f"🛑 C2 FAIL: {reason}")
-        return {"run": False, "reason": reason, "target_date": target_date,
-                "bse_available": False, "log": log}
-
     if holiday_status == "holiday":
         reason = f"SKIP: {target_str} is a market holiday ({holiday_name})."
         log.append({"condition": "C2 Holiday", "status": "FAIL", "detail": reason})
@@ -155,26 +155,41 @@ def gate_check() -> dict:
         return {"run": False, "reason": reason, "target_date": target_date,
                 "bse_available": False, "log": log}
 
-    log.append({"condition": "C2 Holiday", "status": "PASS",
-                "detail": f"{target_str} is not a holiday."})
-    print("✅ C2 PASS: Not a market holiday.")
+    if holiday_status == "unknown":
+        # v17.25.1: no calendar for this year yet (first runs of January). NSE
+        # publishes a price file only for days the market was open, so C3 decides.
+        log.append({"condition": "C2 Holiday", "status": "UNKNOWN",
+                    "detail": f"No holiday calendar for {target_date.year}; the price file decides."})
+        print(f"⚠️  C2: no holiday calendar for {target_date.year} — NSE's price file (C3) decides.")
+    else:
+        log.append({"condition": "C2 Holiday", "status": "PASS",
+                    "detail": f"{target_str} is not a holiday."})
+        print("✅ C2 PASS: Not a market holiday.")
 
     # ── C3: NSE Bhav Copy File Availability ──────────────────────────────────
     nse_url = _build_nse_bhav_url(target_date)
     print(f"   C3 Checking NSE: {nse_url}")
-    nse_ok = _http_head_ok(nse_url)
+    import time
+    state, detail = "refused", ""
+    for _wait in C3_WAITS:
+        if _wait:
+            print(f"   C3 {detail}. Next try in {_wait} seconds...")
+            time.sleep(_wait)
+        state, detail = _nse_file_state(nse_url)
+        if state == "available":
+            break
 
-    if not nse_ok:
-        # Single retry — at 04:30 IST the file should always be there
-        print("   C3 NSE not responding. Retrying once in 30 seconds...")
-        import time; time.sleep(30)
-        nse_ok = _http_head_ok(nse_url)
-
-    if not nse_ok:
-        reason = f"SKIP: NSE Bhav Copy not available for {target_str}. URL returned non-200."
+    if state != "available":
+        # No calendar and no file: most likely a holiday, nothing to try again.
+        closed = holiday_status == "unknown" and state == "missing"
+        why = ("The market was most likely closed: NSE has no such file" if closed
+               else "NSE has no such file" if state == "missing"
+               else "NSE did not let this machine download it")
+        reason = (f"SKIP: NSE Bhav Copy not available for {target_str}. "
+                  f"{why} ({detail}, {len(C3_WAITS)} tries).")
         log.append({"condition": "C3 NSE File", "status": "FAIL", "detail": reason})
         print(f"🛑 C3 FAIL: {reason}")
-        return {"run": False, "reason": reason, "target_date": target_date,
+        return {"run": False, "retry": not closed, "reason": reason, "target_date": target_date,
                 "bse_available": False, "log": log}
     log.append({"condition": "C3 NSE File", "status": "PASS", "detail": nse_url})
     print("✅ C3 PASS: NSE Bhav Copy confirmed available.")

@@ -13,10 +13,19 @@ on:
           master_funnel.py instead (v17.21).
         required: false
         default: ''
+      retry:
+        description: Set by the workflow itself when it tries again. Leave as it is.
+        required: false
+        default: '0'
 
 permissions:
   contents: read
   actions: write
+
+# v17.25.1: one run at a time, so two runs never write the database over each other.
+concurrency:
+  group: daily-pipeline
+  cancel-in-progress: false
 
 jobs:
   run-analyser:
@@ -144,7 +153,13 @@ jobs:
           USER_EMAIL_ID:         ${{ secrets.USER_EMAIL_ID }}
           TWILIO_ACCOUNT_SID:    ${{ secrets.TWILIO_ACCOUNT_SID }}
           TWILIO_AUTH_TOKEN:     ${{ secrets.TWILIO_AUTH_TOKEN }}
-        run: python master_funnel.py || true
+          RETRY:                 ${{ github.event.inputs.retry }}
+        run: |
+          case "$RETRY" in 1) LEFT=1 ;; 2) LEFT=0 ;; *) LEFT=2 ;; esac
+          export RETRIES_LEFT=$LEFT
+          rm -f run_status.txt
+          python master_funnel.py || true
+          [ -s run_status.txt ] || echo "ERROR" > run_status.txt
 
       # Delete old artifact via GitHub REST API — no external action needed.
       # Uses the built-in GITHUB_TOKEN (actions: write permission already set above).
@@ -191,3 +206,25 @@ jobs:
           else
             echo "No market_data.db present after pipeline run"
           fi
+
+      # v17.25.1: NSE sometimes refuses one GitHub machine and serves the next.
+      # A new run gets a new machine; at most two, and never with a reset.
+      - name: Try again on another machine if NSE's file could not be had
+        if: always() && hashFiles('run_status.txt') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY:    ${{ github.event.inputs.retry }}
+          REPO:     ${{ github.repository }}
+          REF:      ${{ github.ref_name }}
+        run: |
+          [ "$(head -1 run_status.txt)" = "NO_DATA" ] || exit 0
+          case "$RETRY" in 1) NEXT=2 ;; 2) echo "Three machines tried, no more."; exit 0 ;; *) NEXT=1 ;; esac
+          gh workflow run market_run.yml --repo "$REPO" --ref "$REF" -f retry="$NEXT"
+
+      # Green = report sent, or the market was closed. Everything else is red.
+      - name: Say how the run ended
+        if: always()
+        run: |
+          STATUS=$(head -1 run_status.txt 2>/dev/null || echo ERROR)
+          { echo "### Pipeline: $STATUS"; tail -n +2 run_status.txt 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY"
+          case "$STATUS" in OK|CLOSED) ;; *) echo "::error::Pipeline ended with $STATUS - no report"; exit 1 ;; esac

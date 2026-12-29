@@ -120,6 +120,7 @@ def send_analysis_email(
     error_msg: str = None,
     attachments: list = None,
     note: str = "",
+    no_data: bool = False,
 ) -> None:
     """
     SECTION 12E: Email Delivery.
@@ -167,7 +168,8 @@ def send_analysis_email(
             f"Pipeline skipped\n"
             f"─────────────────\n"
             f"{clean_reason}\n\n"
-            f"System status:    OK — no action needed.\n"
+            + ("System status:    NO REPORT TODAY — start the workflow by hand later.\n"
+               if no_data else "System status:    OK — no action needed.\n") +
             f"Next scheduled:   next trading day (cron 04:30 IST; GitHub usually starts it later)."
         )
 

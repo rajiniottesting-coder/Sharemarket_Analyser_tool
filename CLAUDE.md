@@ -1,5 +1,5 @@
 # CLAUDE.md — NSE/BSE Stock Analyser Tool
-## AI Context File · v17.25 · December 2026
+## AI Context File · v17.25.1 · December 2026
 
 This file gives Claude (or any AI assistant) the project context needed to understand, debug or extend this codebase. **Read it first** before making any change.
 
@@ -45,7 +45,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above
 ├── reset_performance_tracking.py Guarded wipe of the 3 outcome tables (workflow manual-dispatch only;
 │                                 since v17.21 bump GOLD_RULE_VERSION instead for a rule change)
-├── test_v13_v14_consolidated.py  Regression suite — 126 guards, all green on Linux and in the Windows-like run (v17.25)
+├── test_v13_v14_consolidated.py  Regression suite — 127 guards, all green on Linux and in the Windows-like run (v17.25.1)
 │                                 (the deep ScoringEngine suite test_v11.0.2_full_withdummies.py lives in
 │                                  git history at 088cf23 — its stale repo copy was removed in v17.22.1; §20)
 ├── test_run.py · test_yfinance.py    Manual helpers (not part of the suite)
@@ -57,7 +57,7 @@ Sharemarket_Analyser_tool/
 │   └── README_NSE_SNAPSHOT.md    Guide for the local fetch (fetch_nse_now.bat)
 ├── ingestion/
 │   ├── orchestrator.py           Gate check C1–C5 → "GATE APPROVED"
-│   ├── holiday_calendar.py       NSE holiday-master fetch + DB cache (fail-closed)
+│   ├── holiday_calendar.py       NSE holiday-master fetch + DB cache
 │   ├── trading_day_calendar.py   Exact trading-day arithmetic (v15.3); missing_trading_days for gap-fill (v17.22.2)
 │   ├── harvester.py              NSE bhav / delivery / SME / F&O downloaders
 │   ├── reconciler.py             NSE+BSE merge on ISIN; sets df.attrs["dual_match_method"]; allowlist fallback
@@ -117,7 +117,7 @@ Sharemarket_Analyser_tool/
 ├── utils/bse_diagnosis.py · utils/chat_interface.py   Diagnostics / local REPL
 ├── scripts/seed_holidays.py
 └── .github/workflows/
-    ├── market_run.yml            Daily pipeline (12 steps — see §13)
+    ├── market_run.yml            Daily pipeline (14 steps — see §13)
     ├── replay.yml                v17.21 manual: download the DB artifact, run backtest/replay_picks.py, upload "replay-results"
     │                             (v17.22: optional split_date input; inputs passed via env)
     └── keep_alive.yml            Wed + Sun 10:00 UTC timestamp commit (resets GitHub's 60-day inactivity clock)
@@ -163,10 +163,11 @@ Outcome tables (`gold_recommendations`, `gold_outcomes`, `gold_continuation`) ar
 ```
 Startup       initialize_v7_tables · defensive schema init (v10.5)
 Section 12B   Gate check (ingestion.orchestrator.gate_check)
-                C1 weekday · C2 NSE holiday (fail-closed) · C3 NSE bhav HEAD (+1 retry)
+                C1 weekday · C2 NSE holiday (no calendar → C3 decides) · C3 NSE bhav, 3 looks, HEAD then GET (v17.25.1)
                 C4 BSE — never blocks · C5 watchlist — skipped
                 → "GATE APPROVED" / "Gate passed. Processing trading day: …"
-                fail → skip email + return
+                fail → run_status.txt (CLOSED / NO_DATA) + skip email + return; NO_DATA → the workflow starts a new run
+                on another machine, at most two, and only the last one mails (v17.25.1)
 Section 1     Harvest NSE bhav + delivery, BSE bhav (bse pkg → cloudscraper → curl_cffi), SME, F&O
               C5 data integrity: NSE frame present and ≥ 500 rows, else skip email + return
 Section 3J/K  Bulk deals + SAST insider trades
@@ -595,7 +596,7 @@ Old formula had `c > st_up = BUY` which was inverted → always NEUTRAL. Fixed.
 ## 11. INGESTION & EXTERNAL DATA
 
 ### Gate check — `ingestion/orchestrator.py::gate_check`
-C1 weekday · C2 NSE holiday (three-state; unknown calendar = fail-closed) · C3 NSE bhav HEAD with one 30-second retry · C4 BSE — always PASS (download attempted at runtime) · C5 — skipped (no watchlist requirement). Prints `✅ GATE APPROVED: Processing data for …`; master_funnel then prints `✅ Gate passed. Processing trading day: …`. The real data-integrity check (`check_data_integrity`, NSE frame ≥ 500 rows) runs after the download.
+C1 weekday · C2 NSE holiday (three-state; with an unknown calendar the price file decides, v17.25.1) · C3 NSE bhav: HEAD then GET, 3 looks within a minute; 404 = missing, anything else = refused · C4 BSE — always PASS (download attempted at runtime) · C5 — skipped (no watchlist requirement). Prints `✅ GATE APPROVED: Processing data for …`; master_funnel then prints `✅ Gate passed. Processing trading day: …`. The real data-integrity check (`check_data_integrity`, NSE frame ≥ 500 rows) runs after the download.
 
 ### BSE downloads
 One `bse` package client per run; `_bse_bhav()` cascades `bse` → `cloudscraper` → `curl_cffi` (v12.0). BSE-down days fall back to NSE-only mode. Known gap: on every run in the logs checked (28-Aug, 16-Sep, 24-Sep, 22-Oct-2026) the BSE delivery file is missing (`BSE-Deliv ⚠️`) and `download_bse_sme_bhavcopy` fails with "File is not a zip file" (the SME stream is skipped). Dual-listed stocks use NSE delivery %; BSE-only stocks get delivery 0 (the reconciler fills missing values with 0) and Stage 1 V3 drops them — see §16 and §20.
@@ -635,8 +636,8 @@ Google News RSS, up to 15 headlines from the last 14 days (`NEWS_MAX_HEADLINES`,
 
 ## 13. INFRASTRUCTURE
 
-### `.github/workflows/market_run.yml` (12 steps)
-`0 23 * * 1-5` + `workflow_dispatch` (input `reset_performance`). Steps: Checkout · Python 3.11 · Install deps · **Restore LLM reply cache** (`downloads/ai_cache`: cards + news, key per run and attempt) · **Restore `market_data.db`** (`dawidd6/action-download-artifact@v6`, `if_no_artifact_found: ignore`) · Show DB state · **Auto-backfill** (`backfill_history.py 400` when `daily_prices` < 50,000 rows) · **v17.3 performance reset** (only when the input equals `RESET-PERFORMANCE`; dry run then `--commit --confirm`) · **Execute `python master_funnel.py || true`** · Delete previous DB artifact (REST API with `GITHUB_TOKEN`) · Upload `market-data-db` (30-day retention, `overwrite: true`) · Show DB state after. The v12.1 allowlist-wipe and v16.5 KOVAI steps were removed in v17.17.
+### `.github/workflows/market_run.yml` (14 steps)
+`0 23 * * 1-5` + `workflow_dispatch` (input `reset_performance`). Steps: Checkout · Python 3.11 · Install deps · **Restore LLM reply cache** (`downloads/ai_cache`: cards + news, key per run and attempt) · **Restore `market_data.db`** (`dawidd6/action-download-artifact@v6`, `if_no_artifact_found: ignore`) · Show DB state · **Auto-backfill** (`backfill_history.py 400` when `daily_prices` < 50,000 rows) · **v17.3 performance reset** (only when the input equals `RESET-PERFORMANCE`; dry run then `--commit --confirm`) · **Execute `python master_funnel.py || true`** · Delete previous DB artifact (REST API with `GITHUB_TOKEN`) · Upload `market-data-db` (30-day retention, `overwrite: true`) · Show DB state after · **Try again on another machine** (v17.25.1, only on NO_DATA) · **Say how the run ended** (v17.25.1: red unless OK or CLOSED; one line in the run summary). One run at a time (`concurrency`). The v12.1 allowlist-wipe and v16.5 KOVAI steps were removed in v17.17.
 
 ### `replay.yml` (v17.21, manual)
 `workflow_dispatch` (inputs `exit_mode` logged | uniform, `split_date` YYYY-MM-DD optional — v17.22; both passed to the script through env and the date validated). Checkout · Python 3.11 · deps · download `market-data-db` from `market_run.yml` (`if_no_artifact_found: fail`) · `backtest/replay_picks.py` · upload `replay-results` (CSV + summary, 30 days). Never uploads or changes the DB. Results download from GitHub's file storage (not reachable from Claude's environment), so the owner downloads the two zips and attaches them.
@@ -1091,7 +1092,7 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 - [x] **NSE snapshot refreshed (28-Dec-2026).** 340 pledge + 468 shareholding rows on `main` (dc14112), usable until 11-Jan-2027. The fetches of 21-Dec and 28-Dec had been committed on the laptop but not pushed.
 - [x] **LLM calls on re-runs → v17.22.3.** The 25-Nov dashboard has a Key Catalyst or Primary Risk line — written only from a news LLM reply — on 69 of its 91 stocks, so that run made at least 69 news calls, and any re-run repeated all of them (news had no cache). The card cache (14 stocks, ~4 calls) missed on any change to one stock, on a re-run after 00:00 UTC and on every "Re-run jobs" attempt. v17.22.3 caches both per stock.
 - [x] v17.21 restatement: the 23-Nov Performance sheet shows SUNTV as T1_HIT at the Target, +10.5 % (19-Oct: T2_HIT +14.2 %); its date is now 29-Sep after the v17.22 re-dating.
-- [ ] `market_run.yml` runs `python master_funnel.py || true`, so a gate skip and a crash both show a green step — the 24-Nov 32-second run could only be read from its duration. Consider surfacing the pipeline's own result in the step summary (owner decision; artifact upload must still run).
+- [x] A run without a report showed green (`|| true`) — v17.25.1 ends it red and names the outcome; the database is still saved first.
 - [ ] DEEP VALUE rule once 30 picks dated from 23-Nov-2026 have closed: keep it out, or bring it back (workflow Gold_Pick_Replay, period comparison).
 - [ ] Measurement gaps found 23-Nov-2026: (costs, split guard and Nifty comparison done in v17.25) bars lost before v17.22 not re-downloaded, entry assumed at the pick-date close (a real order fills at the next open).
 
@@ -1126,12 +1127,12 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 git pull origin main --rebase      # keep-alive bot and the weekly NSE snapshot commit to main
 git checkout -b fix/vXX-description
 # replace files
-python test_v13_v14_consolidated.py     # expect ALL green (126/126 at v17.25)
+python test_v13_v14_consolidated.py     # expect ALL green (127/127 at v17.25.1)
 git add <files> && git commit -m "..." && git push -u origin fix/vXX-description
 # PR → green check → merge
 ```
 
-**Test suite.** `test_v13_v14_consolidated.py` — 126 guards in 6 groups (v13_R1, v13_R2, v13_REG, v13_R3, v14_0, v14_1); run from the repo root; ~15 s. Since v17.19 every test reads sources relative to the repo, and since v17.19.1 scratch DBs / workbooks go to the OS temp dir (`tempfile.gettempdir()`, unique names, best-effort deletes) instead of `/tmp`, so the suite runs the same on Windows and Linux and a failure is always real (before v17.19, 4–7 "expected" sandbox-path failures hid a genuine G9 regression from v17.7 to v17.18; before v17.19.1, 29 DB-backed tests failed on Windows). G45 rejects any `/tmp` or `/home/` string literal in the project's .py files. G46 (v17.20) checks every Gold gate on both sides of its threshold and that an empty Gold sheet is explained in the log. G47 (v17.20.1) checks that a partial NSE fetch keeps a usable previous snapshot (exit 3) and still writes over a stale or missing one. G48–G54 (v17.21): single Target + gap fills + restatement, shadow stop, Performance metrics, sizing + held levels, report display, rule_version, replay tool — each was mutation-checked (every reverted fix makes its guard fail; run mutants with bytecode caching off, since a same-size edit can survive in a stale .pyc). G55–G57 (v17.22): price bars under the trading date + one-time repair + outcome re-check (15 mutants), DEEP VALUE probation display-only + decision rule + forward test (12), replay one-position-per-stock + R + p + R4 n/a + R5 + workflow env inputs (10) — 37 mutants, all killed. G58 (v17.22.2) runs master_funnel's real Section 1.2–1.5 code with stubbed downloads (10 mutants); G59 checks the probation evidence keeps its decision-time line and adds the re-check on both sheets (5) — 15 mutants, all killed. G60 (v17.22.3) runs the real news enrichment and card code with only the HTTP layer stubbed and counts the calls that reach it: re-runs make none, a changed stock costs one, failures are not stored, the trading date and the workflow's run attempt are wired (18 mutants, all killed). G61 (v17.22.4) runs master_funnel's real snapshot → tracker → held-levels block on a temp DB with the real tracker (a position it closes keeps today's levels and the closed-in-this-run rationale; the old order reproduces the 25-Nov bug), and checks that the Delivery Preview shows the subject the real `send_analysis_email()` sets, in the India date (12 mutants incl. the old order and the old code, all killed). G62 (v17.22.5) runs the real news enrichment (HTTP stubbed), snapshot loader, `_compute_all_indicators` on a temp DB and Stage 3 (DB helpers stubbed): every not-informed reason listed and the counts add up, failed calls counted and named, ETF rows not sent, `quiet` silent, the stored-symbol count from the DB, no empty verdict count, and the workflow's `PYTHONUNBUFFERED` (12 mutants and the old code, all killed). Needs `pip install -r requirements.txt` (several tests import `pytz` / `yfinance`).
+**Test suite.** `test_v13_v14_consolidated.py` — 127 guards in 6 groups (v13_R1, v13_R2, v13_REG, v13_R3, v14_0, v14_1); run from the repo root; ~15 s. Since v17.19 every test reads sources relative to the repo, and since v17.19.1 scratch DBs / workbooks go to the OS temp dir (`tempfile.gettempdir()`, unique names, best-effort deletes) instead of `/tmp`, so the suite runs the same on Windows and Linux and a failure is always real (before v17.19, 4–7 "expected" sandbox-path failures hid a genuine G9 regression from v17.7 to v17.18; before v17.19.1, 29 DB-backed tests failed on Windows). G45 rejects any `/tmp` or `/home/` string literal in the project's .py files. G46 (v17.20) checks every Gold gate on both sides of its threshold and that an empty Gold sheet is explained in the log. G47 (v17.20.1) checks that a partial NSE fetch keeps a usable previous snapshot (exit 3) and still writes over a stale or missing one. G48–G54 (v17.21): single Target + gap fills + restatement, shadow stop, Performance metrics, sizing + held levels, report display, rule_version, replay tool — each was mutation-checked (every reverted fix makes its guard fail; run mutants with bytecode caching off, since a same-size edit can survive in a stale .pyc). G55–G57 (v17.22): price bars under the trading date + one-time repair + outcome re-check (15 mutants), DEEP VALUE probation display-only + decision rule + forward test (12), replay one-position-per-stock + R + p + R4 n/a + R5 + workflow env inputs (10) — 37 mutants, all killed. G58 (v17.22.2) runs master_funnel's real Section 1.2–1.5 code with stubbed downloads (10 mutants); G59 checks the probation evidence keeps its decision-time line and adds the re-check on both sheets (5) — 15 mutants, all killed. G60 (v17.22.3) runs the real news enrichment and card code with only the HTTP layer stubbed and counts the calls that reach it: re-runs make none, a changed stock costs one, failures are not stored, the trading date and the workflow's run attempt are wired (18 mutants, all killed). G61 (v17.22.4) runs master_funnel's real snapshot → tracker → held-levels block on a temp DB with the real tracker (a position it closes keeps today's levels and the closed-in-this-run rationale; the old order reproduces the 25-Nov bug), and checks that the Delivery Preview shows the subject the real `send_analysis_email()` sets, in the India date (12 mutants incl. the old order and the old code, all killed). G62 (v17.22.5) runs the real news enrichment (HTTP stubbed), snapshot loader, `_compute_all_indicators` on a temp DB and Stage 3 (DB helpers stubbed): every not-informed reason listed and the counts add up, failed calls counted and named, ETF rows not sent, `quiet` silent, the stored-symbol count from the DB, no empty verdict count, and the workflow's `PYTHONUNBUFFERED` (12 mutants and the old code, all killed). Needs `pip install -r requirements.txt` (several tests import `pytz` / `yfinance`).
 
 **Hard lessons — do not repeat.**
 1. **Tests must be bidirectional.** Reintroduce the bug, confirm the test fails, restore, confirm it passes (G35 once passed while the bug shipped; G40's first draft too).
@@ -1150,6 +1151,14 @@ git add <files> && git commit -m "..." && git push -u origin fix/vXX-description
 # PART B — VERSION HISTORY (newest first)
 
 Entries from v17.3 downwards are preserved as written at the time. Where they describe behaviour that later changed, Part A is authoritative.
+
+### v17.25.1 — One refused machine does not cost the day · 29 Dec 2026
+
+**Why.** The owner's first manual run of v17.25 (52492265591) stopped after 32 s without a report; the same command three minutes later (52492714399) ran in full. 32 s is the length of the NSE file check failing twice 30 s apart, as on 24-Nov (inferred from the timing: run logs cannot be read from Claude's environment). NSE's file was there: it was downloaded at 04:34 and 08:43 UTC the same day by other GitHub machines. The run showed green, and the mail said "OK — no action needed". Found while reading the gate: with no holiday calendar for a new year every run stopped, so 1-Jan-2027 depended on one NSE call.
+
+**Change.** C3 looks three times, HEAD then GET, and tells "no such file" from "refused". A run that cannot get the file (C3 or C5) ends as NO_DATA and the workflow starts a new run on another machine, at most two; only the last one mails, and says NO REPORT TODAY. No calendar → the price file decides, because NSE publishes none for a closed day. `run_status.txt` → OK / CLOSED / NO_DATA / ERROR; everything but OK and CLOSED is red. One run at a time. Scores, gates, picks and `GOLD_RULE_VERSION` unchanged.
+
+**Verification.** G75 (gate with a stubbed network, mails, and the workflow's own shell with a stand-in `gh`). Not verified: a real refusal on Actions.
 
 ### v17.25 — Splits are not crashes; 40 % fair-value limit; the Performance sheet starts again · 29 Dec 2026
 
@@ -4478,4 +4487,4 @@ v17.3 does not improve returns and should not be read as if it does. What it cha
 
 ---
 
-*Last updated: 29 December 2026 · v17.25 · Maintained by: Rajkumar + Claude (Anthropic) working sessions*
+*Last updated: 29 December 2026 · v17.25.1 · Maintained by: Rajkumar + Claude (Anthropic) working sessions*

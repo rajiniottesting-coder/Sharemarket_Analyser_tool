@@ -1,10 +1,10 @@
 # NSE / BSE Stock Analyser
 
-[![Tests](https://img.shields.io/badge/regression%20tests-126-brightgreen)](./test_v13_v14_consolidated.py)
+[![Tests](https://img.shields.io/badge/regression%20tests-127-brightgreen)](./test_v13_v14_consolidated.py)
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Pipeline](https://img.shields.io/badge/pipeline-daily%20cron-orange)](./.github/workflows/market_run.yml)
-[![Version](https://img.shields.io/badge/version-v17.25-informational)](#version-history)
+[![Version](https://img.shields.io/badge/version-v17.25.1-informational)](#version-history)
 
 > **Fully automated · Daily pre-market intelligence for Indian equities**
 > ~5,200 NSE/BSE stocks → scored Excel dashboard with regime-gated Gold picks → your inbox every trading morning.
@@ -49,7 +49,7 @@ Single-user personal research tool. No UI, no server to manage. Runs on GitHub A
 - **AI investor cards** — narrative cards for Gold picks and currently-held positions only, cached per stock for the trading date, so a re-run pays only for stocks that have no card yet.
 - **LLM reply cache** — news-sentiment replies are stored per exact headline set (v17.22.3), so a re-run sends no headline set to the LLM twice.
 - **Forensic guards** — pledge > 20 %, Altman Z < 1.81 or Beneish M > −1.78 suppress spike alerts; Altman Z, BS Health, pledge and earnings quality are also Gold gates; Piotroski F /9 (approximated from free data) feeds the safety sub-score.
-- **Gate-checked execution** — weekday, NSE holiday calendar (fail-closed) and NSE bhav availability are checked before anything runs; the downloaded data must then pass an integrity check, and missed trading days — even a single one, NSE holidays excluded (v17.22.2) — are gap-filled before analysis.
+- **Gate-checked execution** — weekday, NSE holiday calendar and NSE bhav availability are checked before anything runs; the downloaded data must then pass an integrity check, and missed trading days — even a single one, NSE holidays excluded (v17.22.2) — are gap-filled before analysis.
 
 ---
 
@@ -64,7 +64,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (the only way it runs; no schedule)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (126 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (127 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -258,7 +258,7 @@ Owner's laptop (by hand, on a weekday)             GitHub Actions (daily)
 ## Pipeline at a glance
 
 ```
-Gate check   C1 weekday · C2 NSE holiday (fail-closed) · C3 NSE bhav available
+Gate check   C1 weekday · C2 NSE holiday · C3 NSE bhav available
      │ pass → "GATE APPROVED"                 fail → skip email + halt
      ▼
 Section 1       Harvest — NSE bhav + delivery + BSE + SME + F&O
@@ -414,6 +414,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.25.1** | **One refused machine does not cost the day.** NSE sometimes refuses one GitHub machine and serves the next (24-Nov and 29-Dec-2026). The file check now looks three times, and if NSE still refuses, a new run starts by itself on another machine, at most two. A run without a report is red instead of green. A missing January holiday calendar no longer stops trading days. |
 | **v17.25** | **Splits are not crashes, a limit on fair value, and a fresh Performance sheet.** (1) A bonus or split used to look like a fall of 50–90 % and could trigger a false stop-loss. Ratios now come from NSE's own daily file; old prices, indicators and the levels of open picks are restated on the ex-date (102 stocks in a year on the real database). (2) Four rules were tested on past prices with pass marks fixed first: "buy above the pick day's high" and "stop to break-even" failed; "no pick before results" met the marks but its effect is practically zero, so it was left out; the 40 % limit on the margin of safety passed and is Gold condition 3. (3) The Performance sheet shows only picks since 29-Dec-2026, after 0.25 % costs and against the Nifty 50; earlier picks stay in the database, are still tracked, and *Gold_Pick_Replay* compares the two periods. Guards G72–G74. |
 | **v17.24.1** | **A used-up LLM budget is said, not hidden.** On 29-Dec-2026 the LLM key had no budget left: the run sent 115 requests in vain and showed NEUTRAL / NONE / NO as if the news had been read. The run now stops asking after the first such error, shows `—` for unread news, and says so on the Full Dashboard and at the top of the e-mail. Also: no 200-day average of 0 for new listings, promoter filings older than 200 days ignored, impossible FII % not shown. No scoring, gate or level changed. |
 | **v17.24** | **Three fixes from the December audit.** (1) Plain DEEP VALUE no longer enters Gold; such stocks are tracked apart as a comparison group and two Performance tables show whether the change helps. Open positions and history keep their dates and levels. (2) ETFs and fund units are recognised by ISIN (INF…) at Stage 1 instead of being removed after taking 8–9 of the 100 places; companies whose ticker or price looked like a fund are no longer dropped. (3) Ownership changes compare one source, one quarter apart: promoter from two NSE filings (it compared a filing with a Yahoo estimate), FII from two Yahoo figures 80–130 days apart; pledge direction no longer reads FALLING for every pledged stock. Promoter % shows the NSE filing. New picks carry rule version v17.24. Guards G68–G70. |
