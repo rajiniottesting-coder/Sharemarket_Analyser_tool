@@ -21,14 +21,17 @@ from reporting.tooltip_formatter import (
 )
 # DEEP VALUE: forward test (v17.22) and Gold gate + comparison group (v17.24)
 from analysis.deep_value_probation import (
-    change_verdict as _change_verdict,
-    since_change as _since_change,
-    PROBATION_MIN_CLOSED as _PROB_MIN_CLOSED,
-    PROBATION_SINCE as _PROB_SINCE,
-    forward_verdict as _prob_verdict,
     is_on_probation as _on_probation,
     probation_evidence_text as _prob_evidence,
-    r_multiple as _r_multiple,
+)
+from analysis import performance_window as _pw
+from analysis.performance_window import (
+    COST_PCT as _COST_PCT,
+    earlier_line as _earlier_line,
+    nifty_change as _nifty_change,
+    since_text as _since_text,
+    split_window as _split_window,
+    yardsticks as _yardsticks,
 )
 
 NAVY  = "1E293B";  WHITE = "FFFFFF";  LG = "F8FAFC"
@@ -1096,7 +1099,7 @@ GLOSSARY_DATA = [
     # v14.0: PERFORMANCE SHEET column entries
     # ──────────────────────────────────────────────────────────────────────
     ("PERFORMANCE","Total Tracked",
-     "Total Gold-sheet picks ever logged to gold_recommendations. Counts every stock that has cleared the Gold filter at least once (the DEEP VALUE comparison group is not counted). "
+     "Gold picks logged since the date in the sheet's title (the DEEP VALUE comparison group is not counted). "
      "First-appearance rule: a stock is logged ONCE on its first Gold appearance; re-appearances are skipped until the original recommendation closes "
      "(Target hit, stop or trailing stop hit, or horizon expiry). This prevents the same stock from inflating sample size with correlated outcomes.","🎯 Performance"),
     ("PERFORMANCE","Closed",
@@ -1156,16 +1159,16 @@ GLOSSARY_DATA = [
     ("PERFORMANCE","Approaching Expiry Warning",
      "⚠ flag (last column of Open Positions table) and pale-yellow row highlight when Days Left ≤ 14. Surfaces positions nearing the hard cutoff so you can decide whether to manually exit at current P&L or accept the EXPIRED outcome. "
      "End-of-table summary line counts how many positions are approaching expiry — useful at-a-glance metric for daily review.","🎯 Performance"),
-    ("PERFORMANCE","DID THE v17.24 CHANGES HELP?",
-     "Gold picks logged before v17.24 against those logged since. v17.24 left plain DEEP VALUE out of Gold, kept ETFs out of the top 100 and corrected the "
-     "promoter / FII / pledge changes. Compare 'Since v17.24 — Gold picks' with 'Before v17.24 — without DEEP VALUE': against 'all Gold picks' the success rate "
-     "rises just because the weakest group is no longer in it. No result is stated before 30 new Gold picks have closed. Won = closed above the entry price.","🎯 Performance"),
-    ("PERFORMANCE","DEEP VALUE vs GOLD (forward test)",
-     "Replays of the picks since July 2026 found that Gold picks labelled plain DEEP VALUE (margin of safety > 25 % with no early-entry signal) lost money while the others made money "
-     "(28-Dec-2026: 42 closed, 29 % won, −14.8 R against 21 closed, 67 % won, +0.53 R each). Since v17.24 such stocks are not Gold picks. Stocks that pass the other 15 conditions are still "
-     "tracked with the same levels as a comparison group: no allocation, no AI note, not in any count of this sheet. The table compares them with all other picks logged from 23-Nov-2026. "
-     "Rule fixed in advance: once 30 have closed (at least 5 in each group), DEEP VALUE average R below 0 and below the others → it stays out; average R ≥ the others → it comes back; "
-     "anything else → another 30 closes.","🎯 Performance"),
+    ("PERFORMANCE","Picks shown on this sheet",
+     "The sheet counts only picks made since the date in its title. Earlier picks were made under older rules; they stay in the database, are tracked to their end, and are "
+     "set against the new ones by the 'Gold_Pick_Replay' workflow on GitHub (section 'Earlier picks and picks since the restart').","🎯 Performance"),
+    ("PERFORMANCE","AFTER COSTS AND AGAINST THE NIFTY",
+     "Average result per pick after 0.25 % trading costs (securities transaction tax, stamp duty, exchange fees, GST, depository charge; price slippage is not in it), next to the change of the "
+     "Nifty 50 between the same two dates. 'Better Than Nifty' above 0 means the picks earned more than simply holding the index. '—' when the Nifty history could not be loaded.","🎯 Performance"),
+    ("PERFORMANCE","Splits and bonuses",
+     "On the ex-date of a split or bonus the price drops because there are more shares, not because value was lost. Prices before that date are restated in the new share unit "
+     "(a 2:1 bonus divides them by 3), and so are the entry, stop and Target of a pick made before it. Percentages do not change. If a sharp fall cannot be explained yet, "
+     "the pick is not closed on that day's run.","🎯 Performance"),
     ("PERFORMANCE","R (risk multiple)",
      "Result of a pick in units of the risk taken: (exit price − entry) ÷ (entry − original stop). −1 R = stopped out at the stop (a gap through the stop is worse than −1 R); "
      "+1.5 R = a Target 1.5 × the stop distance away. The risk-parity sizing risks about 1 % of capital per R, so R compares picks with wide and narrow stops fairly "
@@ -1981,7 +1984,7 @@ class ExcelGeneratorV6:
             c=ws.cell(rn,1,
                 f"  🧪 Left out today because the label is plain DEEP VALUE (they passed the other "
                 f"15 conditions): {', '.join(str(x) for x in cdf['symbol'])}. Not recommended; tracked "
-                f"only to check this rule (Performance sheet).  {_prob_evidence()}.")
+                f"only to check this rule.  {_prob_evidence()}.")
             c.fill=_f("F1EFE8"); c.font=_ft(False,"44403C",9,True); c.alignment=_al("left","center",True)
             ws.row_dimensions[rn].height=42
             rn += 1
@@ -2396,8 +2399,11 @@ class ExcelGeneratorV6:
             # VALUE comparison group appears in the two comparison tables only.
             _df_all = (_df_every[_df_every["track_group"].fillna("") != "CONTROL"].copy()
                        if "track_group" in _df_every.columns else _df_every)
+            # v17.25: only picks made since PERFORMANCE_SINCE. Earlier ones stay
+            # in the database; backtest/compare_periods.py compares the two.
+            _df_all, _df_earlier = _split_window(_df_all)
         except Exception as _pe:
-            _df_all = _df_every = pd.DataFrame()
+            _df_all = _df_every = _df_earlier = pd.DataFrame()
             print(f"   ⚠️  Performance sheet — DB read failed: {_pe}")
 
         # ── Column widths (v17.1) ─────────────────────────────────────────
@@ -2439,15 +2445,20 @@ class ExcelGeneratorV6:
         ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=10)
         ws.row_dimensions[1].height = 26
         c = ws.cell(1,1,
-            f"🎯 GOLD-PICK PERFORMANCE TRACKER  ·  Outcome stats since launch  ·  Generated {self.run_time}")
+            f"🎯 GOLD-PICK PERFORMANCE TRACKER  ·  Picks since {_since_text()}  ·  Generated {self.run_time}")
         c.fill = _f(NAVY); c.font = _ft(True,WHITE,12); c.alignment = _al()
+        _earlier = _earlier_line(_df_earlier)
+        if _earlier:
+            ws.merge_cells(start_row=2,start_column=1,end_row=2,end_column=10)
+            c = ws.cell(2,1,_earlier)
+            c.font = _ft(False,"6B7280",9,True); c.alignment = _al("left")
 
         # If table is empty (first run, no data yet)
         if _df_all.empty:
             ws.merge_cells(start_row=3,start_column=1,end_row=3,end_column=10)
             c = ws.cell(3,1,
-                "📋 No Gold-pick history yet — tracking starts the first time a stock makes the Gold sheet. "
-                "Run the daily pipeline + track_outcomes.py for at least 30 days to see meaningful stats.")
+                f"📋 No Gold pick since {_since_text()} yet. The figures start with the first one; "
+                "read them as a trend only after about 30 closed picks.")
             c.fill = _f("FEF3C7"); c.font = _ft(False,NAVY,10,True); c.alignment = _al("left","center",True)
             ws.row_dimensions[3].height = 36
             return
@@ -2640,12 +2651,14 @@ class ExcelGeneratorV6:
                 _closed["_rule_version"] = _rv(_closed["rule_version"])
                 next_row = _build_breakdown_table(next_row, "BY RULE VERSION", "_rule_version")
 
-        # ── v17.24: did the change help? + DEEP VALUE vs Gold (v17.22 rule) ──
+        # ── v17.25: after costs, and against the Nifty 50 ─────────────────
+        # (The before/since and DEEP VALUE comparisons read old picks; they are
+        # in backtest/compare_periods.py now.)
+        _nifty = (self.market_stats or {}).get("nifty_returns")
         try:
-            next_row = self._change_block(ws, next_row, _df_every)
-            next_row = self._probation_block(ws, next_row, _df_every)
+            next_row = self._yardstick_block(ws, next_row, _df_all, _nifty)
         except Exception as _pbe:
-            print(f"   ⚠️  Performance — probation block skipped (non-fatal): {_pbe}")
+            print(f"   ⚠️  Performance — costs / Nifty block skipped (non-fatal): {_pbe}")
 
         # ── Section 4: CLOSED POSITIONS (v14.5) ───────────────────────────
         # Chronological detail log of every closed pick (SL_HIT/T1_HIT/T2_HIT/
@@ -2689,7 +2702,8 @@ class ExcelGeneratorV6:
                        # kept because Excel cannot pivot on a raw float, and it
                        # uses the identical _bucket_score() the breakdown uses,
                        # so the two can never disagree.
-                       ("Score Band",13),("Archetype",20),("Sector",22)]
+                       ("Score Band",13),("Archetype",20),("Sector",22),
+                       ("After Costs %",14),("Nifty %",11)]      # v17.25
         for ci,(h,w) in enumerate(closed_cols, 1):
             cc = ws.cell(next_row, ci, h)
             cc.fill = _f(NAVY); cc.font = _ft(True, WHITE, 9); cc.alignment = _al()
@@ -2766,7 +2780,10 @@ class ExcelGeneratorV6:
                     str(row_c.get("_score_band", "—") or "—"),
                     str(row_c.get("quick_pick_label", "—") or "—"),
                     str(row_c.get("sector", "—") or "—"),
+                    f"{_pnl_realised - _COST_PCT:+.1f}%" if _pnl_str != "—" else "—",
                 ]
+                _nv = _nifty_change(_nifty, row_c.get("recommendation_date"), row_c.get("outcome_date"))
+                vals.append("—" if _nv is None else f"{_nv:+.1f}%")
                 for ci, v in enumerate(vals, 1):
                     cc = ws.cell(next_row, ci, v); cc.fill = _f(bg)
                     cc.font = _ft(False, NAVY, 9); cc.alignment = _al()
@@ -3162,7 +3179,7 @@ class ExcelGeneratorV6:
         # exactly as it did in v17.2.
         try:
             from database.data_bridge import get_continuation_stats
-            _cont_df = get_continuation_stats()
+            _cont_df, _ = _split_window(get_continuation_stats())   # v17.25
         except Exception as _ce:
             _cont_df = pd.DataFrame()
             print(f"   ⚠️  Continuation audit — DB read failed: {_ce}")
@@ -3296,7 +3313,7 @@ class ExcelGeneratorV6:
         # GRACEFUL: empty/missing shadow data → section does not render.
         try:
             from database.data_bridge import get_shadow_comparison
-            _shadow_df = get_shadow_comparison()
+            _shadow_df, _ = _split_window(get_shadow_comparison())   # v17.25
         except Exception as _se:
             _shadow_df = pd.DataFrame()
             print(f"   \u26a0\ufe0f  Shadow comparison — DB read failed: {_se}")
@@ -3400,7 +3417,7 @@ class ExcelGeneratorV6:
         #                         when latest_analysis_results not populated)
         try:
             from analysis.survivorship_audit import audit_open_positions, format_audit_line
-            _audit = audit_open_positions()
+            _audit = audit_open_positions(since=_pw.PERFORMANCE_SINCE)   # v17.25
             _audit_line = format_audit_line(_audit)
             _audit_status = _audit.get("audit_status", "UNKNOWN")
         except Exception as _e_audit:
@@ -3690,117 +3707,39 @@ class ExcelGeneratorV6:
             print(f"   ⚠️  _get_gold() failed — Gold treated as empty: {type(_ge).__name__}: {_ge}")
             return pd.DataFrame()
 
-    @staticmethod
-    def _tally(rows):
-        """{picks, closed, won, r} of get_outcome_stats rows. Won = closed above
-        the entry; R = P&L ÷ the original stop distance (v17.22)."""
-        st = {"picks": 0, "closed": 0, "won": 0, "r": []}
-        for row in rows:
-            st["picks"] += 1
-            if str(row.get("outcome_type", "")) not in {"SL_HIT", "TRAIL_SL", "T1_HIT",
-                                                        "T2_HIT", "T3_HIT", "EXPIRED"}:
-                continue
-            st["closed"] += 1
-            stop = row.get("original_stop_loss")
-            try:
-                stop = float(stop) if stop is not None and float(stop) > 0 else float(row.get("stop_loss") or 0)
-            except (TypeError, ValueError):
-                stop = 0.0
-            r = _r_multiple(row.get("cmp_at_recommendation"), stop, row.get("outcome_price"))
-            if r is not None:
-                st["r"].append(r)
-                st["won"] += int(r > 0)
-        return st
-
-    @classmethod
-    def probation_forward_stats(cls, df_all):
-        """v17.22: the DEEP VALUE forward test from the outcome table
-        (get_outcome_stats rows, comparison group included since v17.24). Picks
-        dated ≥ PROBATION_SINCE only.
-        Returns {"since", "groups": {name: {picks, closed, won, r: [...]}},
-        "verdict": forward_verdict(...)}."""
-        out = {"since": _PROB_SINCE, "groups": {}, "verdict": _prob_verdict([], [])}
-        if df_all is None or df_all.empty:
-            return out
-        d = df_all[df_all["recommendation_date"].astype(str).str[:10] >= _PROB_SINCE]
-        rows = d.to_dict("records")
-        dv = cls._tally(r for r in rows if _on_probation(r.get("quick_pick_label")))
-        ot = cls._tally(r for r in rows if not _on_probation(r.get("quick_pick_label")))
-        out["groups"] = {"DEEP VALUE": dv, "All other picks": ot}
-        out["verdict"] = _prob_verdict(dv["r"], ot["r"])
-        return out
-
-    @classmethod
-    def change_stats(cls, df_all):
-        """v17.24: Gold picks before and since the change (rule_version), and the
-        DEEP VALUE comparison group. (groups, verdict text)."""
-        rows = [] if df_all is None or df_all.empty else df_all.to_dict("records")
-        ctrl = [r for r in rows if str(r.get("track_group", "")) == "CONTROL"]
-        gold = [r for r in rows if str(r.get("track_group", "")) != "CONTROL"]
-        old = [r for r in gold if not _since_change(r.get("rule_version"))]
-        groups = {
-            "Before v17.24 — all Gold picks": cls._tally(old),
-            "Before v17.24 — without DEEP VALUE": cls._tally(
-                r for r in old if not _on_probation(r.get("quick_pick_label"))),
-            "Since v17.24 — Gold picks": cls._tally(r for r in gold if _since_change(r.get("rule_version"))),
-            "Since v17.24 — DEEP VALUE (not Gold)": cls._tally(ctrl)}
-        return groups, _change_verdict(groups["Before v17.24 — without DEEP VALUE"]["r"],
-                                       groups["Since v17.24 — Gold picks"]["r"])
-
-    def _comparison_table(self, ws, row, title, groups, note, height):
-        """Title bar, one row per group and a note line; returns the next row."""
+    def _yardstick_block(self, ws, row, df, nifty):
+        """v17.25: closed and open picks after costs and next to the Nifty 50."""
         self._perf_set_min_width(1, 40) if hasattr(self, "_perf_set_min_width") else None
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=10)
-        c = ws.cell(row, 1, title)
-        c.fill = _f("57534E"); c.font = _ft(True, WHITE, 11); c.alignment = _al("left")
+        c = ws.cell(row, 1, "💰  AFTER COSTS AND AGAINST THE NIFTY  ·  average per pick")
+        c.fill = _f("0F766E"); c.font = _ft(True, WHITE, 11); c.alignment = _al("left")
         ws.row_dimensions[row].height = 22
         row += 1
-        hdr = ["Group", "Picks", "Closed", "Won", "Win %", "Avg R", "Total R"]
+        hdr = ["Group", "Picks", "Avg P&L %", "After Costs %", "Won After Costs", "Avg R After Costs",
+               "Nifty Same Days %", "Better Than Nifty"]
         for ci, h in enumerate(hdr, 1):
             cc = ws.cell(row, ci, h)
-            cc.fill = _f("E7E5DE"); cc.font = _ft(True, NAVY, 9); cc.alignment = _al()
+            cc.fill = _f("CCFBF1"); cc.font = _ft(True, NAVY, 9); cc.alignment = _al()
         self._apply_col_tips(ws, row, hdr)
         row += 1
-        for name, st in groups.items():
-            rr = st["r"]
-            vals = [name, st["picks"], st["closed"], st["won"],
-                    f"{st['won'] / len(rr) * 100:.1f}%" if rr else "—",
-                    f"{sum(rr) / len(rr):+.2f}" if rr else "—",
-                    f"{sum(rr):+.1f}" if rr else "—"]
+        avg = lambda x, f: format(sum(x) / len(x), f) if x else "—"
+        for name, sub in (("Closed picks", df[df["outcome_type"] != "OPEN"]),
+                          ("Open picks (so far)", df[df["outcome_type"] == "OPEN"])):
+            y = _yardsticks(sub.to_dict("records"), nifty)
+            vals = [name, y["n"], avg(y["gross"], "+.2f"), avg(y["net"], "+.2f"),
+                    f"{sum(x > 0 for x in y['net']) / y['n'] * 100:.1f}%" if y["n"] else "—",
+                    avg(y["r_net"], "+.2f"), avg(y["nifty"], "+.2f"), avg(y["vs"], "+.2f")]
             for ci, v in enumerate(vals, 1):
                 cc = ws.cell(row, ci, v)
-                cc.fill = _f("F1EFE8"); cc.font = _ft(ci == 1, NAVY, 9)
+                cc.fill = _f("F0FDFA"); cc.font = _ft(ci in (1, 4, 8), NAVY, 9)
                 cc.alignment = _al("left" if ci == 1 else "center")
             row += 1
-        if not groups:
-            ws.cell(row, 1, "  (no picks logged yet)").font = _ft(False, "6B7280", 9, True)
-            row += 1
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=10)
-        c = ws.cell(row, 1, note)
+        c = ws.cell(row, 1, f"  Costs: {_COST_PCT:g} % per completed trade (taxes and fees; price slippage is not in it). "
+                            "Better Than Nifty = after costs minus the Nifty 50 over the same days.")
         c.fill = _f("FAF9F6"); c.font = _ft(False, "44403C", 9, True); c.alignment = _al("left", "center", True)
-        ws.row_dimensions[row].height = height
+        ws.row_dimensions[row].height = 28
         return row + 2
-
-    def _change_block(self, ws, row, df_all):
-        """v17.24: DID THE v17.24 CHANGES HELP? Returns the next row."""
-        groups, verdict = self.change_stats(df_all)
-        return self._comparison_table(
-            ws, row, "📏  DID THE v17.24 CHANGES HELP?  ·  Gold picks before and since", groups,
-            f"  Result: {verdict}.  Compare “Since v17.24 — Gold picks” with “Before v17.24 — without DEEP "
-            f"VALUE”: leaving DEEP VALUE out lifts the success rate over “all Gold picks” by itself.  Gross of "
-            f"trading costs.", 32)
-
-    def _probation_block(self, ws, row, df_all):
-        """The DEEP VALUE forward test on the Performance sheet; returns next row."""
-        fs = self.probation_forward_stats(df_all)
-        v = fs["verdict"]
-        return self._comparison_table(
-            ws, row, f"🧪  DEEP VALUE vs GOLD  ·  forward test on picks logged from "
-                     f"{fs['since']}  ·  checked after {_PROB_MIN_CLOSED} closed picks", fs["groups"],
-            f"  Decision: {v['code']} — {v['text']}.  Rule (fixed 23-Nov-2026): once {_PROB_MIN_CLOSED} "
-            f"picks have closed, DEEP VALUE avg R below 0 and below the others → it stays out of Gold; "
-            f"DEEP VALUE avg R ≥ the others → it comes back; otherwise another {_PROB_MIN_CLOSED} closes.  "
-            f"{_prob_evidence()}.", 62)
 
     # ── v17.20: why is the Gold sheet empty? ─────────────────────────────────
     _GOLD_NEAR_MISS_SHOWN = 8

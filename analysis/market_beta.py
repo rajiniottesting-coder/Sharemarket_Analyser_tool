@@ -43,7 +43,7 @@ def compute_beta(dates, closes, market: pd.Series | None) -> float | None:
     return round(float(min(max(beta, BETA_MIN), BETA_MAX)), 2) if np.isfinite(beta) else None
 
 
-def _nifty_returns() -> pd.Series | None:
+def nifty_returns() -> pd.Series | None:
     try:
         import yfinance as yf
         h = yf.Ticker("^NSEI").history(period="2y", interval="1d")
@@ -82,7 +82,7 @@ def load_market_returns(conn) -> tuple[pd.Series | None, str]:
         days = set()
     if len(days) < MIN_PAIRS:
         return None, "fewer than 60 stored days"
-    n = _nifty_returns()
+    n = nifty_returns()
     if n is not None and len(days & set(n.index)) >= 0.8 * len(days):
         return n, "Nifty 50"
     try:

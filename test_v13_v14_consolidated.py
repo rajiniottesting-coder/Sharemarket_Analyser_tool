@@ -80,6 +80,13 @@ from analysis.scoring_engine import ScoringEngine
 # SHARED HELPERS (deduplicated across original 6 test files)
 # ==============================================================================
 
+# Most tests log picks on 2026 dates before the sheet's restart (v17.25); they
+# test the tables, not the start date. G73 tests the start date itself.
+from analysis import performance_window as _perfwin
+_REAL_PERFORMANCE_SINCE = _perfwin.PERFORMANCE_SINCE
+_perfwin.PERFORMANCE_SINCE = "2000-01-01"
+
+
 def _setup_temp_db(name='test'):
     """Create a fresh test DB and patch sqlite3.connect to use it.
     Returns (test_db_path, original_connect_func) — pass both to _restore() in finally."""
@@ -92,8 +99,8 @@ def _setup_temp_db(name='test'):
     for _stale in _glob.glob(_tmp('NSE_BSE_*.xlsx')):
         _safe_remove(_stale)
     original = sqlite3.connect
-    def t_connect(p):
-        return original(test_db if p == "market_data.db" else p)
+    def t_connect(p, **kw):
+        return original(test_db if p == "market_data.db" else p, **kw)
     sqlite3.connect = t_connect
     return test_db, original
 
@@ -1361,7 +1368,7 @@ def test_g4_2_empty_db_shows_no_data_banner():
         wb = load_workbook(_tmp(master))
         ws = wb["🎯 Performance"]
         banner = str(ws.cell(3,1).value or "")
-        assert "No Gold-pick history" in banner or "tracking starts" in banner
+        assert "No Gold pick since" in banner and "start with the first one" in banner, banner
         _safe_remove(_tmp(master))
     finally:
         _restore(original, test_db)
@@ -4243,7 +4250,7 @@ def test_g31_v16_3_column_width_floor():
 
     # ── Check 4: Performance CLOSED POSITIONS aligned with OPEN ──
     closed_cols_match = _re.search(
-        r'closed_cols\s*=\s*\[\s*\("Symbol",\s*(\d+)\).*?\("Sector",\s*\d+\)\s*\]',
+        r'closed_cols\s*=\s*\[\s*\("Symbol",\s*(\d+)\).*?\("Nifty %",\s*\d+\)\s*\]',
         src_xl, _re.DOTALL,
     )
     assert closed_cols_match, "Couldn't find closed_cols literal in source"
@@ -6412,8 +6419,8 @@ def test_g70_v17_24_comparison_group_is_measured_not_counted():
       B. the real tracker walks both; sizing, held levels, held monitoring,
          shadow table, continuation and survivorship see Gold rows only
       C. a DB from before v17.24 keeps every row, date and level as Gold
-      D. Performance sheet: headline and position tables are Gold only; the
-         "did it help" table compares with old picks WITHOUT DEEP VALUE
+      D. Performance sheet: headline and position tables are Gold only;
+         compare_periods compares with old picks WITHOUT DEEP VALUE
       E. change_verdict and rule-version parsing
       F. replay: an open comparison row does not hide a Gold pick
     """
@@ -6514,12 +6521,16 @@ def test_g70_v17_24_comparison_group_is_measured_not_counted():
         tot = next(ws.cell(r + 1, k).value for r in range(1, 12) for k in range(1, 12)
                    if str(ws.cell(r, k).value or "").startswith("TOTAL TRACKED"))
         assert int(tot) == 5, f"D: headline counts Gold rows only, got {tot}"
-        tbl = {r[0]: r[1:] for r in cells if str(r[0]).startswith(("Before v17.24", "Since v17.24"))}
-        assert tbl == {"Before v17.24 — all Gold picks": [3, 2, 1, "50.0%", "+0.25", "+0.5"],
-                       "Before v17.24 — without DEEP VALUE": [1, 1, 1, "100.0%", "+1.50", "+1.5"],
-                       "Since v17.24 — Gold picks": [2, 0, 0, "—", "—", "—"],
-                       "Since v17.24 — DEEP VALUE (not Gold)": [1, 1, 1, "100.0%", "+1.50", "+1.5"]}, f"D: {tbl}"
-        text = " ".join(str(r[0]) for r in cells if r[0])
+        from backtest import compare_periods as cp
+        try:
+            _perfwin.PERFORMANCE_SINCE = cp.PERFORMANCE_SINCE = d0.isoformat()
+            crow = cp.load(test_db)
+            tbl = [(s["picks"], s["closed"], s["won"], [round(x, 2) for x in s["r"]]) for s in cp.groups(crow).values()]
+            text = cp.report(crow)
+        finally:
+            _perfwin.PERFORMANCE_SINCE, cp.PERFORMANCE_SINCE = "2000-01-01", _REAL_PERFORMANCE_SINCE
+        assert [(a, b, c_, sorted(r)) for a, b, c_, r in tbl] == [
+            (3, 2, 1, [-1.0, 1.5]), (1, 1, 1, [1.5]), (2, 0, 0, [])], f"D: {tbl}"
         i_cl, i_op = (next(i for i, r in enumerate(cells) if t in str(r[0])) for t in ("CLOSED POSITIONS", "OPEN POSITIONS"))
         assert "NEWDV" not in [r[0] for r in cells[i_cl:i_op]], "D: the comparison group is not in CLOSED POSITIONS"
         assert "0 of 30 new Gold picks closed" in text, f"D: verdict line"
@@ -6541,6 +6552,238 @@ def test_g70_v17_24_comparison_group_is_measured_not_counted():
                                         pk("A", "2026-12-31", "GOLD", "OPEN"), pk("A", "2027-01-02", "CONTROL", "OPEN")]))
     assert list(ov["counted"]) == [True, True, False, False], f"F: {list(ov['counted'])}"
     return "✅ v17.24: the comparison group is measured, never counted as Gold (A–F)"
+
+
+def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
+    """v17.25: SBCL's 2:1 bonus (ex 24-Dec-2026) was read as a 69 % crash.
+      A. ratio from BSE's wording; two actions on one day multiply
+      B. prices, volume, ATR and the levels of earlier Gold picks restated; the
+         percentages, other stocks and later picks unchanged; a second run does nothing
+      C. an announced action the prices do not show, and a real crash, change nothing
+      D. BSE down: Yahoo decides; both down: an open pick is not walked, the
+         live and the shadow stop are not booked; next run settles it
+      E. a pick already closed by the false stop is re-opened and walked again
+      F. the pipeline runs it after the gap-fill, before the indicators, and
+         recomputes the indicators when something changed
+    """
+    import io, contextlib, datetime as _dtm
+    from database import corporate_actions as ca, data_bridge as db
+    from backfill_history import init_all_tables
+    import track_outcomes as to
+    P = ca.parse_factor
+    for txt, want in (("Bonus issue 2:1", 3.0), ("Bonus issue 1:10", 1.1), ("Stock  Split From Rs.10/- to Rs.2/-", 5.0),
+                      ("Stock Split From Rs.2/- to Re.1/-", 2.0), ("Interim Dividend - Rs. - 18.0000", None),
+                      ("Right Issue of Equity Shares", None), ("Bonus NCRPS (preference) 4:1", None), (None, None)):
+        got = P(txt)
+        assert (got is None) == (want is None) and (want is None or abs(got - want) < 1e-9), f"A: {txt} -> {got}"
+
+    today = _dtm.date.today()
+    days = [(today - _dtm.timedelta(days=60 - k)).isoformat() for k in range(61)]
+    ex = days[-2]
+
+    class Bse:
+        def __init__(self, acts): self.acts = acts
+        def actions(self, from_date, to_date, by_date):
+            if self.acts is None:
+                raise ConnectionError("blocked")
+            a, b = from_date.strftime("%Y%m%d"), to_date.strftime("%Y%m%d")
+            return [r for r in self.acts if a <= r["exdate"] <= b]
+    act = lambda code, name, txt, d=ex: dict(scrip_code=code, short_name=name, Purpose=txt, exdate=d.replace("-", ""))
+
+    def build(c):
+        init_all_tables(c); db.initialize_v7_tables(c)
+        def bars(sym, code, isin, factor, at=ex, isin2=None):
+            for x in ("NSE", "BSE"):
+                for d in days:
+                    k = factor if d >= at else 1
+                    px = 300.0 / k
+                    pc = 300.0 if d <= at else 300.0 / k
+                    c.execute("INSERT INTO daily_prices (symbol, bse_code, isin, date, open, high, low, close, prev_close, volume, "
+                              "exchange, delivery_pct) VALUES (?,?,?,?,?,?,?,?,?,?,?,55)", (sym, code if x == "BSE" else "",
+                              (isin2 or isin) if d >= at else isin, d, px, px * 1.01, px * .99, px, pc, 1000 * k, x))
+        bars("BON", "500001", "INE000001010", 3)
+        bars("SPL", "500002", "INE000002010", 10, isin2="INE000002028")      # split and bonus: 5 x 2
+        bars("FLAT", "500003", "INE000003010", 1)                             # announced, not in the prices
+        bars("CRASH", "500004", "INE000004010", 1 / 0.7)                      # a real fall
+        for s_, d in (("BON", days[20]), ("BON", days[-1]), ("CRASH", days[20])):
+            px = 100.0 if d == days[-1] else 300.0
+            c.execute("INSERT INTO gold_recommendations (symbol, recommendation_date, cmp_at_recommendation, stop_loss, "
+                      "original_stop_loss, t1, t2, t3, time_horizon, expiry_days, atr_at_rec) VALUES (?,?,?,?,?,?,?,?,?,90,2.5)",
+                      (s_, d, px, px * .9, px * .9, px * 1.15, px * 1.2, px * 1.3, "POSITIONAL"))
+            c.execute("INSERT INTO gold_outcomes (symbol, recommendation_date, outcome_type) VALUES (?,?,'OPEN')", (s_, d))
+        c.execute("INSERT INTO technical_indicators (symbol, date, atr_14) VALUES ('BON', ?, 9), ('BON', ?, 3)", (days[10], days[-1]))
+        c.commit()
+    q = lambda c, sql, *a: c.execute(sql, a).fetchall()
+    acts = [act(500001, "BON LTD", "Bonus issue 2:1"), act(500002, "SPL", "Stock  Split From Rs.10/- to Rs.2/-"),
+            act(500002, "SPL", "Bonus issue 1:1"), act(500003, "FLAT", "Bonus issue 1:1")]
+    none = lambda s_: {}
+    test_db, original = _setup_temp_db('g72')
+    try:
+        c = sqlite3.connect("market_data.db"); build(c)
+        out = ca.run_corporate_actions(c, Bse(acts), yahoo=none)
+        # B
+        for s_ in ("BON", "SPL"):
+            for x in ("NSE", "BSE"):
+                px = q(c, "SELECT DISTINCT round(close, 6), round(volume, 3) FROM daily_prices WHERE symbol=? AND exchange=?", s_, x)
+                assert len(px) == 1, f"B: {s_} {x} still has a jump: {px}"
+        assert q(c, "SELECT round(prev_close, 3), day_chg_pct FROM daily_prices WHERE symbol='BON' AND exchange='NSE' AND date=?", ex) == [(100.0, 0.0)], "B: ex-date bar"
+        r1, r2 = (q(c, "SELECT cmp_at_recommendation, stop_loss, original_stop_loss, t1, atr_at_rec FROM gold_recommendations "
+                       "WHERE symbol='BON' AND recommendation_date=?", d)[0] for d in (days[20], days[-1]))
+        assert [round(v, 4) for v in r1] == [100, 90, 90, 115, 2.5] and [round(v, 4) for v in r2] == [100, 90, 90, 115, 2.5], f"B: {r1} {r2}"
+        assert q(c, "SELECT atr_14 FROM technical_indicators WHERE symbol='BON' ORDER BY date") == [(3.0,), (3.0,)], "B: ATR history"
+        assert out["applied"] == 4 and any("BON ×3" in l and "SPL ×10" in l for l in out["lines"]), f"B: {out['lines']}"
+        assert ca.factor_since(c, "BON", days[20]) == 3 and ca.factor_since(c, "BON", ex) == 1, "B: factor_since"
+        # C
+        assert q(c, "SELECT DISTINCT close FROM daily_prices WHERE symbol='FLAT'") == [(300.0,)], "C: no jump, no change"
+        assert len(q(c, "SELECT DISTINCT round(close,2) FROM daily_prices WHERE symbol='CRASH'")) == 2, "C: a crash stays a crash"
+        st = dict(q(c, "SELECT symbol, status FROM corporate_action_log WHERE exchange='NSE'"))
+        assert st == {"BON": "APPLIED", "SPL": "APPLIED", "FLAT": "NO_JUMP", "CRASH": "NO_SPLIT"}, f"C: {st}"
+        snap = q(c, "SELECT * FROM daily_prices ORDER BY symbol, exchange, date")
+        assert ca.run_corporate_actions(c, Bse(acts), yahoo=none)["applied"] == 0 and \
+            q(c, "SELECT * FROM daily_prices ORDER BY symbol, exchange, date") == snap, "B: second run must change nothing"
+        assert dict(q(c, "SELECT symbol, status FROM corporate_action_log WHERE exchange='NSE'")) == st, "B: nor the log"
+        assert not ca.symbols_on_hold(c), "C: an answered fall is not on hold"
+        c.close()
+    finally:
+        _restore(original, test_db)
+    # D + E
+    test_db, original = _setup_temp_db('g72b')
+    try:
+        c = sqlite3.connect("market_data.db"); build(c)
+        for m_ in ("v17_21_exit_model", "v17_22_outcome_recheck"):
+            db.mark_migration(m_)
+        row = lambda: q(c, "SELECT outcome_type, shadow_status, round(outcome_price, 2) FROM gold_outcomes WHERE symbol='BON' AND recommendation_date=?", days[20])[0]
+        def track():
+            with contextlib.redirect_stdout(io.StringIO()) as o:
+                to.main()
+            return o.getvalue()
+        out = ca.run_corporate_actions(c, Bse(None), yahoo=lambda s_: None)
+        assert {"BON", "CRASH"} <= out["hold"] and out["applied"] == 0, f"D: {out}"
+        log = track()
+        assert "Not walked in this run" in log and row()[0] == "OPEN" and row()[1] not in to._SHADOW_FINAL, f"D: held pick booked {row()}"
+        c.execute("DELETE FROM corporate_action_log"); c.commit()             # as before v17.25: no protection
+        track()
+        assert row()[0] == "SL_HIT", "E: set-up needs the false stop"
+        out = ca.run_corporate_actions(c, Bse(None), yahoo=lambda s_: {ex: 3.0} if s_ == "BON" else {})
+        assert out["applied"] >= 1 and row()[0] == "OPEN", f"E: not re-opened {row()}"
+        track()
+        assert row()[0] == "OPEN" and row()[1] == "OPEN", f"E: after the walk {row()}"
+        assert q(c, "SELECT outcome_type FROM gold_outcomes WHERE symbol='CRASH'") == [("SL_HIT",)], "E: the real crash is a stop"
+        c.close()
+    finally:
+        _restore(original, test_db)
+    # F
+    src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    i = [src.index(x) for x in ("SECTION 1.4: GAP-FILL", "run_corporate_actions(_ca_conn, _get_bse_client())", "Refreshing technicals with today's prices")]
+    assert i == sorted(i), "F: order"
+    blk = _source_block("master_funnel.py", "        if _price_dates_ok:\n            try:\n                import sqlite3 as _sq_ca", "        # ─────────────────────────────────────────────────────────────────────\n        # SECTION 1.5")
+    saved = ca.run_corporate_actions
+    try:
+        for n_, want in ((2, False), (0, True)):
+            ca.run_corporate_actions = lambda conn, cl: {"applied": n_, "hold": set(), "lines": ["✂️ x"], "rows": []}
+            ns = dict(_price_dates_ok=True, _indicators_refreshed=True, _get_bse_client=lambda: None)
+            test_db, original = _setup_temp_db('g72f')
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    exec(blk, ns)
+            finally:
+                _restore(original, test_db)
+            assert ns["_indicators_refreshed"] is want, f"F: {n_} applied"
+    finally:
+        ca.run_corporate_actions = saved
+    return "✅ v17.25: splits and bonuses restated once, false stops prevented and repaired (A–F)"
+
+
+def test_g73_v17_25_performance_sheet_starts_again():
+    """v17.25 (owner decision 29-Dec-2026): the sheet shows only picks made since
+    PERFORMANCE_SINCE, after costs and against the Nifty; old picks stay in the DB.
+      A. no section shows an earlier pick; one line says how many are kept
+      B. averages after costs, R after costs, Nifty over the same days
+      C. old rows are untouched and still tracked; AI cards only for shown picks
+      D. compare_periods has both periods
+      E. nothing new yet: the empty banner, no old figures
+    """
+    import io, contextlib, openpyxl
+    import numpy as np
+    from database import data_bridge as db
+    from reporting.excel_generator import ExcelGeneratorV6
+    from analysis import performance_window as pw
+    from backtest import compare_periods as cp
+    assert _REAL_PERFORMANCE_SINCE == "2026-12-29", "A: start date"
+    days = pd.date_range("2026-08-01", "2027-02-10").strftime("%Y-%m-%d")
+    nifty = pd.Series(np.full(len(days), 0.001), index=days)
+    n10 = round((1.001 ** 10 - 1) * 100, 2)
+    assert pw.nifty_change(nifty, "2027-01-04", "2027-01-14") == n10, "B: ten days"
+    assert pw.nifty_change(nifty, "2027-01-04", "2027-03-01") is None and pw.nifty_change(None, "2027-01-04", "2027-01-05") is None \
+        and pw.nifty_change(nifty, "2026-07-01", "2026-09-01") is None, "B: series must cover the days"
+    pk = [("OLDSL", "2026-09-01", "SL_HIT", "2026-09-10", 90, 90), ("OLDT", "2026-09-02", "T1_HIT", "2026-09-20", 115, 115),
+          ("OLDOP", "2026-12-28", "OPEN", "", 0, 97), ("NEWT", "2027-01-04", "T1_HIT", "2027-01-14", 115, 115),
+          ("NEWSL", "2027-01-05", "SL_HIT", "2027-01-15", 90, 90), ("NEWOP", "2026-12-29", "OPEN", "", 0, 103)]
+    saved = pw.PERFORMANCE_SINCE
+    test_db, original = _setup_temp_db('g73')
+    try:
+        pw.PERFORMANCE_SINCE = "2026-12-29"
+        c = sqlite3.connect("market_data.db"); db.initialize_v7_tables(c)
+        c = sqlite3.connect("market_data.db")
+        def add(rows):
+            for s_, d, o, od, px, cur in rows:
+                c.execute("INSERT INTO gold_recommendations (symbol, recommendation_date, cmp_at_recommendation, stop_loss, original_stop_loss, t1, "
+                          "t2, t3, composite_score, sector, quick_pick_label, time_horizon, expiry_days, rule_version, track_group) "
+                          "VALUES (?,?,100,90,90,115,120,127,85,'Healthcare','WATCHLIST','SHORT TERM',30,'v17.24','GOLD')", (s_, d))
+                c.execute("INSERT INTO gold_outcomes (symbol, recommendation_date, outcome_type, outcome_date, outcome_price, current_price, "
+                          "current_pnl_pct, last_checked_date, days_to_outcome, shadow_status, shadow_stop_price) VALUES (?,?,?,?,?,?,?,'2027-01-20',10,'OPEN',91)",
+                          (s_, d, o, od, px, cur, cur - 100))
+                if o == "T1_HIT":
+                    c.execute("INSERT INTO gold_continuation (symbol, recommendation_date, t1_hit_date, status) VALUES (?,?,?,'COMPLETE')", (s_, d, od))
+            c.commit()
+        def sheet():
+            wb = openpyxl.Workbook()
+            eg = ExcelGeneratorV6([], "20270120", market_stats={"market_regime": "BULLISH", "nifty_returns": nifty})
+            with contextlib.redirect_stdout(io.StringIO()):
+                eg._performance_sheet(wb)
+            w = wb["🎯 Performance"]
+            return w, [[w.cell(r, k).value for k in range(1, 26)] for r in range(1, w.max_row + 1)]
+        # E
+        add(pk[:3])
+        ws, cells = sheet()
+        txt = " ".join(str(v) for r in cells for v in r if v)
+        assert "No Gold pick since 29 Dec 2026 yet" in txt and "OLDT" not in txt and "TOTAL TRACKED" not in txt, f"E: {txt[:300]}"
+        assert "3 earlier picks are kept in the database" in txt and "1 of them is still open" in txt, f"E: {txt[:300]}"
+        # A
+        add(pk[3:])
+        ws, cells = sheet()
+        txt = " ".join(str(v) for r in cells for v in r if v)
+        for s_ in ("OLDSL", "OLDT", "OLDOP"):
+            assert s_ not in txt, f"A: {s_} still shown"
+        assert txt.count("NEWT") >= 3 and "NEWOP" in txt, "A: closed, continuation and shadow tables must show the new picks"
+        val = lambda lab: next(ws.cell(r + 1, k).value for r in range(1, 14) for k in range(1, 9) if str(ws.cell(r, k).value or "").startswith(lab))
+        assert (val("TOTAL TRACKED"), val("CLOSED"), val("OPEN")) == (3, 2, 1), "A: headline"
+        assert "Picks since 29 Dec 2026" in str(cells[0][0]), "A: title"
+        # B
+        row = {r[0]: r[1:8] for r in cells if r[0] in ("Closed picks", "Open picks (so far)")}
+        nsl = round((1.001 ** 10 - 1) * 100, 2)
+        assert abs(float(row["Closed picks"].pop(4)) - 0.225) < 0.006, f"B: R after costs {row['Closed picks']}"
+        assert row["Closed picks"] == [2, "+2.50", "+2.25", "50.0%", format((n10 + nsl) / 2, "+.2f"),
+                                       format(2.25 - (n10 + nsl) / 2, "+.2f")], f"B: {row['Closed picks']}"
+        assert row["Open picks (so far)"][:3] == [1, "+3.00", "+2.75"], f"B: {row['Open picks (so far)']}"
+        i = next(k for k, r in enumerate(cells) if "CLOSED POSITIONS" in str(r[0]))
+        hdr = [str(x or "").replace(" ⓘ", "") for x in cells[i + 1]]
+        cl = {r[0]: r for r in cells[i + 2:i + 5]}
+        assert cl["NEWT"][hdr.index("After Costs %")] == "+14.8%" and cl["NEWT"][hdr.index("Nifty %")] == f"{n10:+.1f}%", f"B: {cl['NEWT']}"
+        # C
+        assert len(db.get_open_recommendations()) == 2 and c.execute("SELECT COUNT(*) FROM gold_recommendations").fetchone()[0] == 6, "C: DB"
+        src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+        assert 'if _in_window(r.get("recommendation_date"))]' in src and 'if not _in_window(_orec.get("recommendation_date")):' in src, "C: card scope"
+        # D
+        got = [(s["picks"], s["closed"], s["won"]) for s in cp.groups(cp.load(test_db)).values()]
+        assert got == [(3, 2, 1), (3, 2, 1), (3, 2, 1)], f"D: {got}"
+        assert "too early to say" in cp.report(cp.load(test_db)), "D: verdict"
+        assert "compare_periods.py" in open(_src_path('.github/workflows/replay.yml'), encoding='utf-8').read(), "D: workflow"
+        c.close()
+    finally:
+        pw.PERFORMANCE_SINCE = saved
+        _restore(original, test_db)
+    return "✅ v17.25: Performance sheet starts again, after costs and against the Nifty; old picks kept (A–E)"
 
 
 def test_g67_v17_23_1_adhoc_nse_fetch_really_reaches_github():
@@ -7663,11 +7906,12 @@ def test_g56_v17_24_deep_value_is_left_out_of_gold():
              outcome_type="T1_HIT", cmp_at_recommendation=100, stop_loss=93, original_stop_loss=93, outcome_price=110.5),
         dict(symbol="NOP", recommendation_date="2026-11-25", quick_pick_label="WATCHLIST",
              outcome_type="OPEN", cmp_at_recommendation=100, stop_loss=93, original_stop_loss=93, outcome_price=0)])
-    fs = ExcelGeneratorV6.probation_forward_stats(rows)
-    dv, ot = fs["groups"]["DEEP VALUE"], fs["groups"]["All other picks"]
+    from backtest import compare_periods as cp      # v17.25: moved off the sheet
+    grp, verdict = cp.deep_value_test(rows.to_dict("records"))
+    dv, ot = grp["DEEP VALUE"], grp["All other picks"]
     assert (dv["picks"], dv["closed"], dv["r"]) == (1, 1, [-1.0]), f"E: DV {dv} (original stop must be used)"
     assert (ot["picks"], ot["closed"], ot["r"]) == (2, 1, [1.5]), f"E: others {ot}"
-    assert fs["verdict"]["code"] == "WAIT", f"E: {fs['verdict']}"
+    assert verdict["code"] == "WAIT", f"E: {verdict}"
     return "✅ v17.24: DEEP VALUE left out of Gold on every sheet, forward test unchanged (A–E)"
 
 
@@ -7865,8 +8109,7 @@ def test_g59_v17_22_2_probation_evidence_keeps_decision_line_and_adds_recheck():
     taken on and stay as they were; the re-run on the corrected dates is
     shown after them on both sheets.
       A. probation_evidence_text() = decision-time line, then the re-check
-      B. the Gold-sheet note and the Performance decision line both use it
-      C. a rendered Performance sheet carries both lines
+      B. the Gold-sheet note uses it
     """
     from analysis import deep_value_probation as dvp
     txt = dvp.probation_evidence_text()
@@ -7877,16 +8120,9 @@ def test_g59_v17_22_2_probation_evidence_keeps_decision_line_and_adds_recheck():
     assert txt.index("−17.2 R") < txt.index("−15.4 R"), "A: decision line first, re-check after"
     # B
     eg = open(_src_path('reporting/excel_generator.py'), encoding='utf-8').read()
-    assert eg.count("{_prob_evidence()}") == 2 and "_PROB_EVIDENCE" not in eg, "B: both sheets show evidence + re-check"
-    # C
-    from reporting.excel_generator import ExcelGeneratorV6
-    from openpyxl import Workbook
-    gen = ExcelGeneratorV6([], "20261124")
-    wb = Workbook(); ws = wb.active
-    gen._probation_block(ws, 1, pd.DataFrame())
-    cells = " ".join(str(c.value) for r in ws.iter_rows() for c in r if c.value)
-    assert "−17.2 R" in cells and "−15.4 R" in cells, f"C: Performance block must show both lines: {cells[-400:]}"
-    return "✅ v17.22.2: probation evidence — decision line kept, corrected-date re-check added on both sheets (A–C)"
+    # v17.25: old picks are no longer on the Performance sheet, only the Gold note is left.
+    assert eg.count("{_prob_evidence()}") == 1 and "_PROB_EVIDENCE" not in eg, "B: the Gold note shows evidence + re-check"
+    return "✅ v17.22.2: probation evidence — decision line kept, corrected-date re-check on the Gold sheet (A–B)"
 
 
 def test_g60_v17_22_3_llm_replies_are_never_paid_for_twice():
@@ -8533,7 +8769,7 @@ def test_g64_v17_23_beta_is_a_beta():
 
     # B. the daily indicator refresh stores it (also into a DB from before v17.23)
     test_db, original = _setup_temp_db("g64")
-    saved = mb._nifty_returns
+    saved = mb.nifty_returns
     try:
         c = sqlite3.connect("market_data.db")
         c.execute("CREATE TABLE weekly_momentum (symbol TEXT, date TEXT, beta_90d REAL DEFAULT 0, PRIMARY KEY (symbol, date))")
@@ -8544,15 +8780,15 @@ def test_g64_v17_23_beta_is_a_beta():
                           "VALUES (?,?,'NSE',?,?,?,?,100000)", (s, d, x, x * 1.01, x * .99, x))
         add("HIGH", 1.6 * m); add("LOW", 0.4 * m); add("NEW", m, 40)
         c.commit()
-        mb._nifty_returns = lambda: m
+        mb.nifty_returns = lambda: m
         bf._compute_all_indicators(c)
         got = {s: mb.stored_beta(c, s) for s in ("HIGH", "LOW", "NEW", "NONE")}
         assert near(got["HIGH"], adj(1.6)) and near(got["LOW"], adj(0.4)), f"B: stored {got}"
         assert got["NEW"] is None and got["NONE"] is None, f"B: unknown must stay unknown {got}"
         # Nifty not available, or not covering the stored days → own-DB market, named in the log
-        mb._nifty_returns = lambda: None
+        mb.nifty_returns = lambda: None
         assert mb.load_market_returns(c)[1].startswith("50 most-traded"), "B: fallback"
-        mb._nifty_returns = lambda: m[:100]
+        mb.nifty_returns = lambda: m[:100]
         assert mb.load_market_returns(c)[1].startswith("50 most-traded"), "B: a stale Nifty series must not be used"
 
         # C. master_funnel's own lines
@@ -8564,7 +8800,7 @@ def test_g64_v17_23_beta_is_a_beta():
         assert near(run("HIGH"), adj(1.6)) and run("NEW") == "—", f"C: {run('HIGH')}, {run('NEW')}"
         c.close()
     finally:
-        mb._nifty_returns = saved
+        mb.nifty_returns = saved
         _restore(original, test_db)
     storm = lambda b: ScoringEngine().calculate_storm_score({"beta": b}, 12, 3)["storm_score"]
     assert storm("—") == storm(1.0) == storm(0.6) - 2, "C: unknown beta must not earn the defensive +2"
@@ -8908,6 +9144,8 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g69_v17_24_ownership_changes_compare_like_with_like))
     v14_1_results.append(_run_one_test(test_g70_v17_24_comparison_group_is_measured_not_counted))
     v14_1_results.append(_run_one_test(test_g71_v17_24_1_used_up_llm_budget_is_said_not_hidden))
+    v14_1_results.append(_run_one_test(test_g72_v17_25_splits_and_bonuses_are_not_crashes))
+    v14_1_results.append(_run_one_test(test_g73_v17_25_performance_sheet_starts_again))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))

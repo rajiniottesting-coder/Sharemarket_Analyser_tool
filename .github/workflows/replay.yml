@@ -72,6 +72,12 @@ jobs:
             $SPLIT_ARG \
             --out replay_results.csv
 
+      # v17.25: the Performance sheet shows new picks only; old against new is here.
+      - name: Compare earlier picks with picks since the restart
+        run: |
+          python3 backtest/compare_periods.py --db market_data.db --out period_comparison.md
+          cat period_comparison.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload replay results
         uses: actions/upload-artifact@v4
         with:
@@ -79,4 +85,5 @@ jobs:
           path: |
             replay_results.csv
             replay_results_summary.md
+            period_comparison.md
           retention-days: 30

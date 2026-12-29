@@ -164,6 +164,19 @@ def load_picks(csv_path: str | None, db_path: str) -> pd.DataFrame:
             allp.loc[miss, "cap_category"] = allp.loc[miss, "symbol"].map(caps)
         except Exception as e:
             print(f"⚠️  symbol_master cap categories not read: {e}")
+    # v17.25: the CSV holds the prices of the pick day; the DB is restated after
+    # a split / bonus (its own picks are restated with it).
+    if os.path.exists(db_path):
+        from database.corporate_actions import factor_since
+        conn = sqlite3.connect(db_path)
+        try:
+            for i in allp.index[allp["origin"] == "dashboard"]:
+                k = factor_since(conn, allp.at[i, "symbol"], allp.at[i, "recommendation_date"])
+                if k != 1.0:
+                    for c in ("cmp_at_recommendation", "stop_loss", "t1"):
+                        allp.at[i, c] = float(allp.at[i, c]) / k
+        finally:
+            conn.close()
     return allp
 
 
