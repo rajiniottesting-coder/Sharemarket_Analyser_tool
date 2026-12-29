@@ -94,6 +94,10 @@ def download_nse_bhavcopy(target_date, retries: int = 3) -> pd.DataFrame | None:
 
                 print(f"✅ NSE Bhav downloaded: {len(df)} EQ records for {d}")
                 return df
+            # v17.25.1: a refusal used to be retried at once, without a word
+            print(f"   NSE attempt {attempt + 1}: HTTP {r.status_code}, {len(r.content)} bytes")
+            if attempt < retries - 1:
+                time.sleep(5 * (attempt + 1))
         except Exception as e:
             if attempt < retries - 1:
                 print(f"   NSE attempt {attempt + 1} failed: {e}. Retrying in {5 * (attempt+1)}s...")

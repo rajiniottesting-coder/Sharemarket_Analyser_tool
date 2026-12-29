@@ -6744,6 +6744,143 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     return "✅ v17.25: splits and bonuses restated once, false stops prevented and repaired (A–F)"
 
 
+def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
+    """v17.25.1. On 24-Nov and 29-Dec-2026 a run stopped after 32 s: NSE's price file
+    could not be had on that machine, and the run still showed green.
+      A. available / missing / refused told apart; a refused HEAD does not decide
+      B. the gate looks three times; only a file it cannot get asks for another machine
+      C. no holiday calendar (January): the file decides; no file then = closed
+      D. no mail while another machine is still to come; the last one says NO REPORT
+      E. the workflow's own shell: at most two new runs, none on OK / CLOSED / ERROR;
+         red unless a report was sent or the market was closed
+    """
+    import io, contextlib, datetime as _dtm, shutil, subprocess, tempfile
+    from unittest import mock
+    import ingestion.orchestrator as orc
+
+    class R:
+        def __init__(self, code, body=b""): self.status_code, self.body = code, body
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def iter_content(self, n): return iter([self.body[:n]] if self.body else [])
+
+    def net(head, get):
+        def f(method, url, **k):
+            v = head if method == "HEAD" else get
+            if isinstance(v, Exception): raise v
+            return v
+        return mock.patch.object(orc.requests, "request", side_effect=f)
+
+    # A
+    for head, get, want in ((R(200), None, "available"), (R(403), R(200, b"PK\x03"), "available"),
+                            (OSError("x"), R(200, b"PK\x03"), "available"), (R(404), R(404), "missing"),
+                            (R(403), R(403), "refused"), (R(404), R(503), "refused"),
+                            (R(403), R(200, b"<html>"), "refused"), (OSError("x"), OSError("x"), "refused")):
+        with net(head, get):
+            assert orc._nse_file_state("u")[0] == want, f"A: {want}"
+
+    # B, C
+    class Day(_dtm.datetime):
+        @classmethod
+        def now(cls, tz=None): return cls(2027, 1, 2, 9, 0, tzinfo=tz)
+    def gate(states, holiday=("trading_day", None, {})):
+        seen = iter(states); waits = []
+        with mock.patch.object(orc.datetime, "datetime", Day), \
+             mock.patch.object(orc, "_check_market_holiday", return_value=holiday), \
+             mock.patch.object(orc, "_nse_file_state", side_effect=lambda u: (next(seen), "x")), \
+             mock.patch("time.sleep", side_effect=waits.append), \
+             contextlib.redirect_stdout(io.StringIO()):
+            g = orc.gate_check()
+        return g, waits
+    unknown = ("unknown", None, {})
+    g, w = gate(["refused", "refused", "available"]); assert g["run"] and len(w) == 2, "B: third look counts"
+    g, _ = gate(["refused"] * 3); assert not g["run"] and g["retry"] is True, "B: refused asks for a new machine"
+    g, _ = gate(["missing"] * 3); assert not g["run"] and g["retry"] is True, "B"
+    g, _ = gate([], ("holiday", "Diwali", {})); assert not g["run"] and not g.get("retry"), "B: holiday, no retry"
+    g, _ = gate(["available"], unknown); assert g["run"] and str(g["target_date"]) == "2027-01-01", "C: file decides"
+    g, _ = gate(["missing"] * 3, unknown); assert not g["run"] and not g["retry"] and "closed" in g["reason"], "C"
+    g, _ = gate(["refused"] * 3, unknown); assert not g["run"] and g["retry"], "C: refusal is no holiday"
+
+    # D
+    import master_funnel as mf
+    import reporting.email_service as es
+    old, tmp = os.getcwd(), tempfile.mkdtemp()
+    try:
+        os.chdir(tmp)
+        for retry, left, mails, status in ((True, "2", 0, "NO_DATA"), (True, "0", 1, "NO_DATA"),
+                                           (True, "", 1, "NO_DATA"), (False, "2", 1, "CLOSED")):
+            sent = []
+            with mock.patch.object(es, "send_analysis_email", side_effect=lambda **k: sent.append(k)), \
+                 mock.patch.dict(os.environ, {"RETRIES_LEFT": left}), contextlib.redirect_stdout(io.StringIO()):
+                mf._halt_run("SKIP: r", retry)
+            with open("run_status.txt", encoding="utf-8") as fh: got = fh.readline().strip()
+            assert (len(sent), got) == (mails, status), f"D: {retry} {left}: {sent} {got}"
+            assert not sent or sent[0]["no_data"] is retry, "D: the mail must say no report came"
+    finally:
+        os.chdir(old)
+    box = []
+    class Smtp:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def __getattr__(self, n): return lambda *a, **k: box.append(a[2]) if n == "sendmail" else None
+    env = {"SENDER_EMAIL": "a@example.com", "SENDER_APP_PASSWORD": "x", "USER_EMAIL_ID": "b@example.com"}
+    for flag, text in ((True, "NO REPORT TODAY"), (False, "no action needed")):
+        with mock.patch.dict(os.environ, env), mock.patch.object(es.smtplib, "SMTP_SSL", Smtp), \
+             contextlib.redirect_stdout(io.StringIO()):
+            es.send_analysis_email(is_skip=True, skip_reason="SKIP: r", no_data=flag)
+        import email, email.policy
+        mail = email.message_from_string(box[-1], policy=email.policy.default)
+        assert text in mail.get_content(), f"D: mail text {flag}"
+    src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    body = src[src.index("def run_master_pipeline("):]
+    assert body.count("_halt_run(") == 2 and '_set_run_status("OK"' in body and '_set_run_status("ERROR"' in body, "D: wiring"
+    assert body.index("send_analysis_email(attachments") < body.index('_set_run_status("OK"'), "D: OK only after the report"
+
+    # E
+    yml = open(_src_path(".github/workflows/market_run.yml"), encoding="utf-8").read()
+    def shell(name):
+        part = yml[yml.index("- name: " + name):]
+        lines = part[part.index("run: |") + 6:].split("\n")[1:]
+        out = []
+        for ln in lines:
+            if ln.strip() and not ln.startswith(" " * 10): break
+            out.append(ln[10:])
+        return "\n".join(out)
+    assert yml.index("Save market_data.db as artifact") < yml.index("- name: Try again on another machine"), "E: database first"
+    assert "actions: write" in yml and "cancel-in-progress: false" in yml, "E"
+    bash = shutil.which("bash")
+    if bash and os.name != "nt":
+        d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, "bin"))
+        for name, text in (("gh", '#!/bin/sh\necho "$@" >> "$CALLS"\n'),
+                           ("python", '#!/bin/sh\necho "left=$RETRIES_LEFT" >> "$CALLS"\nexit 1\n')):
+            f = os.path.join(d, "bin", name)
+            with open(f, "w") as fh: fh.write(text)
+            os.chmod(f, 0o755)
+        calls = os.path.join(d, "calls")
+        def run(name, status, retry):
+            open(calls, "w").close()
+            st = os.path.join(d, "run_status.txt")
+            if status: open(st, "w").write(status + "\nwhy\n")
+            elif os.path.exists(st): os.remove(st)
+            p = subprocess.run([bash, "-e", "-c", shell(name)], cwd=d, capture_output=True, text=True, env={
+                "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"], "CALLS": calls, "RETRY": retry,
+                "REPO": "o/r", "REF": "main", "GITHUB_STEP_SUMMARY": os.path.join(d, "sum")})
+            return p.returncode, open(calls).read()
+        for retry, nxt in (("", "retry=1"), ("0", "retry=1"), ("1", "retry=2"), ("2", "")):
+            rc, c = run("Try again on another machine", "NO_DATA", retry)
+            assert rc == 0 and (nxt in c if nxt else not c), f"E: retry {retry!r} -> {c!r}"
+            left = {"": "2", "0": "2", "1": "1", "2": "0"}[retry]
+            rc, c = run("Execute Master Pipeline", "OK", retry)
+            assert rc == 0 and f"left={left}" in c, f"E: mails must stop while retries are left {c!r}"
+            assert open(os.path.join(d, "run_status.txt")).read().strip() == "ERROR", "E: a crash is no OK"
+        for status, rc_want in (("OK", 0), ("CLOSED", 0), ("NO_DATA", 1), ("ERROR", 1), ("", 1)):
+            if status in ("OK", "CLOSED", "ERROR"):
+                assert run("Try again on another machine", status, "")[1] == "", f"E: {status} must not start a run"
+            assert run("Say how the run ended", status, "")[0] == rc_want, f"E: {status!r} colour"
+    return "✅ v17.25.1: one refused machine does not cost the day, and a run without a report is red (A–E)"
+
+
 def test_g74_v17_25_split_cases_found_on_the_real_database():
     """v17.25, second run on the real database (29-Dec-2026): 7 of 112 announced
     actions were left out or could go wrong.
@@ -9312,6 +9449,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g72_v17_25_splits_and_bonuses_are_not_crashes))
     v14_1_results.append(_run_one_test(test_g74_v17_25_split_cases_found_on_the_real_database))
     v14_1_results.append(_run_one_test(test_g73_v17_25_performance_sheet_starts_again))
+    v14_1_results.append(_run_one_test(test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))
