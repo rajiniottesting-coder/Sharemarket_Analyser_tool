@@ -20,7 +20,7 @@ every test passes. Test groups (run in order):
 
 What this suite does NOT cover (kept as separate files in repo by design):
   · the deep ScoringEngine suite — test_v11.0.2_full_withdummies.py, in git
-    history at d2f301a (the stale copy in the repo was removed in v17.22.1;
+    history at 088cf23 (the stale copy in the repo was removed in v17.22.1;
     see CLAUDE.md section 20)
   · test_run.py                       — manual pipeline launcher (not a test)
   · test_yfinance.py                  — external-API diagnostic
@@ -6254,6 +6254,155 @@ def test_g69_v17_24_ownership_changes_compare_like_with_like():
     return "✅ v17.24: ownership changes compare one source, one quarter apart (A–D)"
 
 
+def test_g71_v17_24_1_used_up_llm_budget_is_said_not_hidden():
+    """v17.24.1: on 29-Dec-2026 the LLM key's budget was used up (HTTP 402).
+    107 news and 8 card requests were sent in vain and the dashboard showed
+    NEUTRAL / NONE / NO as if the news had been read.
+      A. news: one call after the 402, stored replies still used, unread = "—",
+         a stock with no headlines stays NEUTRAL, HTTP 500 does not stop the rest
+      B. cards: one request, no retry, a reason on every card
+      C. the note reaches dashboard row 2 and the e-mail; nothing on a good day
+      D. an old filing and an impossible FII % are not shown; SMA 200 of 0 = "—"
+      E. unread news scores like no news
+    """
+    import re, json as _json, contextlib, io, datetime as _d
+    import openpyxl
+    import analysis.news_sentiment as ns, ai.ai_analyst as aa
+    from ai.llm_errors import stop_reason, missing_ai_note
+    import reporting.email_service as es
+    from reporting.excel_generator import ExcelGeneratorV6
+    from ingestion.nse_snapshot import apply_snapshot
+    from analysis.scoring_engine import ScoringEngine
+
+    BODY = _json.dumps({"detail": "Key spend budget exceeded.", "status": 402, "title": "Payment Required"})
+
+    class _Resp:
+        def __init__(self, code):
+            self.status_code, self.text = code, BODY if code == 402 else "{}"
+        def json(self):
+            return {"choices": [{"message": {"content": _json.dumps(
+                {"sentiment": "POSITIVE", "confidence": 0.9, "catalyst": "c", "risk": ""})},
+                "finish_reason": "stop"}]}
+
+    class _HTTP:
+        def __init__(self): self.n, self.code = 0, 200
+        def post(self, *a, **k): self.n += 1; return _Resp(self.code)
+
+    tmp = _tempfile.mkdtemp(prefix="g71_")
+    keep_ns = {k: getattr(ns, k) for k in ("requests", "NEWS_AVAILABLE", "_RATE_LIMIT_S",
+               "_NEWS_CACHE_ENABLED", "_NEWS_CACHE_DIR", "fetch_headlines")}
+    keep_aa = {k: getattr(aa, k) for k in ("requests", "_AI_ENABLED", "_API_BASE", "_API_KEY",
+               "LLM_MODEL", "_AI_CACHE_ENABLED")}
+    keep_sleep, keep_smtp = aa.time.sleep, es.smtplib.SMTP_SSL
+    keep_env = {k: os.environ.get(k) for k in ("SENDER_EMAIL", "SENDER_APP_PASSWORD", "USER_EMAIL_ID")}
+    cwd = os.getcwd()
+    try:
+        # ── A ──
+        h = _HTTP(); ns.requests, ns.NEWS_AVAILABLE, ns._RATE_LIMIT_S = h, True, 0
+        ns._NEWS_CACHE_ENABLED, ns._NEWS_CACHE_DIR = True, os.path.join(tmp, "news")
+        ns.fetch_headlines = lambda s, c="": [] if s == "NOHEAD" else [
+            {"title": f"{s} news", "source": "s", "published": "Mon, 28 Dec 2026"}]
+        log = []
+        def run(syms):
+            h.n = 0; log.clear()
+            st = [{"symbol": s} for s in syms]
+            ns.enrich_stocks_with_news(st, log_fn=log.append)
+            return {s["symbol"]: s for s in st}
+        run(["OLD"])
+        h.code = 402
+        r = run(["S1", "S2", "OLD", "NOHEAD", "S3"])
+        assert h.n == 1, f"A: calls after the budget is used up: {h.n}"
+        assert r["OLD"]["news_sentiment"] == "POSITIVE", "A: a stored reply must still be used"
+        for s in ("S1", "S2", "S3"):
+            assert [r[s][k] for k in ("news_sentiment", "news_insider", "news_bulk_deal",
+                                      "regulatory_flag")] == ["—"] * 4, f"A: unread {s}: {r[s]}"
+        assert r["NOHEAD"]["news_sentiment"] == "NEUTRAL" and r["NOHEAD"]["regulatory_flag"] == "NO", "A"
+        assert any("News LLM calls: 1 · failed: 1 · from cache: 1 · no LLM needed: 1 · not asked: 2" in x
+                   for x in log), log
+        h.code = 500
+        run(["S1", "S2"])
+        assert h.n == 2, "A: a server error must not stop the other stocks"
+
+        # ── B ──
+        ah = _HTTP(); ah.code = 402
+        aa.requests, aa._AI_ENABLED, aa._API_BASE, aa._API_KEY, aa.LLM_MODEL = ah, True, "https://x.invalid", "k", "m"
+        aa._AI_CACHE_ENABLED = False; aa.time.sleep = lambda *_: None
+        with contextlib.redirect_stdout(io.StringIO()):
+            txt = aa.get_ai_analysis(pd.DataFrame([{"symbol": f"C{i}", "close": 1.0} for i in range(9)]),
+                                     trade_date="2026-12-28")
+        cards = aa._parse_marked(txt)
+        assert ah.n == 1 and len(cards) == 9, f"B: {ah.n} requests, {len(cards)} cards"
+        assert all("spend budget used up (HTTP 402)" in c and "{" not in c for c in cards.values()), cards
+
+        # ── C ──
+        h.code = 402
+        stocks = list(run(["S1", "S2", "OLD", "NOHEAD"]).values())
+        cards["HELD_AVOID"] = "[AI skipped — verdict AVOID, score below 38 floor.]"
+        note = missing_ai_note(stocks, cards)
+        assert "LLM spend budget used up (HTTP 402)" in note and "2 of 3 stocks" in note \
+            and "9 of 10 AI notes" in note, note
+        assert missing_ai_note(list(run(["OLD", "NOHEAD"]).values()), {"X": "A real note."}) == "", "C: good day"
+        assert stop_reason("HTTP 401: no") and not stop_reason("HTTP 429: slow") and not stop_reason("HTTP 500: x")
+        src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+        assert re.search(r'market_stats\["ai_note"\] = missing_ai_note\(final_100_list, _held_cards_pending\)', src)
+        assert 'note=market_stats.get("ai_note", "")' in src, "C: the e-mail must get the note"
+        os.chdir(tmp)
+        def book(n):
+            g = ExcelGeneratorV6([{"symbol": "S1", "company_name": "S1", "verdict": "WATCHLIST", "close": 10.0,
+                                   "composite_score": 50, "sma_200": 0, "cfv": 11.0}], "20261228",
+                                 market_stats={"ai_note": n})
+            wb = openpyxl.Workbook(); ws = wb.active; g._full_sheet(ws); return ws
+        ws = book(note)
+        assert str(ws["A2"].value).startswith("⚠ AI part incomplete today"), "C: dashboard row 2"
+        assert str(book("")["A2"].value).startswith("AutoFilter"), "C: no warning on a good day"
+        sent = []
+        class _SMTP:
+            def __init__(self, *a, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def login(self, *a): pass
+            def sendmail(self, frm, to, text):
+                import email, email.policy
+                sent.append(email.message_from_string(text, policy=email.policy.default))
+        es.smtplib.SMTP_SSL = _SMTP
+        for k in keep_env: os.environ[k] = "x@example.com"
+        with contextlib.redirect_stdout(io.StringIO()):
+            es.send_analysis_email(attachments=[], note=note); es.send_analysis_email(attachments=[])
+        assert "PLEASE NOTE: AI part incomplete" in sent[0].get_content() \
+            and "PLEASE NOTE" not in sent[1].get_content(), "C: e-mail body"
+
+        # ── D ──
+        hd = [str(c.value).replace("ⓘ", "").strip() for c in ws[4]]
+        assert ws.cell(5, hd.index("SMA 200") + 1).value == "—", "D: SMA 200 of 0"
+        today = _d.date.today()
+        snap = {"pledge": {}, "shareholding": {
+            "OLDF": {"promoter_pct": 74.99, "as_on": "2018-12-31"},
+            "NEWF": {"promoter_pct": 60.0, "as_on": (today - _d.timedelta(days=60)).isoformat()},
+            "NODATE": {"promoter_pct": 61.0},
+            "INST": {"promoter_pct": 85.6, "as_on": (today - _d.timedelta(days=60)).isoformat()}}}
+        rows = [{"symbol": s, "promoter_pct": 50.0, "fii_pct": f, "public_float": 1.0}
+                for s, f in (("OLDF", 10.0), ("NEWF", 10.0), ("NODATE", 10.0), ("INST", 60.2))]
+        apply_snapshot(rows, snap)
+        assert [x["promoter_pct"] for x in rows] == [50.0, 60.0, 61.0, 85.6], f"D: {rows}"
+        assert rows[1]["public_float"] == 30.0 and rows[3]["fii_pct"] == rows[3]["public_float"] == "—", rows
+
+        # ── E ──
+        base = {"cap_category": "LARGE CAP", "close": 100.0, "fundamental_score": 70, "technical_score": 60,
+                "sentiment_score": 50, "early_entry_score": 20, "safety_score": 60, "mos_pct": 10.0}
+        se = ScoringEngine()
+        a = se.calculate_composite_score(dict(base, news_sentiment="—"))
+        b = se.calculate_composite_score(dict(base, news_sentiment="NEUTRAL"))
+        assert a["composite_score"] == b["composite_score"], "E"
+    finally:
+        os.chdir(cwd)
+        for k, v in keep_ns.items(): setattr(ns, k, v)
+        for k, v in keep_aa.items(): setattr(aa, k, v)
+        aa.time.sleep, es.smtplib.SMTP_SSL = keep_sleep, keep_smtp
+        for k, v in keep_env.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        import shutil; shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_g70_v17_24_comparison_group_is_measured_not_counted():
     """v17.24: DEEP VALUE stocks are logged as track_group CONTROL so the rule
     can be checked, without touching anything about Gold positions.
@@ -8758,6 +8907,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g68_v17_24_etf_decided_by_isin))
     v14_1_results.append(_run_one_test(test_g69_v17_24_ownership_changes_compare_like_with_like))
     v14_1_results.append(_run_one_test(test_g70_v17_24_comparison_group_is_measured_not_counted))
+    v14_1_results.append(_run_one_test(test_g71_v17_24_1_used_up_llm_budget_is_said_not_hidden))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))
