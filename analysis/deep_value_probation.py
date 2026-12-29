@@ -85,6 +85,24 @@ def probation_evidence_text() -> str:
     return f"{PROBATION_EVIDENCE}. {PROBATION_RECHECK}. {PROBATION_DECISION}"
 
 
+# ── v17.25: the fair-value limit of the Gold filter ───────────────────────────
+# Rule E4 of backtest/rule_study.py, fixed before its first run: no pick with a
+# margin of safety above 40 %. 21 past dashboards, stocks above 15 % (run
+# 52473538281): up to 40 % 146 trades, 33 % won, -0.14 R; above 40 % 498 trades,
+# 26 % won, -0.33 R; better on both in the first and in the last part (t 5.4 and
+# 2.6). Counting each stock once the gap is less certain (95 % range -0.01 to
+# +0.41 R), so left-out stocks go on being tracked in the comparison group.
+GOLD_MOS_MAX = 40
+
+
+def fair_value_too_high(mos) -> bool:
+    """True when the margin of safety is beyond the Gold limit."""
+    try:
+        return float(mos) > GOLD_MOS_MAX
+    except (TypeError, ValueError):
+        return False
+
+
 def is_on_probation(label) -> bool:
     """True for the plain DEEP VALUE quick-pick label only.
 
