@@ -96,8 +96,9 @@ def _blank(v) -> bool:
 
 def apply_snapshot(stocks: list, snap: dict) -> dict:
     """Fill pledge_pct / fii_pct / dii_pct ONLY where the stock currently has
-    no value; promoter_pct is replaced by the NSE filing (v17.24). Returns
-    counts. Never raises."""
+    no value; promoter_pct is replaced by the NSE filing (v17.24) unless that
+    filing is older than 200 days (v17.24.1). Returns counts. Never raises."""
+    from analysis.ownership_change import filing_too_old
     out = {"pledge": 0, "dii": 0, "fii": 0, "promoter": 0}
     if not snap or not stocks:
         return out
@@ -114,13 +115,18 @@ def apply_snapshot(stocks: list, snap: dict) -> dict:
                 out["pledge"] += 1
             rec = share.get(sym)
             if rec:
-                if not _blank(rec.get("promoter_pct")):
+                if not _blank(rec.get("promoter_pct")) and not filing_too_old(rec):
                     st["promoter_pct"] = float(rec["promoter_pct"])
                     st["promoter_pct_source"] = "NSE filing"
                     out["promoter"] += 1
                     # keep Public Float % consistent with the new promoter %
                     fii = 0.0 if _blank(st.get("fii_pct")) else float(st["fii_pct"])
-                    st["public_float"] = round(max(0.0, 100 - st["promoter_pct"] - fii), 2)
+                    if st["promoter_pct"] + fii > 100.5:
+                        # v17.24.1: Yahoo's institutional % counts a promoter that is
+                        # itself an institution (ICICIAMC: 85.6 + 60.2) — not a FII holding.
+                        st["fii_pct"] = st["public_float"] = "—"
+                    else:
+                        st["public_float"] = round(max(0.0, 100 - st["promoter_pct"] - fii), 2)
                 for key, cnt in (("dii_pct", "dii"), ("fii_pct", "fii")):
                     if _blank(st.get(key)) and not _blank(rec.get(key)):
                         st[key] = float(rec[key])
