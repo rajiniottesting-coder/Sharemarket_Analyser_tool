@@ -58,7 +58,10 @@ def figures(wb, fd, a, check) -> list[str]:
     L.append(f"- Results up to: {dict(sorted(q.items(), key=lambda k: -k[1])[:6])}")
     check(sum(v for k, v in q.items() if k not in (None, "—", "")) >= 0.7 * len(st), "the latest quarter is known for most stocks")
     out = {s: x["Data Check"] for s, x in st.items() if x.get("Data Check") != "OK"}
-    L.append(f"- Self-check: {len(st) - len(out)} of {len(st)} OK; left out: {out}")
+    L.append(f"- Self-check: {len(st) - len(out)} of {len(st)} OK; others: {out}")
+    with open(a.log, encoding="utf-8", errors="replace") as f:
+        made = dict(re.findall(r"(ROE|D/E|Div Yield|FII %|52W range) (\d+)", next((x.split("compared:")[1] for x in f if "compared:" in x), "")))
+    check(len(made) == 5 and all(int(n) >= 0.2 * len(st) for n in made.values()), f"the self-check had something to compare: {made}")
     wide = [(num(x["FV High (₹)"]) - num(x["FV Low (₹)"])) / x["CFV (₹)"] for x in st.values()
             if num(x["FV High (₹)"]) and num(x["FV Low (₹)"]) and num(x["CFV (₹)"])]
     check(len({round(w, 2) for w in wide}) > 10, f"the fair-value range differs from stock to stock (width {min(wide, default=0):.0%} to {max(wide, default=0):.0%})")
