@@ -1,6 +1,10 @@
+import textwrap as _textwrap
+
 import pandas as pd
 from datetime import datetime
 
+from analysis.rating_history import one_line as _rating_line
+from reporting.notice import FULL as _NOTICE_FULL
 from analysis.deep_value_probation import fair_value_too_high, is_on_probation
 
 class DailyReportGenerator:
@@ -71,6 +75,8 @@ class DailyReportGenerator:
             f"VIX: {vix_disp} | FII F&O net: {fii_disp}\n"
         )
         report.append(header + "=" * 60 + "\n")
+        notes = [_NOTICE_FULL, _rating_line(self.mkt.get("rating_check"))]
+        report.append("\n".join(_textwrap.fill(x, 100) for x in notes if x) + "\n")
 
         if self.df.empty:
             report.append("No stocks analysed today.")
