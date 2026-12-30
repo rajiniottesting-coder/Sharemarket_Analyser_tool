@@ -31,7 +31,8 @@ jobs:
           pip install -r requirements.txt
       - name: Tests on the production Python and libraries
         run: python test_v13_v14_consolidated.py 2>&1 | grep -E "❌|TOTAL|^  ⚠️  test_" | tee suite.txt
-          grep -q "❌" suite.txt && touch /tmp/failed || true
+          # A suite that crashes prints no ❌ either: only "N/N passed" counts.
+          awk -F'[ /]' '/^TOTAL:/ {ok = ($2 > 0 && $2 == $3)} END {exit !ok}' suite.txt || touch /tmp/failed
       - name: Download market_data.db from the daily pipeline
         uses: dawidd6/action-download-artifact@v6
         with:

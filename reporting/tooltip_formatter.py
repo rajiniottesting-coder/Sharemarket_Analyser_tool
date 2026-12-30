@@ -672,7 +672,6 @@ TIPS: Dict[str, Tuple[str, str]] = {
         '52-week range.\n'
         '"Nothing to compare" = no second source for this stock today.\n'
         'OK does not prove a figure right: both sources can share a mistake.'),
-        '"Nothing to compare" = no second source for this stock today.\n'
     "Beneish M": ("<−1.78 acceptable | >−1.78 likely manipulation",
                   "Beneish (1999) defines two thresholds:\n"
                   "  • M > -2.22 = possible manipulator (50%+ probability)\n"

@@ -6853,16 +6853,6 @@ def test_g77_v17_26_self_check_leaves_out_what_contradicts_itself():
     only = {**good, "roe": "—", "debt_equity": "—", "div_yield": "—"}
     assert fc.check_all([only])["ok"] == 0 and only["data_check"] == "Nothing to compare", "no company figure compared, no OK"
     with open(_src_path('master_funnel.py'), encoding='utf-8') as f:
-    # the earnings yield is there when the check runs. Section 3A stores a 0 before the profit
-    # per share is known; that 0 used to stay, and the check called 100 of 100 stocks OK
-    from analysis.v7_analysis_engine import V7AnalysisEngine
-    s = {"symbol": "IOC", "close": 100.0, "div_yield": 2.22, "payout_ratio": 24.05, "pb": 0.864, "roe": 22.62}
-    s.update(V7AnalysisEngine().apply_section_3A_valuation(s)); assert s["earnings_yield"] == 0
-    exec(_mf_block('stock["earnings_yield"] = stock["earn_yield"] = _fvn(ey)', "# v17.23: stored in percent"),
-         {"stock": s, "ey": 23.77, "_fvn": lambda v: float(v or 0)})
-    assert s["earnings_yield"] == 23.77 and fc.check_stock(s) == ["Div Yield"], s
-    assert mf.index('stock["earnings_yield"] = stock["earn_yield"]') < mf.index("_fig.check_all(final_100_list)")
-    assert "_ey_f" not in mf, "100 / P/E gets no points of its own (P/E is scored)"
         mf = f.read()
     # the earnings yield is there when the check runs. Section 3A stores a 0 before the profit
     # per share is known; that 0 used to stay, and the check called 100 of 100 stocks OK
