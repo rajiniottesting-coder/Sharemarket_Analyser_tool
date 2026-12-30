@@ -18,6 +18,7 @@ env/
 # v17.21: the replay input is source data, not a download
 !backtest/picks_2026H2.csv
 !backtest/dashboard_rows_2026H2.csv
+!backtest/dashboard_storm_2026H2.csv
 *.DAT
 *.dat
 *.ZIP

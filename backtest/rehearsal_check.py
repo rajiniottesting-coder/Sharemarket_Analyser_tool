@@ -40,6 +40,51 @@ def picks(db: str) -> dict:
             "FROM gold_recommendations r JOIN gold_outcomes o USING (symbol, recommendation_date)")}
 
 
+def figures(wb, fd, a, check) -> list[str]:
+    """v17.26: the corrected figures, the self-check and the rating history."""
+    head = {str(c.value or "").replace(" ⓘ", "").strip(): c.column for c in fd[4]}
+    st = {fd.cell(r, 1).value: {h: fd.cell(r, c).value for h, c in head.items()} for r in range(5, fd.max_row + 1) if fd.cell(r, 1).value}
+    raw = {r["symbol"]: r for r in rows(a.after, "SELECT f.* FROM fundamental_metrics f JOIN (SELECT symbol, MAX(date) d FROM "
+                                        "fundamental_metrics GROUP BY symbol) m ON m.symbol=f.symbol AND m.d=f.date")}
+    L = ["", "## Figures", ""]
+    num = lambda v: v if isinstance(v, (int, float)) else None
+    wrong = [f"{s}: {h} {x[h]} against {want:.4g}" for s, x in st.items() if s in raw
+             for h, want in (("D/E Ratio", (raw[s].get("de_ratio") or 0) / 100), ("ROE %", raw[s].get("roe") or 0), ("NPM %", raw[s].get("net_margin") or 0))
+             if num(x.get(h)) and want and abs(want) < 100 and abs(x[h] - want) > max(0.02, 0.02 * abs(want))]
+    check(not wrong, f"D/E, ROE and NPM shown in the unit they are stored in {wrong[:6] or ''}")
+    q = {}
+    for x in st.values():
+        q[x.get("Results Up To")] = q.get(x.get("Results Up To"), 0) + 1
+    L.append(f"- Results up to: {dict(sorted(q.items(), key=lambda k: -k[1])[:6])}")
+    check(sum(v for k, v in q.items() if k not in (None, "—", "")) >= 0.7 * len(st), "the latest quarter is known for most stocks")
+    out = {s: x["Data Check"] for s, x in st.items() if x.get("Data Check") != "OK"}
+    L.append(f"- Self-check: {len(st) - len(out)} of {len(st)} OK; left out: {out}")
+    wide = [(num(x["FV High (₹)"]) - num(x["FV Low (₹)"])) / x["CFV (₹)"] for x in st.values()
+            if num(x["FV High (₹)"]) and num(x["FV Low (₹)"]) and num(x["CFV (₹)"])]
+    check(len({round(w, 2) for w in wide}) > 10, f"the fair-value range differs from stock to stock (width {min(wide, default=0):.0%} to {max(wide, default=0):.0%})")
+    show = ("Verdict", "Score /100", "D/E Ratio", "ROE %", "Div Yield %", "Altman Z", "Promoter %", "Latest Qtr Rev (₹Cr)", "Rev YoY %", "PAT YoY %",
+            "CFV (₹)", "FV Low (₹)", "FV High (₹)", "Data Check")
+    L += ["", "| Stock | " + " | ".join(show) + " |", "|---" * (len(show) + 1) + "|"]
+    L += [f"| {s} | " + " | ".join(str(x.get(h)) for h in show) + " |" for s, x in list(st.items())[:100:4]]
+    was = {r["symbol"]: r for r in rows(a.before, "SELECT symbol, composite_score, verdict, date FROM latest_analysis_results")}
+    both = [(s, was[s]["composite_score"], x["Score /100"], was[s]["verdict"], str(x["Verdict"]).split(" ●")[0].split(" ○")[0])
+            for s, x in st.items() if s in was and num(x.get("Score /100")) is not None and was[s]["composite_score"] is not None]
+    if both:
+        d = sorted(both, key=lambda b: -abs(b[2] - b[1]))
+        L += ["", f"- Score before and now, {len(both)} stocks: average {sum(b[1] for b in both) / len(both):.1f} → {sum(b[2] for b in both) / len(both):.1f}; "
+              f"BUY {sum(b[3] == 'BUY' for b in both)} → {sum(b[4] == 'BUY' for b in both)}", f"- Largest changes: {d[:15]}"]
+    h = rows(a.after, "SELECT made_with, COUNT(*) n, COUNT(DISTINCT date) days, MAX(date) last FROM rating_history GROUP BY made_with")
+    L.append(f"- Rating history: {h}")
+    check(len(h) == 2 and any(r["n"] >= 95 for r in h), "past and today's ratings are stored")
+    rc = next((wb[n] for n in wb.sheetnames if "Rating Check" in n), None)
+    check(rc is not None, "sheet Rating Check written")
+    if rc is not None:
+        L += [f"  - {' | '.join(str(c.value) for c in r if c.value is not None)[:200]}" for r in rc.iter_rows(max_row=14) if r[0].value]
+    al = next(wb[n] for n in wb.sheetnames if "Alert" in n)
+    L += ["- Alert Log, first lines:"] + [f"  - {' | '.join(str(c.value) for c in r[2:9])[:200]}" for r in al.iter_rows(min_row=3, max_row=12) if r[0].value]
+    return L
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     for k in ("before", "after", "log", "log2", "out"):
@@ -106,6 +151,8 @@ def main(argv=None) -> int:
         gd = next(wb[n] for n in wb.sheetnames if "Gold" in n)
         L += ["- Gold sheet:"] + [f"  - {' | '.join(str(c.value) for c in row[:9] if c.value is not None)[:330]}" for row in gd.iter_rows(min_row=1, max_row=12) if row[0].value]
 
+        L += figures(wb, fd, a, check)
+
     for name in ("log", "log2"):
         f = getattr(a, name)
         if not f or not os.path.exists(f):
@@ -114,7 +161,7 @@ def main(argv=None) -> int:
         L += ["", f"## Run log {'(second run on the same day)' if name == 'log2' else ''}", ""]
         check("Traceback" not in txt and "UnboundLocalError" not in txt, "no crash in the log")
         check("Execute" in txt or "✅ Gate passed" in txt, "gate passed")
-        want = ("Universe:", "✂️", "🗞️", "📦", "🥇", "🧪", "👥", "Market regime", "logged", "Pipeline", "AI cards", "beta:", "CONTINUATION", "Closed this run", "Gate passed")
+        want = ("Universe:", "✂️", "🗞️", "📦", "🥇", "🧪", "👥", "Market regime", "logged", "Pipeline", "AI cards", "beta:", "CONTINUATION", "Closed this run", "Gate passed", "🔎", "🔍")
         L += [f"  - {x.strip()[:260]}" for x in txt.splitlines() if any(w in x for w in want)][:45]
         warn = [x.strip()[:220] for x in txt.splitlines() if re.search(r"⚠|❌|skipped \(|failed|Error", x)]
         L += ["", f"Warnings ({len(warn)}):", ""] + [f"  - {x}" for x in dict.fromkeys(warn)][:60]
