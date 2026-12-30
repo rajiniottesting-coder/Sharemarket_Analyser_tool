@@ -581,7 +581,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.25"
+GOLD_RULE_VERSION = "v17.26"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -2211,8 +2211,7 @@ def run_master_pipeline():
                     _roe_display = "—"
                 stock.setdefault("roe", _roe_display)
                 # Store numeric ROE for scoring
-                _roe_num_val = _roe_direct if _roe_direct != 0 else                                (_ey_v * _pb_v if _ey_v > 0 and _pb_v > 0 else 0)
-                stock["roe_num"] = round(_roe_num_val, 2)
+                _roe_num_val = _fig.num(_roe_display) or 0
 
                 if _roa_direct != 0:
                     # v12.4: inline clamp — _clamp_pct is defined below this
@@ -2273,7 +2272,9 @@ def run_master_pipeline():
                 stock.setdefault("npm",           _clamp_pct(nm, -100,  100))
 
                 # Numeric versions for scoring (never "—", always float)
-                _roe_raw = _fvn(roe)
+                # v17.26: the ROE that is shown, also when it had to be worked out from
+                # earnings yield x P/B; that one used to be shown but scored as 0.
+                _roe_raw = _fig.num(_roe_display) or 0
                 _gm_raw  = _fvn(gm)
                 _nm_raw  = _fvn(nm)
 
@@ -2833,7 +2834,7 @@ def run_master_pipeline():
                 _s2_f  = _sf(stock.get("stage2_score", 0), 0)
                 _pe_f  = stock.get("pe_num",  _sf(stock.get("pe",  0), 0))
                 _roe_f = stock.get("roe_num", _sf(stock.get("roe", 0), 0))
-                _de_f  = stock.get("de_ratio_num", _sf(stock.get("debt_equity", 0), 0))   # 0 = not known → neutral
+                _de_f  = _fig.num(stock.get("debt_equity"))       # None = not known → neutral
                 _cr_f  = stock.get("cr_num",  _sf(stock.get("current_ratio", 0), 0))
                 _gm_f  = stock.get("gm_num",  _sf(stock.get("gross_margin", 0), 0))
                 _nm_f  = stock.get("nm_num",  _sf(stock.get("npm", 0), 0))
@@ -2869,8 +2870,9 @@ def run_master_pipeline():
                 elif 0 < _roe_f < 5:   _fs -= 5
 
                 # D/E ratio: <0.3 excellent, 0.3-1 ok, >2 risky
-                if   0 < _de_f < 0.3:  _fs += 8
-                elif 0 < _de_f <= 1.0: _fs += 4
+                if   _de_f is None:    pass
+                elif _de_f < 0.3:      _fs += 8      # v17.26: also for a real 0 (no debt)
+                elif _de_f <= 1.0:     _fs += 4
                 elif _de_f > 2.0:      _fs -= 10
 
                 # Current ratio: >2 healthy, <1 risky
@@ -3911,10 +3913,12 @@ def run_master_pipeline():
         # that morning's run (19-Oct-2026 lost BENARAS −15 / KINGFA −5).
         try:
             from database.data_bridge import (roll_previous_day_state as _roll_prev,
-                                              load_previous_day_scores as _load_prev_day)
+                                              load_previous_day_scores as _load_prev_day,
+                                              load_previous_score_dates as _load_prev_dates)
             _run_iso = target_date.strftime("%Y-%m-%d")
             _roll_prev(_run_iso)
             _prev_scores = _load_prev_day(_run_iso)
+            market_stats["prev_dates"] = _load_prev_dates(_run_iso)
         except Exception as _pse:
             print(f"   ⚠️  previous-day scores unavailable: {_pse}")
             _prev_scores = {}
@@ -3989,6 +3993,25 @@ def run_master_pipeline():
             print(f"   💾 Saved {len(final_100_list)} scores → next run will compute Δ")
         except Exception as _lar_e:
             print(f"   ⚠️  Could not save analysis results: {_lar_e}")
+
+        # v17.26: keep today's ratings, and look at what became of earlier ones.
+        market_stats["figure_check"] = _fig_result
+        try:
+            import sqlite3 as _sq_rh
+            from analysis import rating_history as _rh
+            _run_rh = target_date.strftime("%Y-%m-%d")
+            _conn_rh = _sq_rh.connect("market_data.db")
+            try:
+                _seeded = _rh.seed(_conn_rh)
+                market_stats["buy_followup"] = _rh.followup(_conn_rh, final_100_list, _run_rh)
+                _kept = _rh.record(_conn_rh, final_100_list, _run_rh, GOLD_RULE_VERSION)
+            finally:
+                _conn_rh.close()
+            print(f"   🔍 Rating history: {_kept} ratings stored for {_run_rh}"
+                  + (f" · {_seeded} from past dashboards added" if _seeded else "")
+                  + f" · {len(market_stats['buy_followup'])} BUY of the day before no longer a BUY")
+        except Exception as _rhe:
+            print(f"   ⚠️  Rating history skipped: {_rhe}")
 
         # v11.0.2: Prune any runtime-allowlist entries that haven't been seen
         # in 30+ days (i.e. delisted or symbol-renamed). Quality-independent.
@@ -4481,6 +4504,14 @@ def run_master_pipeline():
         # v17.25: Nifty 50 daily changes for "Better Than Nifty" (None = shown as —).
         from analysis.market_beta import nifty_returns
         market_stats["nifty_returns"] = nifty_returns()
+        try:                                                    # v17.26
+            _conn_rh = _sq_rh.connect("market_data.db")
+            try:
+                market_stats["rating_check"] = _rh.results(_conn_rh, market_stats["nifty_returns"])
+            finally:
+                _conn_rh.close()
+        except Exception as _rhe:
+            print(f"   ⚠️  Rating Check skipped: {_rhe}")
         # The generator built its DataFrame before cards existed; copy the card
         # text in by symbol so the Full Dashboard / Gold sheet show it.
         try:

@@ -6744,6 +6744,393 @@ def test_g72_v17_25_splits_and_bonuses_are_not_crashes():
     return "✅ v17.25: splits and bonuses restated once, false stops prevented and repaired (A–F)"
 
 
+def _mf_block(start, stop):
+    """The real master_funnel source between two markers, ready to exec."""
+    import textwrap
+    with open(_src_path('master_funnel.py'), encoding='utf-8') as f:
+        src = f.read()
+    assert src.count(start) == 1, f"marker found {src.count(start)} times: {start}"
+    i = src.index(start)
+    return textwrap.dedent(src[src.rindex("\n", 0, i) + 1:src.index(stop, i)].rstrip(" "))
+
+
+def test_g76_v17_26_units_are_never_guessed():
+    """v17.26. "Below 2 must be a fraction" showed a debt of 2 % of equity as a D/E of
+    1.97 (193 of 1,704 dashboard rows) and a ROE of 1.74 % as 174 %.
+      A. the conversions, and unknown debt told apart from no debt
+      B. master_funnel's own lines: small percent figures stay small, D/E unknown sets
+         no number a score could read
+      C. the D/E points: none for unknown, full for a company without debt
+      D. dividends: paid in the last 12 months before Yahoo's forward guess
+    """
+    from analysis import figure_check as fc
+    for v, want in ((1.74, 1.74), (174, 100), (-250, -100), (0, "—"), (None, "—"), ("—", "—")):
+        assert fc.percent(v, -100, 100) == want, f"A: {v}"
+    for a, want in (((1.97, 500, 900), 0.02), ((45.2, 1, 1), 0.452), ((250, 1, 1), 2.5), ((0, 0, 120), 0.0),
+                    ((0, 0, 0), None), ((0, 50, 120), None), ((None, None, None), None)):
+        assert fc.debt_to_equity(*a) == want, f"A: {a}"
+    assert fc.is_financial("Financial Services") and fc.is_financial("Private Bank") and not fc.is_financial("Energy")
+
+    block = _mf_block("# ── Units (v17.26)", "# Current Ratio: direct assignment")
+    def run(**kw):
+        def _fvn(v):
+            try: return float(v) if v is not None else 0.0
+            except (ValueError, TypeError): return 0.0
+        def _fv(v):
+            f = _fvn(v); return round(f, 4) if f else "—"
+        names = {n: 0 for n in __import__("re").findall(r"[A-Za-z_]\w*", block)}
+        import builtins
+        ns = {k: v for k, v in names.items() if not hasattr(builtins, k)}
+        ns.update(_fig=fc, _fvn=_fvn, _fv=_fv, stock={"mcap_cr": 1000}, **kw)
+        exec(compile(block, "units", "exec"), ns)
+        return ns["stock"]
+    s = run(roe=1.74, roa=0.9, de=1.97, td=20, cash_v=300, gm=1.5, em=1.2, nm=0.8, ey=2, pb=3, cr=1.4, pe=20)
+    got = [s[k] for k in ("roe", "roe_num", "roa", "debt_equity", "de_ratio_num", "gross_margin", "ebitda_margin", "npm", "nm_num")]
+    assert got == [1.74, 1.74, 0.9, 0.02, 0.02, 1.5, 1.2, 0.8, 0.8], f"B: {got}"
+    s = run(roe=1.74, roa=0, de=74, td=20, cash_v=1, ey=5, pb=3)
+    assert s["roa"] == 1.0, f"B: ROA worked out from ROE and D/E: {s['roa']}"
+    s = run(roe=0, ey=5, pb=3)
+    assert s["roe"] == s["roe_num"] == 15, f"B: the ROE shown is the ROE scored: {s['roe']}, {s['roe_num']}"
+    s = run(roe=12, de=0, td=0, cash_v=0)
+    assert s["debt_equity"] == "—" and "de_ratio_num" not in s, "B: unknown debt must not read as none"
+    s = run(roe=12, de=0, td=0, cash_v=40)
+    assert s["debt_equity"] == 0.0 and s["de_ratio_num"] == 0.0, "B: no debt is a real 0"
+
+    pts = _mf_block('_de_f  = _fig.num(stock.get("debt_equity"))', '_cr_f  = stock.get("cr_num"') \
+        + _mf_block("# D/E ratio: <0.3 excellent", "# Current ratio: >2 healthy")
+    for de, want in (("—", 0), (0.0, 8), (0.02, 8), (0.6, 4), (1.5, 0), (2.4, -10)):
+        ns = {"_fig": fc, "stock": {"debt_equity": de}, "_fs": 0}
+        exec(pts, ns); assert ns["_fs"] == want, f"C: D/E {de} gives {ns['_fs']}"
+
+    with open(_src_path('backfill_history.py'), encoding='utf-8') as f:
+        bf = f.read()
+    i = bf.index('"div_yield":     (round(')
+    assert bf.index("trailingAnnualDividendRate", i) < bf.index("dividendRate\"", i + 60) < bf.index("dividendYield", i), "D"
+    return "✅ units fixed: no guess from the size of a number; unknown debt is not 'no debt'"
+
+
+def test_g77_v17_26_self_check_leaves_out_what_contradicts_itself():
+    """v17.26. A figure that contradicts the stock's own other figures shows "—" and is
+    not scored; small differences pass; missing inputs prove nothing; it runs before
+    the forensics and the scores."""
+    from analysis import figure_check as fc
+    good = {"symbol": "OK", "roe": 15, "earnings_yield": 5, "pb": 3.4, "debt_equity": 0.4, "total_debt": 130,
+            "mcap_cr": 1000, "div_yield": 1.2, "payout_ratio": 25, "promoter_pct": 60, "fii_pct": 20,
+            "close": 100, "high_52w": 120, "low_52w": 80}
+    def one(**kw):
+        s = {**good, **kw}; return fc.check_stock(s), s
+    assert one()[0] == [], "sound figures pass"
+    bad, s = one(roe=174, roe_num=174); assert bad == ["ROE"] and s["roe"] == "—" and s["roe_num"] == 0, bad
+    bad, s = one(debt_equity=1.97, de_ratio_num=1.97, total_debt=6)
+    assert bad == ["D/E"] and s["debt_equity"] == "—" and "de_ratio_num" not in s, bad
+    bad, s = one(div_yield=6); assert bad == ["Div Yield"] and s["div_yield"] == "—", bad
+    bad, s = one(promoter_pct=85.6, fii_pct=60.2)
+    assert bad == ["FII %"] and s["fii_pct"] == "—" and s["promoter_pct"] == 85.6, bad
+    bad, s = one(close=150); assert bad == ["52W range"] and s["high_52w"] == "—", bad
+    assert one(roe=19)[0] == [] and one(debt_equity=0.8)[0] == [] and one(div_yield=2)[0] == [], "limits are wide"
+    for k in ("earnings_yield", "pb", "mcap_cr", "payout_ratio", "fii_pct", "high_52w"):
+        assert one(roe=174, debt_equity=9, div_yield=9, **{k: "—"})[1].get("symbol") == "OK"
+    assert one(roe=174, pb="—")[0] == [], "no second source, no verdict"
+    st = [dict(good), {**good, "symbol": "BAD", "roe": 174}, {"symbol": "EMPTY"}]
+    r = fc.check_all(st)
+    assert (r["stocks"], r["ok"], r["flags"]) == (3, 2, {"BAD": ["ROE"]}), r
+    assert [x["data_check"] for x in st] == ["OK", "Left out: ROE", "OK"]
+    with open(_src_path('master_funnel.py'), encoding='utf-8') as f:
+        mf = f.read()
+    a = mf.index("_fig_result = _fig.check_all(final_100_list)")
+    assert mf.index("[Section 5A.4]") < a < mf.index("[Section 5A.5]") < mf.index('stock["fundamental_score"] ='), "order"
+    return "✅ self-check: contradicting figures become — before anything scores them"
+
+
+def test_g78_v17_26_latest_quarter_and_full_years():
+    """v17.26. "Latest quarter" showed the one two before it; a year's EBITDA could be
+    multiplied by 4 and one quarter's sales stood for a year in Altman Z.
+      A. _latest_quarter reads the newest column and compares with the same quarter a year ago
+      B. Altman Z and Capex / Rev use a year of sales; ND/EBITDA the last 12 months
+      C. banks get "—" instead of a distress score
+      D. the EV model uses the 12-month EBITDA; the range is what the models say
+      E. rows written before v17.26 are fetched again, once
+    """
+    import pandas as pd
+    import backfill_history as bf
+    from analysis.forensics_engine import ForensicsEngine as FE
+    from analysis.fair_value_engine import FairValueEngine as FV
+    q = pd.DataFrame(columns=pd.to_datetime(["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30"]))
+    rev, pat, ebi = [120e7, 110e7, 100e7, 90e7, 100e7], [6e7, 5e7, 9e7, 1e7, 8e7], [12e7, 1, 1, 1, 1]
+    r = bf._latest_quarter(q, lambda c: rev[c], lambda c: pat[c], lambda c: ebi[c])
+    assert r == {"q_end": "2026-09-30", "q_rev": 120.0, "q_pat": 6.0, "q_ebitda": 12.0, "rev_yoy": 20.0, "pat_yoy": -25.0}, f"A: {r}"
+    r = bf._latest_quarter(q.iloc[:, :4], lambda c: rev[c], lambda c: pat[c], lambda c: ebi[c])
+    assert "rev_yoy" not in r and r["q_rev"] == 120.0, "A: without the year-ago quarter there is no growth"
+    r = bf._latest_quarter(q, lambda c: rev[c], lambda c: [-2e7, 0, 0, 0, -5e7][c], lambda c: 0)
+    assert r["q_pat"] == -2.0 and "pat_yoy" not in r, "A: a loss is shown; growth from a loss is not"
+
+    base = {"total_assets_cr": 1000, "total_liab_cr": 500, "working_cap_cr": 100, "retained_earnings_cr": 100,
+            "ebit_cr": 100, "mcap_cr": 500, "q_rev_cr": 500, "sector": "Energy", "total_debt_cr": 400, "cash_cr": 0,
+            "ebitda_ttm_cr": 200, "ebitda_cr": 100, "q_ebitda_cr": 10, "capex_cr": 100, "int_expense_cr": 20}
+    z = lambda **k: FE.calculate_altman_z({**base, **k})
+    assert abs(z(revenue_cr=2000) - z(revenue_cr=1000) - 1.0) < 0.011, "B: sales of the year"
+    assert abs(z() - z(revenue_cr=2000)) < 0.011, "B: one quarter counts four times"
+    f = FE.calculate_accounting_forensics({**base, "revenue_cr": 2000})
+    assert (f["nd_ebitda"], f["capex_rev"]) == (2.0, 5.0), f"B: {f['nd_ebitda']}, {f['capex_rev']}"
+    f = FE.calculate_accounting_forensics({**base, "sector": "Financial Services"})
+    assert [f[k] for k in ("altman_z", "beneish_m", "nd_ebitda", "int_coverage")] == ["—"] * 4, f"C: {f}"
+    with open(_src_path('analysis/forensics_engine.py'), encoding='utf-8') as fh:
+        fe = fh.read()
+    assert 'out["q_' not in fe, "C: yearly figures must not carry quarterly names"
+
+    d = {"symbol": "X", "close": 100, "eps": 5, "bvps": 50, "pe": 20, "pb": 2, "sector": "Energy", "mcap_cr": 1000,
+         "total_debt_cr": 0, "cash_cr": 0, "ev_ebitda": 8, "q_ebitda_cr": 100, "ebitda_ttm_cr": 80}
+    e = FV()
+    m1, m2 = (e.calculate_all_models({**d, "q_ebitda_cr": x}, 1.0, 10)["M5_EV"] for x in (100, 10))
+    assert m1 == m2 > 0, f"D: {m1} vs {m2}"
+    mods = {"M1_DCF": 80, "M2_Graham": 100, "M3_PE": 120, "M4_PB": 200, "M5_EV": 90}
+    c = e.get_composite_fair_value(mods, 100)
+    assert c["cfv_low"] < c["cfv"] < c["cfv_high"] and abs(c["cfv_low"] / c["cfv"] - 0.85) > 0.01, f"D: {c}"
+    same = e.get_composite_fair_value({k: 100 for k in mods}, 100)
+    assert same["cfv_low"] == same["cfv_high"] == same["cfv"], f"D: agreeing models have no range: {same}"
+
+    with open(_src_path('backfill_history.py'), encoding='utf-8') as fh:
+        src = fh.read()
+    assert "AND q_end IS NOT NULL" in src and '"q_end":            d.get("q_end",    "")' in src, "E"
+    return "✅ latest quarter, yearly sales, 12-month EBITDA, no distress score for banks, honest range"
+
+
+def test_g79_v17_26_no_promoter_is_a_filed_zero():
+    """v17.26. ITC, HDFC Bank and L&T have no promoter; NSE's filing says 0, the code read
+    it as missing and showed Yahoo's 27 % for ITC."""
+    import datetime as _dtm, inspect
+    from unittest import mock
+    from ingestion.nse_snapshot import apply_snapshot
+    import fetch_nse_local as fl
+    recent = (_dtm.date.today() - _dtm.timedelta(days=60)).strftime("%d-%b-%Y").upper()
+    st = [{"symbol": s, "promoter_pct": 27.0} for s in ("ITC", "NODATE")]
+    apply_snapshot(st, {"pledge": {}, "shareholding": {"ITC": {"promoter_pct": 0.0, "as_on": recent},
+                                                       "NODATE": {"promoter_pct": 0.0}}})
+    assert (st[0]["promoter_pct"], st[0].get("promoter_pct_source")) == (0.0, "NSE filing"), st[0]
+    assert st[1]["promoter_pct"] == 27.0, "a 0 without a filing date is a gap"
+    recs = {"ITC": {"promoter_pct": 0, "public_float": 100, "as_on": recent}, "GAP": {"promoter_pct": 0, "public_float": 40},
+            "FULL": {"promoter_pct": 51, "public_float": 49, "as_on": recent}}
+    import ast, textwrap
+    src = inspect.getsource(fl.fetch_snapshot)
+    loop = next(n for n in ast.walk(ast.parse(textwrap.dedent(src))) if isinstance(n, ast.For)
+                and "_nse_shareholding" in ast.dump(n))
+    share = {}
+    ns = {**vars(fl), "syms": list(recs), "session": None, "share": share, "sh_ok": 0,
+          "_nse_shareholding": lambda s, ses: dict(recs[s])}
+    with mock.patch("time.sleep"), __import__("contextlib").redirect_stdout(__import__("io").StringIO()):
+        exec(compile(ast.Module([loop], []), "loop", "exec"), ns)
+    assert set(share) == {"ITC", "FULL"} and share["ITC"]["promoter_pct"] == 0, share
+    return "✅ a filed promoter holding of 0 is kept and shown"
+
+
+def test_g80_v17_26_ratings_are_checked_afterwards():
+    """v17.26. What happened after earlier ratings, on the real functions and a DB.
+      A. past dashboards loaded once; a second run of a day replaces it
+      B. change = close to close HORIZON trading days later; unfinished ratings, and
+         days without a bar, are not counted; against all rated of the SAME day; Nifty
+      C. periods before / since v17.26 apart
+      D. follow-up: BUY of the last report day that left or is no longer a BUY
+      E. the line on the dashboard needs 30 BUY ratings
+    """
+    import datetime as _dtm
+    import pandas as pd
+    from analysis import rating_history as rh
+    db_path, orig = _setup_temp_db('ratings')
+    try:
+        conn = sqlite3.connect("market_data.db")
+        conn.execute("CREATE TABLE daily_prices (symbol TEXT, date TEXT, exchange TEXT, close REAL)")
+        n = rh.seed(conn); assert n > 1800 and rh.seed(conn) == 0, f"A: {n}"
+        conn.execute("DELETE FROM rating_history")
+        d0 = _dtm.date(2026, 1, 1)
+        day = lambda i: (d0 + _dtm.timedelta(days=i)).isoformat()
+        def bars(sym, first, last, days=range(0, 30), ex="NSE"):
+            conn.executemany("INSERT INTO daily_prices VALUES (?,?,?,?)",
+                             [(sym, day(i), ex, first if i < 20 else last) for i in days])
+        bars("UP", 100, 110); bars("DOWN", 100, 98); bars("GAP", 100, 300, [i for i in range(30) if i != 0])
+        bars("UP", 1, 1, ex="BSE")
+        mk = lambda s, v, sc=70: {"symbol": s, "verdict": v, "composite_score": sc, "mos_pct": 5, "close": 9}
+        rh.record(conn, [mk("X", "BUY")], day(0), "v17.26")
+        rh.record(conn, [mk("UP", "BUY"), mk("DOWN", "AVOID"), mk("GAP", "BUY")], day(0), "v17.26")
+        assert [r[0] for r in conn.execute("SELECT symbol FROM rating_history ORDER BY 1")] == ["DOWN", "GAP", "UP"], "A"
+        rh.record(conn, [mk("UP", "BUY")], day(15), "v17.26")
+        nifty = pd.Series([0.0] * 5 + [0.01] + [0.0] * 24, index=[day(i) for i in range(30)])
+        p = rh.results(conn, nifty)["periods"]
+        assert len(p) == 1 and p[0]["days"] == 1, f"B: {p}"
+        row = {r["verdict"]: r for r in p[0]["rows"]}
+        assert (row["BUY"]["n"], row["ALL"]["n"]) == (1, 2), f"B: {row}"
+        assert [round(row["BUY"][k], 6) for k in ("rose", "avg", "vs_all", "vs_nifty")] == [100, 10, 6, 9], f"B: {row['BUY']}"
+        assert [round(row["AVOID"][k], 6) for k in ("rose", "avg", "vs_all")] == [0, -2, -6], f"B: {row['AVOID']}"
+        conn.execute("INSERT INTO rating_history SELECT ?, symbol, verdict, score, label, mos_pct, close, ? "
+                     "FROM rating_history WHERE date=?", (day(1), rh._OLD, day(0)))
+        names = [x["name"] for x in rh.results(conn, nifty)["periods"]]
+        assert len(names) == 2 and names[0].startswith("Since") and names[1].startswith("Before"), f"C: {names}"
+        assert [x["rows"][-1]["n"] for x in rh.results(conn, nifty)["periods"]] == [2, 3], "C: a rating counts in one period"
+        assert rh.results(conn, None)["periods"][0]["rows"][0]["vs_nifty"] is None, "C: no index, no figure"
+
+        rh.record(conn, [mk("UP", "BUY", 80), mk("DOWN", "BUY", 75), mk("KEEP", "BUY"), mk("GAP", "WATCHLIST")], day(19), "x")
+        f = rh.followup(conn, [mk("KEEP", "BUY"), mk("DOWN", "NEUTRAL", 50)], day(20))
+        assert [(x["symbol"], x["verdict_now"], x["change"]) for x in f] == [("UP", None, 10.0), ("DOWN", "NEUTRAL", -2.0)], f"D: {f}"
+        assert f[0]["date"] == day(19) and rh.followup(conn, [], day(0)) == [], "D: nothing before the first day"
+
+        res = lambda n: {"horizon": 20, "periods": [{"name": "Before v17.26", "rows": [
+            {"verdict": "BUY", "n": n, "rose": 29.4}, {"verdict": "ALL", "n": 99, "rose": 33.1}]}]}
+        assert rh.one_line(res(29)) == "" and "29 %" in rh.one_line(res(30)) and "33 %" in rh.one_line(res(30)), "E"
+        conn.close()
+    finally:
+        _restore(orig, db_path)
+    return "✅ ratings kept, measured a month later against all rated stocks and the Nifty"
+
+
+def test_g81_v17_26_the_report_says_what_it_knows():
+    """v17.26, on a real workbook, text report and e-mail.
+      A. columns: latest quarter, results date, data check; an estimate looks like one;
+         no WATCHLIST label next to another verdict
+      B. row 2: past results of BUY and the self-check; the notice in every place
+      C. an empty Gold sheet says what emptied it and who came closest; a filled one does not
+      D. Alert Log: yesterday's BUY stocks, and the day an older score is from
+      E. Rating Check sheet, "too few" below 30
+      F. the text cards read fields that exist
+    """
+    import openpyxl, inspect
+    from unittest import mock
+    from reporting.excel_generator import ExcelGeneratorV6, FULL_COLS, FULL_GROUPS
+    from reporting.daily_report_generator import DailyReportGenerator
+    from reporting.report_formatter import ReportFormatter
+    from reporting import notice, email_service
+    def stock(sym, **kw):
+        return {**dict(symbol=sym, company_name=sym, sector="Healthcare", exchange_tag="NSE", cap_category="LARGE",
+                       verdict="BUY", verdict_display="BUY ●●●", label="WATCHLIST", composite_score=80, storm_score=6,
+                       mos_pct=20, cfv=120, cfv_low=100, cfv_high=150, close=100, day_change=1, rsi=55, roe=18, peg=1,
+                       debt_equity=0.02, piotroski_f=7, bs_status="HEALTHY", pledge_pct=0, spike_suppressed=False,
+                       altman_z=4, earnings_quality="HIGH", int_coverage=9, q_rev=11, q_pat=2, q_ebitda=3,
+                       q_end="2026-09-30", data_check="OK", promoter_pct=50, promoter_pct_source="NSE filing",
+                       rev_yoy=8, pat_yoy=-3, spike_count=0, early_entry_score=20, vol_ratio=1, **{"3d_roc": 1.0,
+                       "4w_chg": 2}), **kw}
+    st = [stock("NEAR", **{"3d_roc": -1.3}), stock("EST", mos_pct=5, promoter_pct_source="", data_check="Left out: ROE"),
+          stock("PLAIN", verdict="WATCHLIST", verdict_display="WATCHLIST ●○○", spike_count=1)]
+    row = lambda v, n: {"verdict": v, "n": n, "rose": 29.0, "avg": -1.0, "vs_all": -0.4, "vs_nifty": None}
+    ms = {"figure_check": {"stocks": 3, "ok": 2, "flags": {}}, "prev_dates": {"PLAIN": "2026-12-10"},
+          "buy_followup": [{"symbol": "GONE", "date": "2026-12-28", "score": 77, "price_then": 100, "price_now": 98,
+                            "change": -2.0, "verdict_now": None, "score_now": None, "exchange": "—"}],
+          "rating_check": {"horizon": 20, "periods": [{"name": "Before v17.26", "days": 20, "from": "a", "to": "b",
+                                                      "rows": [row("BUY", 402), row("AVOID", 12), row("ALL", 1878)]}]}}
+    def build(stocks):
+        db_path, orig = _setup_temp_db('report')
+        cwd = os.getcwd()
+        try:
+            os.chdir(_TMP)
+            c = sqlite3.connect("market_data.db"); db.initialize_v7_tables(c); c.close()
+            g = ExcelGeneratorV6(stocks, "20261229", prev_scores={"PLAIN": 90}, market_stats=ms)
+            f = g.generate_excel_reports()[0]
+            wb = openpyxl.load_workbook(f); wb.close()
+            return wb, g
+        finally:
+            os.chdir(cwd); _restore(orig, db_path)
+    import database.data_bridge as db
+    wb, g = build(st)
+    text = lambda ws: "\n".join(str(c.value) for r in ws.iter_rows() for c in r if c.value is not None)
+    sheet = lambda k: next(wb[n] for n in wb.sheetnames if k in n)
+
+    full = sheet("Full Dashboard")
+    assert len(FULL_COLS) == 128 == sum(x[-1] for x in FULL_GROUPS), "A: bands cover every column"
+    head = {str(c.value).replace(" ⓘ", "").strip(): c.column for c in full[4]}
+    rows = {full.cell(r, head["Symbol"]).value: r for r in range(5, 8)}
+    cell = lambda s, h: full.cell(rows[s], head[h])
+    assert [cell("NEAR", h).value for h in ("Latest Qtr Rev (₹Cr)", "Latest Qtr PAT (₹Cr)", "Latest Qtr EBITDA (₹Cr)",
+                                           "Results Up To", "Data Check")] == [11, 2, 3, "2026-09-30", "OK"], "A"
+    assert cell("EST", "Data Check").value == "Left out: ROE" and not any("Q3 " in h for h in head), "A"
+    assert cell("EST", "Promoter %").font.i and not cell("NEAR", "Promoter %").font.i, "A: estimate in italics"
+    assert cell("NEAR", "Quick Pick").value == "—" and cell("PLAIN", "Quick Pick").value == "WATCHLIST", "A: label"
+    r2 = str(full.cell(2, 1).value)
+    assert "29 % were higher" in r2 and "2 of 3 stocks agree" in r2 and "1 have a figure left out" in r2, f"B: {r2[:200]}"
+    for k in ("Full Dashboard", "Gold", "Trade Summary", "Delivery"):
+        assert notice.SHORT in text(sheet(k)), f"B: no notice on {k}"
+    assert notice.FULL in text(sheet("Rating Check")), "B"
+
+    gold = text(sheet("Gold"))
+    assert "No stock passes all 16 conditions today" in gold and "NEAR  —  3-day price move" in gold and "-1.3%" in gold, f"C: {gold[-600:]}"
+    wb2, g2 = build([stock("PICK")])
+    pick = [str(c.value) for r in wb2[wb2.sheetnames[1]].iter_rows() for c in r]
+    assert "PICK" in pick and "WATCHLIST" not in pick, "A: label on the Gold sheet"
+    assert len(g2._get_gold()) == 1 and g2.gold_empty_text() == [], "C: Gold has a stock"
+    g3 = ExcelGeneratorV6([stock("PICK")], "20261229", market_stats={"market_regime": "BEARISH"})
+    assert any("The market itself is the reason" in x for x in g3.gold_empty_text()), "C: bearish day"
+
+    al = [[str(c.value) for c in r] for r in sheet("Alert Log").iter_rows(min_row=3)]
+    gone = next(r for r in al if r[2] == "GONE")
+    assert "BUY LEFT REPORT" in gone[3] and "-2.0%" in gone[4] and "NOT A SELL SIGNAL" in gone[8], f"D: {gone}"
+    old = next(r for r in al if r[2] == "PLAIN")
+    assert "since 10 Dec" in old[4], f"D: {old}"
+    rc = [[c.value for c in r] for r in sheet("Rating Check").iter_rows()]
+    buy, av = (next(r for r in rc if r[0] == v) for v in ("BUY", "AVOID"))
+    assert buy[1:6] == [402, "29%", "-1.0%", "-0.4", "—"] and av[1:6] == [12] + ["too few"] * 4, f"E: {buy} {av}"
+
+    card = ReportFormatter().format_investor_card(st[0])
+    for want in ("D/E: 0.02", "F-Score: 7/9", "sales +8%", "net profit -3%", "4W: +2%", "2W: —", "₹100 – ₹150"):
+        assert want in card, f"F: {want} not in\n{card}"
+    assert "VIX" not in card and "fii" not in card.lower(), "F"
+    rep = DailyReportGenerator(st, ms).generate_research_report()
+    assert "not investment advice" in rep and "29 % were higher" in rep, "B: text report"
+    sent = {}
+    class SMTP:
+        def __init__(self, *a): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, *a): pass
+        def sendmail(self, a, b, m): sent["m"] = m
+    env = {"SENDER_EMAIL": "a@b.c", "SENDER_APP_PASSWORD": "x", "USER_EMAIL_ID": "a@b.c"}
+    import email, email.policy, contextlib, io
+    with mock.patch.dict(os.environ, env), mock.patch.object(email_service.smtplib, "SMTP_SSL", SMTP), \
+         contextlib.redirect_stdout(io.StringIO()):
+        email_service.send_analysis_email(attachments=[])
+    body = email.message_from_string(sent["m"], policy=email.policy.default).get_body().get_content()
+    assert "not investment advice" in body.replace("\n", " ") and "institutional" not in body, f"B: {body}"
+    return "✅ report: past results, self-check, reason for an empty Gold sheet, follow-up, notice"
+
+
+def test_g82_v17_26_rating_study_is_honest():
+    """backtest/rating_study.py: what decides whether a rule stays must itself be right.
+      A. it runs master_funnel's own lines and sees nothing after the day it rates
+      B. the measure: top against bottom third, or at the limit against below it, per date
+      C. the verdict needs both parts and the same sign; the parts share no trade
+      D. on pure chance (no trend) it does not call a rule good or bad
+    """
+    import numpy as np
+    import pandas as pd
+    from backtest import rating_study as rs
+    rng = np.random.default_rng(5)
+    n = 230
+    c = 200 * np.exp(np.cumsum(rng.normal(0, 0.02, n)))
+    h, l, v, dl = c * 1.01, c * 0.99, np.full(n, 1e6), np.full(n, 55.0)
+    a = rs.stock_at(c, h, l, c, v, dl, 180, True)
+    c2, h2, l2, v2 = (np.r_[x[:181], x[181:] * 3] for x in (c, h, l, v))
+    assert a == rs.stock_at(c2, h2, l2, c2, v2, dl, 180, True), "A: later prices must not matter"
+    assert abs(a["3d_roc"] - (c[180] / c[177] - 1) * 100) < 1e-9, "A: three trading days"
+    up = dict(close=110, rsi=65, adx=35, macd_signal="BUY", supertrend="BUY", above_vwap="YES", obv_signal="RISING", stoch_k=50,
+              mfi=70, sma_200=100, vol_ratio=2.5, delivery_pct=75, high_52w=111, exchange_tag="DUAL_LISTED", **{"2w_chg": 5, "4w_chg": 9})
+    assert rs.points(dict(up)) == (96.0, 65), f"A: {rs.points(dict(up))}"
+    assert rs.points(dict(up, supertrend="SELL"))[0] == 80.0, "A"
+
+    g = pd.DataFrame({"date": "d", "t": 1, "r": [1.0] * 6 + [0.0] * 6 + [-1.0] * 6, "x": [9] * 6 + [5] * 6 + [1] * 6})
+    assert rs.per_date(g, "x").x.tolist() == [2.0] and rs.per_date(g, "x", 5).x.tolist() == [1.5], "B"
+    assert rs.per_date(g.assign(x=3), "x").empty and rs.per_date(g, "x", 99).empty, "B: no groups, no value"
+
+    mk = lambda f, s: pd.DataFrame({"date": [f"{i:03d}" for i in range(30)], "t": range(0, 150, 5),
+                                    "x": [f + 0.1 * (-1) ** i for i in range(18)] + [s + 0.1 * (-1) ** i for i in range(12)]})
+    got = [rs.verdict(mk(*k))["verdict"] for k in ((.3, .3), (-.3, -.3), (.3, -.3), (0, .3), (.3, 0))]
+    assert got == ["HELPS", "HURTS"] + ["NO EVIDENCE"] * 3, f"C: {got}"
+    assert rs.verdict(mk(.3, .3))["parts"][0][0] == 14, "C: trades of the first part end before the last part begins"
+    assert rs.verdict(mk(.3, .3).head(7))["verdict"] == "NO EVIDENCE", "C: too few dates"
+
+    seen = []
+    for seed in range(40):
+        q = np.random.default_rng(seed)
+        o = pd.DataFrame({"t": np.repeat(range(0, 150, 5), 60), "x": q.normal(size=1800), "r": q.choice([-1.04, 1.46], 1800, p=[.58, .42])})
+        seen.append(rs.verdict(rs.per_date(o.assign(date=o.t.map("{:03d}".format)), "x"))["verdict"])
+    assert seen.count("NO EVIDENCE") >= 37, f"D: chance passes too often: {seen}"
+    return "✅ rating study: live lines, no look-ahead, both halves, quiet on chance"
+
+
 def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
     """v17.25.1. On 24-Nov and 29-Dec-2026 a run stopped after 32 s: NSE's price file
     could not be had on that machine, and the run still showed green.
@@ -7847,7 +8234,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.25"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.26"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -9490,6 +9877,13 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g74_v17_25_split_cases_found_on_the_real_database))
     v14_1_results.append(_run_one_test(test_g73_v17_25_performance_sheet_starts_again))
     v14_1_results.append(_run_one_test(test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day))
+    v14_1_results.append(_run_one_test(test_g76_v17_26_units_are_never_guessed))
+    v14_1_results.append(_run_one_test(test_g77_v17_26_self_check_leaves_out_what_contradicts_itself))
+    v14_1_results.append(_run_one_test(test_g78_v17_26_latest_quarter_and_full_years))
+    v14_1_results.append(_run_one_test(test_g79_v17_26_no_promoter_is_a_filed_zero))
+    v14_1_results.append(_run_one_test(test_g80_v17_26_ratings_are_checked_afterwards))
+    v14_1_results.append(_run_one_test(test_g81_v17_26_the_report_says_what_it_knows))
+    v14_1_results.append(_run_one_test(test_g82_v17_26_rating_study_is_honest))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))

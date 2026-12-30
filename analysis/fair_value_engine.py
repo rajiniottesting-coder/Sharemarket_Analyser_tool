@@ -460,14 +460,26 @@ class FairValueEngine:
         upside = round(((cfv - cmp) / cmp * 100), 2) if cmp > 0 else -100
         upside = max(upside, -100)
 
+        # v17.26: the range is where the middle half of the models lies, and always
+        # contains the CFV. It was CFV ± 15 % whatever the models said, while the
+        # highest model is typically 9 times the lowest.
+        fv_low = fv_high = 0
+        if cfv > 0:
+            _v = sorted(available.values())
+            def _q(p):
+                k = (len(_v) - 1) * p
+                i = int(k)
+                return _v[i] + (_v[min(i + 1, len(_v) - 1)] - _v[i]) * (k - i)
+            fv_low, fv_high = round(min(_q(0.25), cfv), 2), round(max(_q(0.75), cfv), 2)
+
         # v12.6 (#2): mos_label is no longer set here — master_funnel is the
         # single source of truth for the user-facing bucket scheme. Engine
         # output drives the numeric values + flags; funnel renders the label.
 
         return {
             "cfv":              cfv,
-            "cfv_low":          round(cfv * 0.85, 2) if cfv > 0 else 0,
-            "cfv_high":         round(cfv * 1.15, 2) if cfv > 0 else 0,
+            "cfv_low":          fv_low,
+            "cfv_high":         fv_high,
             "mos_pct":          mos,
             "score_adjustment": score_adj,
             "upside":           upside,

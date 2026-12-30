@@ -1,107 +1,66 @@
-import pandas as pd
+"""
+reporting/report_formatter.py — the short card per stock in the text report
+
+v17.26: every line reads the field the Excel shows. Until then the card asked for
+names that nothing fills (de, f_score, rev_growth, pat_growth, vix, fii_7d …) and
+printed "D/E: 0", "F-Score: 0/9" and "VIX: 0" for every stock.
+"""
+from analysis.figure_check import num
+
+LINE = "-" * 54
+
+
+def _v(stock, key, unit="", sign=False, digits=2):
+    """One figure as text; "—" when it is not known."""
+    raw = stock.get(key)
+    x = num(raw)
+    if x is None:
+        return str(raw) if raw not in (None, "") else "—"
+    text = f"{round(x, digits):+g}" if sign else f"{round(x, digits):.10g}"
+    return text + unit
+
+
+def _words(value):
+    if isinstance(value, (list, tuple, set)):
+        value = " · ".join(str(x) for x in value if x)
+    return str(value or "").strip()
+
 
 class ReportFormatter:
-    def __init__(self):
-        # Mandatory border and badge colors from Section 8
-        self.colors = {
-            "GOLD": "DEEP VALUE EARLY MOVER",
-            "GREEN": "DEEP VALUE",
-            "BLUE": "BUY / EARLY MOVER",
-            "AMBER": "WATCH",
-            "RED": "AVOID / EXIT"
-        }
-
     def format_investor_card(self, stock):
-        """
-        Implements Section 8: Crisp Investor Card (Blocks A-G).
-        Ensures strict adherence to the 'No Paragraphs' rule.
-        """
-        # LINE 1: IDENTITY HEADER
-        header = (
-            f"{stock.get('symbol', '')} | {stock.get('company_name', '')} | {stock.get('sector', 'General')}\n"
-            f"[{stock.get('verdict', 'WATCHLIST')}] [{stock.get('cap_badge', 'Unknown')}] [{stock.get('exchange_tag', 'NSE')}]"
-        )
-        if stock.get('early_entry_score', 0) >= 50:
-            header += " [EARLY MOVER]"
-        if stock.get('new_market_entry'):
-            header += " [NEW MARKET]"
-
-        # SPIKE BANNER (Section 8)
-        spike_banner = ""
-        if stock.get('spike_count', 0) >= 1:
-            spike_banner = f"SPIKE SCORE {stock.get('spike_count', 0)}/6 : " + " ".join([f"[{t}]" for t in stock.get('spike_triggers', [])])
-
-        # LINE 2: PRICE SNAPSHOT
-        price_snapshot = (
-            f"CMP: ₹{stock.get('close', 0)} (±{stock.get('day_change', 0)}% today) | "
-            f"52W: ₹{stock.get('low_52w', 0)}–₹{stock.get('high_52w', 0)} | Vol: {stock.get('vol_ratio', 1.0)}x avg\n"
-            f"Weekly: 2W: {stock.get('2w_chg', '—')}%  4W: {stock.get('4w_chg', '—')}%  "
-            f"6W: {stock.get('6w_chg', '—')}%  8W: {stock.get('8w_chg', '—')}%"
-        )
-
-        # BLOCK A: FAIR VALUE (Boxed format)
-        # v13.x fix: when no FV models fired (cfv == 0), the FV engine
-        # returns mos_pct=-100 as a math artifact of (0-CMP)/CMP*100.
-        # Pre-fix the card showed "MoS: -100% [SIGNIFICANT PREMIUM†]" and
-        # "CMP is 100% EXPENSIVE" — misleading the reader to think the
-        # stock is wildly overvalued. Truth: we couldn't value it. Render
-        # "—" for MoS/Upside/CFV in that case to match the Excel display.
-        _cfv_qc = stock.get('cfv', 0)
-        _cfv_missing_qc = (_cfv_qc in (0, 0.0, None, '', '—'))
-        if _cfv_missing_qc:
-            block_a = (
-                f"┌────────────────────────────────────────────────────┐\n"
-                f"│ Fair Value (CFV): ₹—  Range: ₹— – ₹—     │\n"
-                f"│ CMP vs fair value: — (no models available)       │\n"
-                f"│ MoS: —  [—]        │\n"
-                f"│ Upside to FV: —                                          │\n"
-                f"└────────────────────────────────────────────────────┘"
-            )
+        s = stock
+        lines = [f"{s.get('symbol', '')} | {_words(s.get('company_name')) or '—'} | {_words(s.get('sector')) or 'General'}",
+                 f"[{s.get('verdict', '—')}] [Score {_v(s, 'composite_score', digits=1)}] "
+                 f"[{_words(s.get('cap_category')) or '—'}] [{_words(s.get('exchange_tag')) or '—'}]"]
+        if (num(s.get("spike_count")) or 0) >= 1:
+            lines.append(f"Spike score {_v(s, 'spike_count')}/6: {_words(s.get('spike_triggers')) or '—'}")
+        lines += [LINE,
+                  f"CMP: ₹{_v(s, 'close')} ({_v(s, 'day_change', '%', True)} today) | "
+                  f"52W: ₹{_v(s, 'low_52w')}–₹{_v(s, 'high_52w')} | Vol: {_v(s, 'vol_ratio', 'x')} avg",
+                  "Weekly: " + "  ".join(f"{w}W: {_v(s, f'{w}w_chg', '%', True)}" for w in (2, 4, 6, 8)),
+                  LINE]
+        # No fair-value model could be used (CFV 0): the engine's -100 % is not a finding.
+        if (num(s.get("cfv")) or 0) <= 0:
+            lines.append("Fair Value (CFV): — (no model available) | MoS: —")
         else:
-            block_a = (
-                f"┌────────────────────────────────────────────────────┐\n"
-                f"│ Fair Value (CFV): ₹{stock.get('cfv', 0)}  Range: ₹{stock.get('cfv_low', 0)} – ₹{stock.get('cfv_high', 0)}     │\n"
-                f"│ CMP is {abs(stock.get('mos_pct', 0))}% {'CHEAP' if stock.get('mos_pct', 0) > 0 else 'EXPENSIVE'} vs fair value       │\n"
-                f"│ MoS: {stock.get('mos_pct', 0)}%  [{stock.get('mos_label', '—')}]        │\n"
-                f"│ Upside to FV: +{stock.get('upside', 0)}%  (₹{stock.get('upside_rs', 0)} per share)                │\n"
-                f"└────────────────────────────────────────────────────┘"
-            )
-
-        # BLOCK B: METRICS STRIP (Section 8)
-        block_b = (
-            f"PE: {stock.get('pe', 0)}x | Earn Yld: {stock.get('earnings_yield', 0)}% | P/CF: {stock.get('p_cf', 0)}x | PEG: {stock.get('peg', 0)}\n"
-            f"PB: {stock.get('pb', 0)}x | ROE: {stock.get('roe', 0)}% | D/E: {stock.get('de', 0)} | FCF Yld: {stock.get('fcf_yield', 0)}%\n"
-            f"Rev Gr: +{stock.get('rev_growth', 0)}% | PAT Gr: +{stock.get('pat_growth', 0)}% | Div Yld: {stock.get('div_yield', 0)}% | F-Score: {stock.get('f_score', 0)}/9"
-        )
-        # Add Order Book metrics if applicable
-        if stock.get('order_book'):
-            block_b += f"\nOB/Bill: {stock.get('ob_bill', 0)}x | Pipeline: {stock.get('pipeline', 0)}x | L1 Wins: {stock.get('l1_wins', 0)}"
-
-        # BLOCK D: EARLY DETECTION PANEL (Mandatory for every card)
-        block_d = (
-            f"Early Entry Score: {stock.get('early_entry_score', 0)}/100  [{stock.get('early_label', 'EMERGING')}]\n"
-            f"Sector: {stock.get('sector', 'General')} — Stage {stock.get('rotation_stage', 'NEUTRAL')}\n"
-            f"Smart Money: {', '.join(stock.get('smart_money_signals', ['None']))}\n"
-            f"Top Early Signal: {stock.get('top_early_signal', '—')}"
-        )
-
-        # BLOCK E: MARKET UNCERTAINTY (Mandatory when VIX > 18)
-        block_e = ""
-        if stock.get('storm_score') != "N/A":
-            block_e = (
-                f"Storm Score: {stock.get('storm_score', 0)}/10  [{stock.get('storm_label', 'N/A')}]\n"
-                f"VIX: {stock.get('vix', 0)} | FII 7D: ₹{stock.get('fii_7d', 0)}Cr | Nifty 200D: {stock.get('nifty_200d_pos', '—')}\n"
-                f"\"{stock.get('storm_comment', '—')}\""
-            )
-
-        # BLOCK G: BALANCE SHEET (Only if BS Flag != HEALTHY)
-        block_g = ""
-        if stock.get('bs_status') in ['WATCH', 'ALERT']:
-            block_g = f"BS [{stock.get('bs_status', 'HEALTHY')}]: {stock.get('bs_output', '—')}"
-
-        # Final Assembly
-        card_output = f"{header}\n{spike_banner}\n{'-'*54}\n{price_snapshot}\n{'-'*54}\n{block_a}\n{'-'*54}\n{block_b}\n{'-'*54}\n{block_d}"
-        if block_e: card_output += f"\n{'-'*54}\n{block_e}"
-        if block_g: card_output += f"\n{'-'*54}\n{block_g}"
-        
-        return card_output
+            mos = num(s.get("mos_pct")) or 0
+            lines.append(f"Fair Value (CFV): ₹{_v(s, 'cfv')} | Models range: ₹{_v(s, 'cfv_low')} – ₹{_v(s, 'cfv_high')}")
+            lines.append(f"MoS: {_v(s, 'mos_pct')}% [{s.get('mos_label', '—')}] — price is "
+                         f"{'below' if mos > 0 else 'above'} fair value")
+        lines += [LINE,
+                  f"PE: {_v(s, 'pe', 'x')} | PB: {_v(s, 'pb', 'x')} | P/CF: {_v(s, 'p_cf', 'x')} | PEG: {_v(s, 'peg')} | "
+                  f"Earn Yld: {_v(s, 'earnings_yield', '%')} | Div Yld: {_v(s, 'div_yield', '%')}",
+                  f"ROE: {_v(s, 'roe', '%')} | D/E: {_v(s, 'debt_equity')} | FCF Yld: {_v(s, 'fcf_yield', '%')} | "
+                  f"F-Score: {_v(s, 'piotroski_f')}/9",
+                  f"Latest quarter ({_words(s.get('q_end')) or '—'}) vs a year before: sales {_v(s, 'rev_yoy', '%', True)}, "
+                  f"net profit {_v(s, 'pat_yoy', '%', True)}",
+                  LINE,
+                  f"Early Entry Score: {_v(s, 'early_entry_score')}/100 | Storm Score: {_v(s, 'storm_score')}/10",
+                  f"Stock's own trend stage: {_words(s.get('rotation_stage')) or '—'}"]
+        if _words(s.get("smart_money_signals")):
+            lines.append(f"Smart Money: {_words(s.get('smart_money_signals'))}")
+        if s.get("bs_status") in ("WATCH", "ALERT"):
+            lines.append(f"Balance sheet [{s['bs_status']}]: {_words(s.get('bs_output')) or '—'}")
+        if str(s.get("data_check", "")).startswith("Left out"):
+            lines.append(f"Self-check: {s['data_check']}")
+        return "\n".join(lines)

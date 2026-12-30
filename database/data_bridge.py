@@ -1485,6 +1485,23 @@ def load_previous_day_scores(run_date: str) -> dict:
     return out
 
 
+def load_previous_score_dates(run_date: str) -> dict:
+    """v17.26: {symbol: date of the score load_previous_day_scores() returns}. A
+    stock comes and goes from the 100 analysed ones, so that date is often older
+    than yesterday (14 of 16 alerts on 29-Dec-2026). {} on error."""
+    try:
+        conn = sqlite3.connect("market_data.db")
+        try:
+            return {str(s): str(d) for s, d in conn.execute(
+                "SELECT symbol, prev_date FROM latest_analysis_results "
+                "WHERE COALESCE(prev_date, '') <> '' AND prev_date < ?", (run_date,))}
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"   ⚠️  load_previous_score_dates: {e}")
+        return {}
+
+
 def get_prior_analysis_map(run_date: str = None) -> dict:
     """
     v10.13: Returns dict {symbol: {last_score, last_verdict, date, days_since,

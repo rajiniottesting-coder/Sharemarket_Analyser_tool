@@ -28,6 +28,8 @@ from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
+from reporting.notice import FULL as _NOTICE_FULL
+
 load_dotenv()
 
 # India has no daylight saving: IST is always UTC+05:30. A fixed offset needs
@@ -188,11 +190,12 @@ def send_analysis_email(
         msg.set_content(
             f"NSE/BSE Analyser · {run_date_str}\n\n"
             + (f"PLEASE NOTE: {note}\n\n" if note else "") +
-            f"Today's institutional-grade research dashboards are attached.\n\n"
+            f"Today's dashboard and research report are attached.\n\n"
             f"Files included:\n"
             + "\n".join(
                 [f"  • {os.path.basename(a)}" for a in (attachments or []) if os.path.exists(a)]
             )
+            + f"\n\n{_NOTICE_FULL}"
         )
 
         # ── Attachments ───────────────────────────────────────────────────────

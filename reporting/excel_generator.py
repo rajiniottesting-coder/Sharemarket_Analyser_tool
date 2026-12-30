@@ -56,7 +56,7 @@ VERDICT_STYLES = {
 _DS = {"bg":"F8FAFC","text":"1E293B"}
 
 # v17.18: Full Dashboard text columns (left-aligned), selected by header name.
-_FULL_LEFT_ALIGNED = {"Company Name", "Sector", "Verdict", "Quick Pick", "Sector Stage",
+_FULL_LEFT_ALIGNED = {"Data Check", "Company Name", "Sector", "Verdict", "Quick Pick", "Sector Stage",
                       "Entry Range (₹)", "Key Catalyst", "Primary Risk", "SEBI Flags"}
 
 FULL_GROUPS = [
@@ -67,11 +67,12 @@ FULL_GROUPS = [
     # v10.8: FAIR VALUE span reduced 13→12 after removing duplicate 'Upside to FV %' column.
     # All subsequent group starts shift left by 1 (36→35, 43→42, 53→52, ...).
     (24, "FAIR VALUE",      "B45309",12),(36,"VALUATION",      "0891B2",7),
-    (43, "PROFITABILITY",   "059669",10),(53,"GROWTH",         "047857",10),
-    (63, "FIN HEALTH",      "DC2626",10),(73,"CAP ALLOC",      "6D28D9",3),
-    (76, "SHAREHOLDING",    "7C3AED",9),(85,"QUALITY SCORES",  "0D9488",4),
-    (89, "PIPELINE / OB",   "1D4ED8",5),(94,"EARLY DETECTION", "B45309",3),
-    (97, "TECHNICAL",       "6D28D9",14),(111,"BALANCE SHEET", "D97706",2),
+    (43, "PROFITABILITY",   "059669",10),(53,"GROWTH",         "047857",11),
+    # v17.26: GROWTH 10→11 (Results Up To), QUALITY SCORES 4→5 (Data Check)
+    (64, "FIN HEALTH",      "DC2626",10),(74,"CAP ALLOC",      "6D28D9",3),
+    (77, "SHAREHOLDING",    "7C3AED",9),(86,"QUALITY SCORES",  "0D9488",5),
+    (91, "PIPELINE / OB",   "1D4ED8",5),(96,"EARLY DETECTION", "B45309",3),
+    (99, "TECHNICAL",       "6D28D9",14),(113,"BALANCE SHEET", "D97706",2),
     # v17.8.1: TRADE PLAN span 9→7 after removing Target 2 & Target 3 columns
     # (single-Target model). All groups after it shift left by 2:
     #   TRADE PLAN:       cols 113-119 (start=113, span=7)
@@ -79,8 +80,8 @@ FULL_GROUPS = [
     #   ANALYSIS SUMMARY: col 124      (start=124, span=1)
     # v17.11: NEWS & RISK span 4→7 (Insider/Bulk Deal/Reg Flag added);
     # ANALYSIS SUMMARY start 124→127.
-    (113,"TRADE PLAN",      "059669",7),(120,"NEWS & RISK",    "475569",7),
-    # v17.18: ANALYSIS SUMMARY band removed with its column (sum = 126 = len(FULL_COLS)).
+    (115,"TRADE PLAN",      "059669",7),(122,"NEWS & RISK",    "475569",7),
+    # v17.18: ANALYSIS SUMMARY band removed with its column (sum = 128 = len(FULL_COLS)).
 ]
 
 FULL_COLS = [
@@ -128,8 +129,10 @@ FULL_COLS = [
     ("Rev CAGR 1Y %",12,"rev_cagr_1y"),("Rev CAGR 3Y %",12,"rev_cagr_3y"),
     ("PAT CAGR 1Y %",12,"pat_cagr_1y"),("PAT CAGR 3Y %",12,"pat_cagr_3y"),
     ("EBITDA CAGR 1Y %",15,"ebitda_cagr_1y"),("Rev YoY %",10,"rev_yoy"),
-    ("PAT YoY %",10,"pat_yoy"),("Q3 Rev (₹Cr)",13,"q3_rev"),
-    ("Q3 PAT (₹Cr)",13,"q3_pat"),("Q3 EBITDA (₹Cr)",15,"q3_ebitda"),
+    ("PAT YoY %",10,"pat_yoy"),
+    # v17.26: the latest quarter (was the third-latest, called "Q3") and its last day
+    ("Latest Qtr Rev (₹Cr)",15,"q_rev"),("Latest Qtr PAT (₹Cr)",15,"q_pat"),
+    ("Latest Qtr EBITDA (₹Cr)",17,"q_ebitda"),("Results Up To",13,"q_end"),
     ("D/E Ratio",10,"debt_equity"),("ND/EBITDA",11,"nd_ebitda"),
     ("Int Coverage",12,"int_coverage"),("Current Ratio",13,"current_ratio"),
     ("Quick Ratio",11,"quick_ratio"),("Cash (₹Cr)",11,"cash"),
@@ -143,6 +146,7 @@ FULL_COLS = [
     ("DII %",11,"dii_pct"),("DII QoQ Δ",11,"dii_qoq"),("Public Float %",13,"public_float"),
     ("Piotroski F /9",14,"piotroski_f"),("Altman Z",11,"altman_z"),
     ("Beneish M",11,"beneish_m"),("Earn Quality",13,"earnings_quality"),
+    ("Data Check",26,"data_check"),   # v17.26: analysis/figure_check.py
     ("OB/Bill Ratio",13,"ob_bill_ratio"),("Pipeline Vis",12,"pipeline_vis"),
     ("L1 Wins 90D",12,"l1_wins"),("L1 Est (₹Cr)",13,"l1_value"),
     ("New Mkt Entry",26,"new_market_entry"),
@@ -249,19 +253,20 @@ GLOSSARY_DATA = [
      "MICRO CAP = < ₹500 Cr (highest risk, highest potential)","All sheets"),
     ("IDENTITY","Verdict",
      "BUY = score above cap threshold AND MoS ≥ −10% (CMP at/below fair value, act now) | "
-     "OVERVALUED = score qualifies for BUY but MoS gate blocks (great business, currently expensive, wait for pullback) | "
-     "WATCHLIST = signal building, below BUY threshold (monitor for score improvement) | "
-     "NEUTRAL = no clear signal yet, hold off | "
-     "AVOID = weak fundamentals + bad technicals + overvalued (stay out) | "
-     "DEEP VALUE = significantly undervalued (MoS>25%) with high score | "
-     "EARLY MOVER = early signal detected before consensus (act ahead of crowd). "
-     "Session 24: confidence dots indicate distance from the decisive threshold — "
-     "●●● = HIGH (≥5 points clear), ●●○ = MEDIUM (2-5 above), ●○○ = LOW (<2 above; cliff zone; treat with extra caution). "
-     "v10.17: data-completeness guard — a stock is only allowed to carry a BUY verdict when at least 3 of "
-     "5 sub-score dimensions (Fundamental / Technical / Safety / Sentiment / Early Entry) actually had real "
-     "data move them away from base. If a stock's score qualifies for BUY but only 0–2 dimensions are "
-     "informed, the verdict is demoted to WATCHLIST and labelled '(thin data)'. Prevents inflated BUYs on "
-     "stocks with too much missing data.","All sheets"),
+     "OVERVALUED = score qualifies for BUY but MoS gate blocks (great business, currently "
+     "expensive, wait for pullback) | WATCHLIST = signal building, below BUY threshold "
+     "(monitor for score improvement) | NEUTRAL = no clear signal yet, hold off | AVOID = "
+     "weak fundamentals + bad technicals + overvalued (stay out) | DEEP VALUE = "
+     "significantly undervalued (MoS>25%) with high score | EARLY MOVER = early signal "
+     "detected before consensus (act ahead of crowd). The dots show how far the score is "
+     "from the limit of its rating (●●● 5 points or more, ●●○ 2–5, ●○○ under 2). They are "
+     "NOT a chance of success: how earlier ratings really did is on the 🔍 Rating Check "
+     "sheet. v10.17: data-completeness guard — a stock is only allowed to carry a BUY "
+     "verdict when at least 3 of 5 sub-score dimensions (Fundamental / Technical / Safety "
+     "/ Sentiment / Early Entry) actually had real data move them away from base. If a "
+     "stock's score qualifies for BUY but only 0–2 dimensions are informed, the verdict is "
+     "demoted to WATCHLIST and labelled '(thin data)'. Prevents inflated BUYs on stocks "
+     "with too much missing data.","All sheets"),
     ("IDENTITY","Exchange",
      "NSE_ONLY = only on National Stock Exchange | "
      "BSE_ONLY = only on Bombay Stock Exchange | "
@@ -271,27 +276,32 @@ GLOSSARY_DATA = [
      "a curated allowlist of Nifty 100 + popular mid-caps is used to tag DUAL_LISTED. "
      "Lesser-known small-caps may show NSE_ONLY even if also listed on BSE.","All sheets"),
     ("SCORES","Quick Pick",
-     "Archetype label assigned by ScoringEngine._assign_quick_pick(). DISTINCT from the Verdict column: "
-     "Verdict is cap-tier-aware and MoS-gated (asks 'should you act?'); Quick Pick is a simpler tag for "
-     "the stock's character (asks 'what kind of signal is this?'). The two CAN disagree — that's by design, not a bug. "
-     "Possible values (priority order, first match wins): "
-     "DEEP VALUE EARLY MOVER = MoS > 25% AND score > 70 AND early_entry ≥ 60 (cheap + breaking out, top conviction) | "
-     "DEEP VALUE = MoS > 25% AND score > 70 (cheap vs fair value, no breakout yet; since v17.24 this label keeps a stock out of the Gold sheet) | "
-     "EARLY MOVER = early_entry ≥ 70 AND score > 55 (technical breakout signal, may not be deeply discounted) | "
-     "AVOID / EXIT = score < 38 OR (score < 45 AND MoS < −30%) (weak fundamentals + bad value) | "
-     "WATCHLIST = fallback for everything else (no special archetype, monitor). "
-     "Use this column with AutoFilter to instantly isolate top-conviction picks (e.g., filter to 'DEEP VALUE EARLY MOVER'). "
-     "Why DEEP VALUE EARLY MOVER uses 3 factors (vs 2 for the others): it's the COMBO of DEEP VALUE and EARLY MOVER — "
-     "inherits the value gates from DEEP VALUE (MoS>25% AND Score>70) and adds a momentum check. Note the EE threshold "
-     "drops 70 → 60 in the combo: when value AND quality are both high, you don't need an extreme momentum signal — "
-     "moderate confirmation (EE≥60) is enough. Pure EARLY MOVER needs EE≥70 because momentum is the only thing speaking "
-     "for stocks that may not have great fundamentals (Score>55 floor, no MoS gate). So both EE thresholds are correct "
-     "for what each archetype is claiming. "
-     "v13.x: Quick Pick is now computed TWICE — once in calculate_composite_score(), then re-computed in master_funnel "
-     "AFTER the Score Convergence +8 EE bonus fires. Pre-fix, when the bonus crossed the 60 or 70 archetype threshold, "
-     "the displayed Quick Pick disagreed with the post-bonus EE in the same row (3 stocks affected: MOCAPITAL, KIRLFER, KAMAHOLD). "
-     "The recompute runs only when the bonus actually fires, so non-trigger stocks see zero change.",
-     "All sheets"),
+     "Archetype label assigned by ScoringEngine._assign_quick_pick(). DISTINCT from the "
+     "Verdict column: Verdict is cap-tier-aware and MoS-gated (asks 'should you act?'); "
+     "Quick Pick is a simpler tag for the stock's character (asks 'what kind of signal is "
+     "this?'). The two CAN disagree — that's by design, not a bug. Possible values "
+     "(priority order, first match wins): DEEP VALUE EARLY MOVER = MoS > 25% AND score > "
+     "70 AND early_entry ≥ 60 (cheap + breaking out, top conviction) | DEEP VALUE = MoS > "
+     "25% AND score > 70 (cheap vs fair value, no breakout yet; since v17.24 this label "
+     "keeps a stock out of the Gold sheet) | EARLY MOVER = early_entry ≥ 70 AND score > 55 "
+     "(technical breakout signal, may not be deeply discounted) | AVOID / EXIT = score < "
+     "38 OR (score < 45 AND MoS < −30%) (weak fundamentals + bad value) | WATCHLIST = no "
+     "special pattern (shown as — next to another verdict, because BUY + WATCHLIST reads "
+     "as a contradiction). Use this column with AutoFilter to instantly isolate "
+     "top-conviction picks (e.g., filter to 'DEEP VALUE EARLY MOVER'). Why DEEP VALUE "
+     "EARLY MOVER uses 3 factors (vs 2 for the others): it's the COMBO of DEEP VALUE and "
+     "EARLY MOVER — inherits the value gates from DEEP VALUE (MoS>25% AND Score>70) and "
+     "adds a momentum check. Note the EE threshold drops 70 → 60 in the combo: when value "
+     "AND quality are both high, you don't need an extreme momentum signal — moderate "
+     "confirmation (EE≥60) is enough. Pure EARLY MOVER needs EE≥70 because momentum is the "
+     "only thing speaking for stocks that may not have great fundamentals (Score>55 floor, "
+     "no MoS gate). So both EE thresholds are correct for what each archetype is claiming. "
+     "v13.x: Quick Pick is now computed TWICE — once in calculate_composite_score(), then "
+     "re-computed in master_funnel AFTER the Score Convergence +8 EE bonus fires. Pre-fix, "
+     "when the bonus crossed the 60 or 70 archetype threshold, the displayed Quick Pick "
+     "disagreed with the post-bonus EE in the same row (3 stocks affected: MOCAPITAL, "
+     "KIRLFER, KAMAHOLD). The recompute runs only when the bonus actually fires, so "
+     "non-trigger stocks see zero change.","All sheets"),
     ("SCORES","Score /100","Composite: Fundamental 35% + Technical 30% + Early 15% + Sentiment 10% + Safety 10%. Session 24: if no paid/AI sentiment signals fired (no FII/Promoter/DII QoQ, no insider buy, no news sentiment, no pledge direction), the 10% sentiment weight redistributes proportionally to the other 4 sub-scores (Fundamental→0.389, Technical→0.333, Early→0.167, Safety→0.111) — no 'free 5 points' for missing data. Spike Score is shown beside it and is NOT part of it. v10.17: a high composite score alone does not guarantee BUY — the verdict also requires at least 3 of 5 sub-score dimensions to be 'informed' (real data fired, not just sat at base). Otherwise BUY is demoted to WATCHLIST with a 'thin data' annotation. See the Verdict tooltip for details.","All sheets"),
     ("SCORES","Early Entry /100","12-signal system measuring how early vs consensus. ≥50 = EARLY MOVER badge | ≥35 = AHEAD OF CONSENSUS. Session 23: low EE on a Gold-sheet stock is not a bug — Gold admits two archetypes: MOMENTUM (high EE from firing trend/volume signals) and VALUE (low EE but high Score + MoS + clean safety; quietly accumulating without momentum triggers yet)","All sheets"),
     ("SCORES","Spike Score /6","Count of active triggers from 6 IF-THEN spike conditions (Section 3H). Session 23: low Spike on a Gold stock is OK — VALUE-archetype candidates may be accumulating quietly without hot momentum triggers","All sheets"),
@@ -486,40 +496,31 @@ GLOSSARY_DATA = [
      "percentages — v10.14 caps at ±500% to prevent tiny-base noise.",
      "Full Dashboard"),
     ("GROWTH","Rev YoY %",
-     "TRAILING TWELVE-MONTH revenue growth, from yfinance "
-     ".info['revenueGrowth'] × 100. Rolling 4-quarter comparison — NOT the "
-     "same as Rev CAGR 1Y % which uses discrete fiscal years. The two diverge "
-     "most in insurance/NBFC stocks (premium accounting) and post-restructuring "
-     "companies. v10.14: capped at ±500% to filter yfinance junk signals "
-     "on micro-caps (e.g., 14,000%+ readings from tiny revenue bases).",
-     "All sheets"),
+     "Sales of the latest quarter against the same quarter a year before, worked out from "
+     "the quarterly statement; Yahoo's own growth figure is used only when the statement "
+     "lacks one of the two quarters. Capped at ±500%. Differs from Rev CAGR 1Y %, which "
+     "compares full financial years.","All sheets"),
     ("GROWTH","PAT YoY %",
-     "TRAILING TWELVE-MONTH earnings growth, from yfinance "
-     ".info['earningsGrowth'] × 100. Same TTM vs fiscal-year distinction as "
-     "Rev YoY %. v10.14: capped at ±500%.",
-     "All sheets"),
-    ("GROWTH","Q3 Rev (₹Cr)",
-     "3rd-most-recent quarter's revenue in ₹ Crore. "
-     "Source: yfinance quarterly_income_stmt 3rd column. Shows '—' if "
-     "quarterly data unavailable.",
-     "Full Dashboard"),
-    ("GROWTH","Q3 PAT (₹Cr)",
-     "3rd-most-recent quarter's net profit in ₹ Crore. "
-     "Shows '—' if loss-making that quarter (NULL in DB).",
-     "Full Dashboard"),
-    ("GROWTH","Q3 EBITDA (₹Cr)",
-     "3rd-most-recent quarter's EBITDA in ₹ Crore. "
-     "Falls back to 'operating income' row if EBITDA not reported. "
-     "Q3 EBITDA Margin = Q3 EBITDA / Q3 Rev — compare vs TTM.",
-     "Full Dashboard"),
+     "Net profit of the latest quarter against the same quarter a year before (statement "
+     "first, Yahoo's figure as fallback). Capped at ±500%.","All sheets"),
+    ("GROWTH","Latest Qtr Rev (₹Cr)",
+     "Sales of the latest reported quarter in ₹ Crore; the quarter ends on the date in "
+     "\"Results Up To\". Source: Yahoo quarterly statement. Until v17.26 the column was "
+     "called Q3 and showed the quarter two before the latest one.","Full Dashboard"),
+    ("GROWTH","Latest Qtr PAT (₹Cr)",
+     "Net profit of the latest reported quarter in ₹ Crore; below 0 = a loss.","Full Dashboard"),
+    ("GROWTH","Latest Qtr EBITDA (₹Cr)",
+     "Operating profit (before interest, tax, depreciation) of the latest reported quarter "
+     "in ₹ Crore.","Full Dashboard"),
+    ("GROWTH","Results Up To",
+     "Last day of the latest reported quarter, i.e. how old the results behind the figures "
+     "are.","Full Dashboard"),
     ("FIN HEALTH","D/E Ratio",
-     "Debt ÷ Equity. "
-     "0 = Zero debt (fortress balance sheet) | "
-     "0–0.3 = Very low debt (conservative, safe) | "
-     "0.3–1.0 = Moderate (acceptable for most sectors) | "
-     "1.0–2.0 = High (acceptable only for banking/NBFC/infra sectors) | "
-     "> 2.0 = Very high (risk of default, avoid unless sector-specific justification) | "
-     "Note: Banks naturally run higher D/E (deposits = debt)","All sheets"),
+     "Debt ÷ Equity. 0 = Zero debt (fortress balance sheet) | 0–0.3 = Very low debt "
+     "(conservative, safe) | 0.3–1.0 = Moderate (acceptable for most sectors) | 1.0–2.0 = "
+     "High (acceptable only for banking/NBFC/infra sectors) | > 2.0 = Very high (risk of "
+     "default, avoid unless sector-specific justification) | — = not known, scored neither "
+     "way. Until v17.26 a debt below 2% of equity was shown about 100 times too high","All sheets"),
     ("FIN HEALTH","Current Ratio",
      "Current Assets ÷ Current Liabilities — short-term liquidity. "
      "< 1.0 = Danger (cannot cover near-term obligations) | "
@@ -543,13 +544,10 @@ GLOSSARY_DATA = [
      "TATACAP showed 7,739 days, FUSION 3,216 in prior runs.",
      "Full Dashboard"),
     ("SHAREHOLDING","Promoter %",
-     "Promoter holding share. <25% = low conviction (consider Ownership "
-     "red flag); 0% = Hard Drop from Gold filter. "
-     "Source: the company's filing with NSE (local snapshot, NIFTY 500); "
-     "other stocks show Yahoo's insider holding, an estimate that can be "
-     "several points off (v17.24). "
-     "Rising over time = promoter conviction signal.",
-     "All sheets"),
+     "Promoter holding share. Upright = the company's filing with NSE (NIFTY 500). Grey "
+     "italics = Yahoo's insider holding, an estimate that can be many points off. 0 = the "
+     "company has no promoter (ITC, HDFC Bank, L&T). A rising holding is a sign of "
+     "promoter conviction.","All sheets"),
     ("SHAREHOLDING","Pro QoQ Δ",
      "Promoter shareholding change vs previous quarter (percentage points). "
      ">+0.5 = promoter buying (Sentiment +5); <−0.5 = selling (Sentiment −5). "
@@ -604,7 +602,20 @@ GLOSSARY_DATA = [
      "more volatile; higher = more liquid but less concentrated control.",
      "Full Dashboard"),
     ("QUALITY SCORES","Piotroski F /9","9-point business health score computed from free yfinance data (Session 14 wire-up). ≥7=strong, ≤3=weak. Typical distribution on a real run: 4-8 range","All sheets"),
-    ("QUALITY SCORES","Altman Z","Bankruptcy predictor. >2.99=safe, <1.81=distress zone. Requires paid balance-sheet feed (working capital, retained earnings, EBIT, total liabilities, total assets) — displays '—' when missing. v12.5: clamped at 10 (Z>7 already signals exceptional safety; >10 values in production were typically unit-mismatch artefacts in the X4 = mcap/total_liab component).","Full Dashboard"),
+    ("QUALITY SCORES","Altman Z",
+     "Bankruptcy predictor. >2.99 = safe, <1.81 = distress zone. Uses a full year of sales "
+     "(one quarter until v17.26, which put refiners and traders in the distress zone). \"—\" "
+     "for banks, lenders and insurers, for which the model was not made, and when the "
+     "balance sheet is missing. Capped at 10.","Full Dashboard"),
+    ("QUALITY SCORES","Rating Check",
+     "Sheet that looks at every earlier rating 20 trading days later: how many stocks were higher, the average "
+     "change, and the difference to all stocks rated on the same day and to the Nifty 50. It counts every rating, "
+     "the bad ones too. Ratings made before v17.26 used some wrong figures and are shown apart.","🔍 Rating Check"),
+    ("QUALITY SCORES","Data Check",
+     "Daily self-check: figures that can be worked out twice from different fields must "
+     "roughly agree (ROE, D/E, dividend yield, FII %, 52-week range). \"Left out: …\" names "
+     "the ones that do not; they show \"—\" and are not scored. OK does not prove a figure "
+     "right, because both sources can share a mistake.","Full Dashboard"),
     ("QUALITY SCORES","Beneish M","Manipulation risk score (Beneish 1999). "
      "Beneish defines two thresholds: M > -2.22 = possible manipulator (50%+ probability), "
      "M > -1.78 = likely manipulator (80%+ probability). "
@@ -718,11 +729,12 @@ GLOSSARY_DATA = [
      "Composite Fair Value — sector-weighted average of all 7 models (M1–M7) that return a valid value. "
      "CFV > CMP = undervalued. CFV < CMP = overvalued.","All sheets"),
     ("FAIR VALUE","FV Low (₹)",
-     "Bear-case fair value = CFV × 0.85 (15% margin of safety buffer). "
-     "If CMP < FV Low, stock is deeply undervalued even in a pessimistic scenario.","Full Dashboard"),
+     "Lower end of the middle half of the fair-value models (never above CFV). A wide gap "
+     "between FV Low and FV High means the models disagree, and CFV is then a rough guess. "
+     "Until v17.26 it was always CFV × 0.85.","Full Dashboard"),
     ("FAIR VALUE","FV High (₹)",
-     "Bull-case fair value = CFV × 1.15. "
-     "If CMP > FV High, stock is overvalued even optimistically.","Full Dashboard"),
+     "Upper end of the middle half of the fair-value models (never below CFV). Until "
+     "v17.26 it was always CFV × 1.15.","Full Dashboard"),
     # Session 23: "Upside to FV %" glossary entry moved to FAIR VALUE section later
     # (kept single authoritative entry rather than two).
     ("FAIR VALUE","MoS Label",
@@ -835,9 +847,8 @@ GLOSSARY_DATA = [
 
     # ── CAP ALLOC ─────────────────────────────────────────────────────────────
     ("CAP ALLOC","Div Yield %",
-     "Annual dividend ÷ CMP × 100. Income return on investment. "
-     ">4% = high yield (income stock) | 1–4% = moderate | 0–1% = growth-focused | "
-     "— = no dividend (all profits reinvested).","All sheets"),
+     "Dividends paid in the last 12 months ÷ price × 100. >4% = high yield (check that it "
+     "can last) | 1–4% = moderate | \"—\" = no dividend, or left out by the self-check.","All sheets"),
     ("CAP ALLOC","Payout Ratio %",
      "Dividends ÷ Net Profit × 100. Percentage of earnings paid as dividends. "
      "<30% = growth company (retains earnings) | 30–60% = balanced | "
@@ -1268,6 +1279,9 @@ NO_FREE_SOURCE_COLS = {
 # Needs LLM (company Sonnet endpoint) — amber highlight
 NEEDS_AI_CREDITS = {"View Analysis Summary"}
 
+from reporting.notice import SHORT as _NOTICE, FULL as _NOTICE_FULL
+
+
 def _sf(val, default=0.0):
     if val is None or val == "" or str(val) in ("—", "--", "N/A"):
         return float(default)
@@ -1304,6 +1318,13 @@ def _alt(bg):
     return {"FAC775":"FEF3C7","D1FAE5":"ECFDF5","DBEAFE":"EFF6FF",
             "FEE2E2":"FEF2F2","FEF3C7":"FFFBEB"}.get(bg,bg)
 
+
+
+def _quick_pick_text(label, verdict):
+    """v17.26: "WATCHLIST" is the label of every stock without a special pattern.
+    Next to another verdict (10 of 20 BUY stocks on 29-Dec-2026) it reads as a
+    contradiction, so it is shown only where the verdict says the same."""
+    return "—" if str(label) == "WATCHLIST" and str(verdict) != "WATCHLIST" else label
 
 
 def _trailing_state_label(trailing_pct, trailing_price):
@@ -1633,7 +1654,7 @@ class ExcelGeneratorV6:
     def _safe_val(v): return _sv(v)
 
     def generate_excel_reports(self):
-        """Generates a single Excel file with all 8 sheets.
+        """Generates a single Excel file with all 9 sheets.
         Sheet 2 (Gold – Early Movers) is embedded inside the Full Dashboard file.
         No separate Gold file is produced — avoids duplication.
         Returns (master_file, None) — None is filtered out by master_funnel
@@ -1654,9 +1675,10 @@ class ExcelGeneratorV6:
         self._alert_log(wb)
         self._delivery_preview(wb)
         self._performance_sheet(wb)   # v14.0: Gold-pick outcome dashboard
+        self._rating_check(wb)        # v17.26: how all earlier ratings did
         self._glossary(wb)
         # Move Tooltip Reference to the end so tab order is:
-        # Full Dashboard → Gold → Trade Summary → Alert Log → Delivery → Performance → Glossary → Reference
+        # Full Dashboard → Gold → Trade Summary → Alert Log → Delivery → Performance → Rating Check → Glossary → Reference
         _ref = wb["📖 Tooltip Reference"]
         wb._sheets.remove(_ref); wb._sheets.append(_ref)
         for ws in wb.worksheets: ws.sheet_view.showGridLines=False
@@ -1691,13 +1713,13 @@ class ExcelGeneratorV6:
         N=len(FULL_COLS)
         # R1
         ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=N)
-        c=ws.cell(1,1,f"NSE / BSE STOCK ANALYSER  ·  FULL RESEARCH DASHBOARD  ·  {self.dlbl}")
+        c=ws.cell(1,1,f"NSE / BSE STOCK ANALYSER  ·  FULL RESEARCH DASHBOARD  ·  {self.dlbl}  ·  {_NOTICE}")
         c.fill=_f(NAVY); c.font=_ft(True,WHITE,13); c.alignment=_al()
         ws.row_dimensions[1].height=34
         # R2
         ws.merge_cells(start_row=2,start_column=1,end_row=2,end_column=N)
         _ai_note=str((self.market_stats or {}).get("ai_note") or "")   # v17.24.1
-        c2=ws.cell(2,1,(f"⚠ {_ai_note}   |  " if _ai_note else "") + "AutoFilter (row 4): Exchange · Cap Category · Sector · Verdict · MoS Label · BS Flag · Risk · Storm · Sector Stage · Weekly Change   |  AI analyst notes: Gold sheet (Analysis Summary) and Performance sheet (AI Card) — generated for Gold picks and open positions only   |  GOLD=Early Mover · GREEN=Deep Value · BLUE=Buy · AMBER=Watch · RED=Avoid   |  RED column header = No free data source (requires paid API / BSE filings). Normal header = calculated from free sources (yfinance / NSE)."
+        c2=ws.cell(2,1,(f"⚠ {_ai_note}   |  " if _ai_note else "") + self._trust_note() + "AutoFilter (row 4): Exchange · Cap Category · Sector · Verdict · MoS Label · BS Flag · Risk · Storm · Sector Stage · Weekly Change   |  AI analyst notes: Gold sheet (Analysis Summary) and Performance sheet (AI Card) — generated for Gold picks and open positions only   |  GOLD=Early Mover · GREEN=Deep Value · BLUE=Buy · AMBER=Watch · RED=Avoid   |  RED column header = No free data source (requires paid API / BSE filings). Normal header = calculated from free sources (yfinance / NSE)."
                     + self._nse_snapshot_note())
         c2.fill=_f(LG); c2.font=_ft(False,"475569",8,True); c2.alignment=_al("left","center")
         ws.row_dimensions[2].height=16
@@ -1814,12 +1836,17 @@ class ExcelGeneratorV6:
                 # v17.24.1: under 200 trading days there is no 200-day average.
                 if key == "sma_200" and val in (0, 0.0, None, ""):
                     val = "—"
+                if key == "label":
+                    val = _quick_pick_text(val, verd)
                 cell=ws.cell(rn,ci,val)
                 # v13.x: Quick Pick column uses its own archetype color
-                if key == "label":
+                if key == "label" and val != "—":
                     cell.fill=_f(qp_ubg); cell.font=_ft(True,qp_tx,9)
                 else:
                     cell.fill=_f(ubg); cell.font=_ft(False,tx,9)
+                    # v17.26: a promoter % without an NSE filing is Yahoo's estimate
+                    if key == "promoter_pct" and stk.get("promoter_pct_source") != "NSE filing":
+                        cell.font=_ft(False,"6B7280",9,True)
                 # v13.x: col 8 added (Quick Pick, left-aligned like Verdict).
                 # Cols 28+ shifted by +1 due to new column insertion.
                 # v17.18: text columns are chosen by HEADER NAME. The old fixed
@@ -1847,6 +1874,20 @@ class ExcelGeneratorV6:
                     mid_type="num",mid_value=0,mid_color="FFFFFF",
                     end_type="max",end_color="D1FAE5"))
 
+    def _trust_note(self) -> str:
+        """v17.26, first on row 2: how BUY ratings did, and today's self-check."""
+        from analysis.rating_history import one_line
+        ms, parts = self.market_stats or {}, []
+        line = one_line(ms.get("rating_check"))
+        if line:
+            parts.append(line)
+        fc = ms.get("figure_check") or {}
+        if fc.get("stocks"):
+            n = self.df["data_check"].astype(str).ne("OK").sum() if "data_check" in self.df.columns else 0
+            parts.append(f"Self-check: the figures of {len(self.df) - n} of {len(self.df)} stocks agree with each other"
+                         + (f", {n} have a figure left out (column Data Check)" if n else ""))
+        return "".join(p + "   |  " for p in parts)
+
     def _nse_snapshot_note(self) -> str:
         """v17.13.6: '  |  Pledge/Promoter data as of DD-Mon-YYYY HH:MM (Nd old)'"""
         m = (self.market_stats or {}).get("nse_snapshot") or {}
@@ -1873,7 +1914,7 @@ class ExcelGeneratorV6:
         ae, au, asp = _avg("early_entry_score"), _avg("upside"), _avg("spike_count")
         # R1
         ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=N)
-        c=ws.cell(1,1,f"⭐  NSE / BSE  —  GOLD CATEGORY  ·  EARLY MOVER STOCKS  ·  Highest Upside Before Consensus  ·  {self.dlbl}")
+        c=ws.cell(1,1,f"⭐  NSE / BSE  —  GOLD CATEGORY  ·  STOCKS THAT PASS ALL 16 CONDITIONS  ·  {self.dlbl}  ·  {_NOTICE}")
         c.fill=_f("B45309"); c.font=_ft(True,WHITE,13); c.alignment=_al()
         ws.row_dimensions[1].height=30
         # R2
@@ -1961,9 +2002,12 @@ class ExcelGeneratorV6:
                 qp_bg,qp_tx=qp_st["bg"],qp_st["text"]
                 qp_ubg=qp_bg if ri%2==0 else _alt(qp_bg)
                 for ci,(_,_,key) in enumerate(GOLD_COLS,1):
-                    val=_g(stk,key); cell=ws.cell(rn,ci,val)
-                    # v13.x: Quick Pick column uses archetype color, not row color
+                    val=_g(stk,key)
                     if key == "label":
+                        val=_quick_pick_text(val, stk.get("verdict"))
+                    cell=ws.cell(rn,ci,val)
+                    # v13.x: Quick Pick column uses archetype color, not row color
+                    if key == "label" and val != "—":
                         cell.fill=_f(qp_ubg); cell.font=_ft(True,qp_tx,9)
                     else:
                         cell.fill=_f(bg); cell.font=_ft(False,tx,9)
@@ -1979,6 +2023,12 @@ class ExcelGeneratorV6:
 
         rn = 6
         rn = _rows(gdf.to_dict("records"), rn)
+        for i, line in enumerate(self.gold_empty_text()):       # v17.26
+            ws.merge_cells(start_row=rn,start_column=1,end_row=rn,end_column=N)
+            c=ws.cell(rn,1,"  "+line); c.alignment=_al("left","center")
+            c.fill=_f("FEF3C7"); c.font=_ft(i==0,"92400E",10 if i==0 else 9)
+            ws.row_dimensions[rn].height=20 if i==0 else 16
+            rn += 1
         if len(cdf):
             # ── v17.24: DEEP VALUE left out of Gold — named, not recommended ──
             rn += 1
@@ -2102,7 +2152,7 @@ class ExcelGeneratorV6:
         ws=wb.create_sheet("📊 Trade Summary"); ws.sheet_properties.tabColor="059669"
         gdf=self._get_gold()
         ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=14)
-        c=ws.cell(1,1,f"GOLD STOCKS — TRADE PLAN SUMMARY  ·  Entry / SL / Target / R:R Ratio  ·  {self.dlbl}")
+        c=ws.cell(1,1,f"GOLD STOCKS — TRADE PLAN SUMMARY  ·  Entry / SL / Target / R:R Ratio  ·  {self.dlbl}  ·  {_NOTICE}")
         c.fill=_f("059669"); c.font=_ft(True,WHITE,11); c.alignment=_al()
         ws.row_dimensions[1].height=26
         hdrs=[("Symbol",12),("Company",25),("CMP (₹)",11),("CFV (₹)",12),
@@ -2197,8 +2247,8 @@ class ExcelGeneratorV6:
         c.fill=_f("7C3AED"); c.font=_ft(True,WHITE,11); c.alignment=_al()
         ws.row_dimensions[1].height=24
         hdrs=[("Date",12),("Time (IST)",11),("Symbol",12),("Alert Type",26),
-              ("Trigger Detail",46),("Prev Score",11),("New Score",11),
-              ("Score Δ",10),("Action Required",26),("Exchange",12)]
+              ("Trigger Detail",66),("Prev Score",11),("New Score",11),
+              ("Score Δ",10),("Action Required",40),("Exchange",12)]
         ws.row_dimensions[2].height=28
         for ci,(h,w) in enumerate(hdrs,1):
             ws.column_dimensions[get_column_letter(ci)].width=w
@@ -2216,6 +2266,30 @@ class ExcelGeneratorV6:
                # (alarm), so a genuine score drop stays visually distinct.
                "⚠ LOW SCORE":"FEF3C7"}
         ri=3
+        _prev_dates = (self.market_stats or {}).get("prev_dates") or {}
+        def _day(iso):
+            try: d = datetime.strptime(str(iso)[:10],"%Y-%m-%d")
+            except ValueError: return str(iso)
+            return f"{d.day} {d:%b}"
+        # v17.26: what became of the BUY stocks of the day before
+        for f in (self.market_stats or {}).get("buy_followup") or []:
+            left = f.get("verdict_now") is None
+            at = "📤 BUY LEFT REPORT" if left else "🔁 NO LONGER A BUY"
+            det = f"BUY on {_day(f['date'])}" + (" · not among today's 100 stocks" if left else f" · now {f['verdict_now']}")
+            if f.get("change") is not None:
+                det += f" · price ₹{f['price_then']:,.2f} → ₹{f['price_now']:,.2f} ({f['change']:+.1f}%)"
+            s0, s1 = f.get("score"), f.get("score_now")
+            row=[self.dlbl, self.run_time, f["symbol"], at, det,
+                 "—" if s0 is None else f"{s0:.0f}", "—" if s1 is None else f"{s1:.0f}",
+                 "—" if s0 is None or s1 is None else f"{s1-s0:+.0f}",
+                 "NOT ANALYSED TODAY — NOT A SELL SIGNAL" if left else "RATING CHANGED — LOOK AGAIN",
+                 f.get("exchange","—")]
+            ws.row_dimensions[ri].height=18
+            for ci,val in enumerate(row,1):
+                cell=ws.cell(ri,ci,_sv(val))
+                cell.fill=_f("E0E7FF" if ci==4 else LG); cell.font=_ft(ci==4,NAVY,9)
+                cell.alignment=_al("left" if ci==5 else "center","center")
+            ri+=1
         for stk in self.df.to_dict("records"):
             sym  = stk.get("symbol","")
             spk  = int(stk.get("spike_count",0) or 0)
@@ -2260,19 +2334,23 @@ class ExcelGeneratorV6:
                 # (spk>=1 or early>=70 or comp<30), so alert VOLUME is
                 # identical — only the label and detail text are corrected.
                 _DEGRADE_DROP_PTS = 3.0     # matches the documented tooltip
+                # v17.26: the older score is often not yesterday's — say which day
+                _pd = _prev_dates.get(sym, "") if prev is not None and prev > 0 else ""
+                _since = f" since {_day(_pd)}" if _pd else ""
                 _real_drop = (prev is not None and prev > 0
                               and (comp - prev) <= -_DEGRADE_DROP_PTS)
 
                 if _real_drop:
                     at  = "⬇ SCORE DEGRADED"
                     det = (f"Score fell {prev:.0f} → {comp:.0f} "
-                           f"({comp - prev:+.0f} pts) — review position")
+                           f"({comp - prev:+.0f} pts){_since} — review position")
                 elif comp < 30:
                     at  = "⚠ LOW SCORE"
                     det = f"Score {comp:.0f}/100 below threshold — weak, not a fresh drop"
                 elif spk >= 1:
                     at  = "🔔 SPIKE FIRED"
-                    det = f"Spike {spk}/6 | Score: {comp:.0f} | Early: {early:.0f}/100"
+                    det = (f"Spike {spk}/6 | Score: {comp:.0f} | Early: {early:.0f}/100"
+                           + (f" | last rated {_day(_pd)}" if _pd else ""))
                 else:
                     at  = "⭐ EARLY MOVER DETECTED"
                     det = f"Early Entry {early:.0f}/100 | Score: {comp:.0f}"
@@ -2357,8 +2435,8 @@ class ExcelGeneratorV6:
             # Log's SPIKE FIRED rows), not the top pick's own spike count.
             r=R(r,None,f"🔔  SPIKE ALERTS: {self._spike_alert_count()}  |  🔁  SECTOR: {rot} — Stage {top.get('rotation_stage','—')}","D1FAE5",False)
         r=R(r,None,"━"*51,"0D9488",False,10)
-        r=R(r,None,f"📎  NSE_BSE_Gold_EarlyMovers_{self.date_str}.xlsx  (attached)","DBEAFE",False)
-        r=R(r,None,f"📎  NSE_BSE_Full_Dashboard_{self.date_str}.xlsx  (subscribers)","DBEAFE",False)
+        r=R(r,None,f"📎  NSE_BSE_Full_Dashboard_{self.date_str}.xlsx  (attached)","DBEAFE",False)
+        r=R(r,None,_NOTICE,"DBEAFE",False)
         r+=1; r=R(r,"EMAIL SUBJECT LINE PREVIEW",None,h=18)
         # v17.22.4: the subject that is actually sent (one builder for both).
         # This line used to show "NSE/BSE Research | … | N Early Movers |
@@ -3476,6 +3554,51 @@ class ExcelGeneratorV6:
         ws.row_dimensions[next_row].height = 30
         next_row += 1
 
+    def _rating_check(self,wb):
+        """v17.26: what happened after every earlier rating (analysis/rating_history)."""
+        from analysis.rating_history import MIN_SHOWN
+        ws=wb.create_sheet("🔍 Rating Check"); ws.sheet_properties.tabColor="0369A1"
+        for col,w in zip("ABCDEFG",(24,16,20,18,26,24,16)): ws.column_dimensions[col].width=w
+        def _line(r,text,bg,color,bold=False,size=9,h=None,wrap=False):
+            ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=6)
+            c=ws.cell(r,1,text); c.fill=_f(bg); c.font=_ft(bold,color,size)
+            c.alignment=_al("left","center",wrap)
+            if h: ws.row_dimensions[r].height=h
+        _line(1,f"🔍 RATING CHECK  ·  What happened after earlier ratings  ·  {self.dlbl}",NAVY,WHITE,True,12,26)
+        res=(self.market_stats or {}).get("rating_check") or {}
+        hz=res.get("horizon",20)
+        _line(2,f"Every stock on the Full Dashboard gets a rating. This sheet looks {hz} trading days (about a month) "
+                "later: how many stocks were higher, and by how much on average. A good rating beats “All rated stocks”. "
+                "Prices from close to close, without costs.",LG,"475569",False,9,30,True)
+        r=4
+        if not res.get("periods"):
+            _line(r,f"No rating is {hz} trading days old yet.","FEF3C7",NAVY,False,10,22); r+=2
+        hdr=["Rating","Ratings Checked","Higher Afterwards %","Avg Change %","Against All Rated (pp)","Against Nifty 50 (pp)"]
+        for p in res.get("periods",[]):
+            _line(r,f"{p['name']}  ·  {p['days']} report days, {p['from']} to {p['to']}","0369A1",WHITE,True,10,20); r+=1
+            for ci,h in enumerate(hdr,1):
+                c=ws.cell(r,ci,h); c.fill=_f("DBEAFE"); c.font=_ft(True,NAVY,9); c.alignment=_al("center","center",True)
+            self._apply_col_tips(ws,r,hdr); ws.row_dimensions[r].height=28; r+=1
+            for x in p["rows"]:
+                few=x["n"]<MIN_SHOWN
+                name="All rated stocks" if x["verdict"]=="ALL" else x["verdict"]
+                vals=[name,x["n"]]+(["too few"]*4 if few else
+                      [f"{x['rose']:.0f}%",f"{x['avg']:+.1f}%",
+                       "—" if x["verdict"]=="ALL" else f"{x['vs_all']:+.1f}",
+                       "—" if x["vs_nifty"] is None else f"{x['vs_nifty']:+.1f}"])
+                for ci,v in enumerate(vals,1):
+                    c=ws.cell(r,ci,v); c.fill=_f("F8FAFC" if x["verdict"]!="ALL" else "E2E8F0")
+                    c.font=_ft(ci==1 or x["verdict"]=="ALL",NAVY,9); c.alignment=_al("left" if ci==1 else "center")
+                    if ci==5 and not few and x["verdict"]!="ALL":
+                        c.font=_ft(True,"065F46" if x["vs_all"]>0 else "991B1B",9)
+                r+=1
+            r+=1
+        _line(r,"Read it with care: ratings of neighbouring days share most of their month, so the number of independent "
+                "tests is far smaller than the number of ratings. Ratings made before v17.26 used some wrong figures "
+                "(debt, ROE, distress score) and are shown apart.","FAF9F6","44403C",False,9,42,True)
+        r+=2; _line(r,_NOTICE_FULL,"FEF3C7","92400E",False,9,58,True)
+        ws.freeze_panes="A4"
+
     def _glossary(self,wb):
         ws=wb.create_sheet("📖 Glossary"); ws.sheet_properties.tabColor="475569"
         ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=5)
@@ -3837,6 +3960,25 @@ class ExcelGeneratorV6:
                                              self._gold_fail_detail(key, row)))
                     break
         return out
+
+    def gold_empty_text(self):
+        """v17.26: for the reader of an EMPTY Gold sheet: what emptied it and which
+        stocks came closest; [] when Gold has stocks. Same masks as _get_gold()."""
+        s = self.gold_funnel_summary()
+        if s["n"] == 0 or s["gold"] > 0:
+            return []
+        lines = ["No stock passes all 16 conditions today. That is normal: the conditions are strict, "
+                 "and most days have no pick."]
+        if s["regime"] == "BEARISH":
+            lines.append("The market itself is the reason: the Nifty 50 is more than 2% below its 20-day average, "
+                         "and on such days no stock is picked.")
+        lines.append(f"How the {s['n']} stocks dropped out:  " + "  →  ".join(
+            f"{label}: {left} left" for label, removed, left in s["funnel"] if removed > 0))
+        near = s["one_short"][:self._GOLD_NEAR_MISS_SHOWN]
+        if near:
+            lines.append("Missed by one condition (not a recommendation):")
+            lines += [f"     {sym}  —  {label} not met: {detail}" for sym, label, detail in near]
+        return [x.replace("3-day ROC", "3-day price move") for x in lines]
 
     def gold_funnel_log_lines(self):
         """Log lines explaining an EMPTY Gold sheet; [] when Gold has stocks.

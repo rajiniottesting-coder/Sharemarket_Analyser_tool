@@ -66,7 +66,9 @@ TIPS: Dict[str, Tuple[str, str]] = {
                 "NEUTRAL: above AVOID floor but below WATCHLIST min.\n"
                 "AVOID: Score<38. Cutoffs: LARGE≥60, MID≥63, SMALL≥66, MICRO≥70.\n"
                 "Tech Override: MoS relaxes to −20% if Score≥70+ST=BUY+Stage 2.\n"
-                "Confidence dots (Session 24): ●●●HIGH ●●○MED ●○○LOW.\n"
+                "Dots: how far the score is from the limit of its rating (●●● 5+\n"
+                "points, ●●○ 2–5, ●○○ under 2). They are NOT a chance of success;\n"
+                "how BUY ratings really did is on the 🔍 Rating Check sheet.\n"
                 "v10.9: Score also carries a forensic quality adjustment\n"
                 "from Altman Z / Earn Quality / ND-EBITDA / Int Coverage\n"
                 "(max +8 / min −10) — see Score /100 tooltip for detail.\n"
@@ -118,7 +120,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
                    "    → Weak fundamentals + bad value — stay out / exit.\n"
                    "\n"
                    "5. WATCHLIST (pale yellow)\n"
-                   "    else → fallback — no special archetype, monitor.\n"
+                   "    else → no special pattern. Shown as — next to another\n"
+                   "    verdict, because BUY + WATCHLIST reads as a contradiction.\n"
                    "\n"
                    "Why does DEEP VALUE EARLY MOVER use 3 factors when others use 2?\n"
                    "It's not an 'extra factor' — it's the COMBO of the two\n"
@@ -254,10 +257,15 @@ TIPS: Dict[str, Tuple[str, str]] = {
                 "sector_mult − net_debt) when full data available; banks/NBFCs/\n"
                 "insurance correctly skip M5 entirely. M7 PEG_BENCHMARK = 1.0\n"
                 "made explicit constant (was implicit)."),
-    "FV Low (₹)": ("Conservative FV = CFV × 0.85",
-                  "CMP below FV Low = very deeply undervalued."),
-    "FV High (₹)": ("Optimistic FV = CFV × 1.15",
-                   "CMP above FV High = significantly overvalued."),
+    'FV Low (₹)': ('Lower end of what the fair-value models say',
+        'A quarter of the models are below this value (but never above CFV).\n'
+        'A wide gap between FV Low and FV High means the models disagree:\n'
+        'then CFV and MoS % are a rough guess, not a price.\n'
+        'Until v17.26 it was always CFV × 0.85.'),
+    'FV High (₹)': ('Upper end of what the fair-value models say',
+        'A quarter of the models are above this value (but never below CFV).\n'
+        'Read it together with FV Low.\n'
+        'Until v17.26 it was always CFV × 1.15.'),
     "MoS %": (">25% strong buy · <−15% overvalued · '—' = no FV available",
               "Margin of Safety = (CFV − CMP) / CMP × 100.\n"
               ">40% Exceptional (+12), >25% Strong (+8), 10–25% Adequate (+4).\n"
@@ -498,55 +506,47 @@ TIPS: Dict[str, Tuple[str, str]] = {
                          "outsized percentages — v10.14 caps at ±500% to\n"
                          "prevent tiny-base noise. Real sustained EBITDA\n"
                          "CAGR rarely exceeds 100%."),
-    "Rev YoY %": (">10% growing | <0% declining",
-                  "Score: >15% = +5 | >8% = +3 | <−5% = −4.\n"
-                  "Source: yfinance .info['revenueGrowth'] × 100 — this\n"
-                  "is TRAILING TWELVE MONTH (TTM) growth, a rolling\n"
-                  "4-quarter comparison. NOT the same as 'Rev CAGR 1Y %'\n"
-                  "which uses discrete fiscal years. TTM and CAGR diverge\n"
-                  "most in insurance/NBFC stocks (premium accounting) and\n"
-                  "companies with recent restructuring.\n"
-                  "Display: v10.14 caps at ±500% to filter yfinance junk\n"
-                  "signals on micro-cap stocks."),
-    "PAT YoY %": (">20% strong | >10% good",
-                  "Score: >20% = +8 | >10% = +4 | >0% = +2 | <−10% = −7.\n"
-                  "Source: yfinance .info['earningsGrowth'] × 100 — rolling\n"
-                  "TTM earnings growth. Same TTM vs fiscal-year distinction\n"
-                  "as Rev YoY %.\n"
-                  "Display: v10.14 caps at ±500%."),
-    "Q3 Rev (₹Cr)": ("Latest quarter revenue",
-                     "Rising QoQ = business growing.\n"
-                     "Source: yfinance quarterly_income_stmt 3rd-most-recent\n"
-                     "column (i.e., quarter two-before-latest). Divided by\n"
-                     "₹1 Cr = ₹10 million conversion. Shows '—' if quarterly\n"
-                     "data unavailable (rare for NSE/BSE main-board)."),
-    "Q3 PAT (₹Cr)": ("Latest quarter net profit",
-                     "Positive and growing = healthy earnings.\n"
-                     "Source: quarterly_income_stmt PAT row, 3rd column.\n"
-                     "Shows '—' if loss-making that quarter (NULL in DB)."),
-    "Q3 EBITDA (₹Cr)": ("Latest quarter operating profit",
-                        "Q3 EBITDA Margin = Q3 EBITDA / Q3 Rev — compare vs TTM.\n"
-                        "Source: quarterly_income_stmt EBITDA row (plain, not\n"
-                        "normalized) 3rd column. Falls back to 'operating\n"
-                        "income' row if EBITDA not reported.\n"
-                        "Shows '—' if neither available."),
+    'Rev YoY %': ('>10% growing | <0% declining',
+        'Sales of the latest quarter against the same quarter a year before,\n'
+        "worked out from the quarterly statement; Yahoo's own growth figure\n"
+        'only when the statement lacks one of the two quarters.\n'
+        'Score: >15% = +5 | >8% = +3 | <−5% = −4. Capped at ±500%.'),
+    'PAT YoY %': ('>20% strong | >10% good',
+        'Net profit of the latest quarter against the same quarter a year\n'
+        "before (statement first, Yahoo's figure as fallback).\n"
+        'Score: >20% = +8 | >10% = +4 | >0% = +2 | <−10% = −7. Capped at ±500%.'),
+    'Latest Qtr Rev (₹Cr)': ('Sales of the latest reported quarter',
+        'The quarter that ends on the date in "Results Up To".\n'
+        'Source: Yahoo quarterly statement, newest column.\n'
+        'Until v17.26 this column was called Q3 and showed the quarter\n'
+        'two before the latest one.'),
+    'Latest Qtr PAT (₹Cr)': ('Net profit of the latest reported quarter',
+        'Below 0 = a loss in that quarter.\n'
+        'Source: Yahoo quarterly statement, newest column.'),
+    'Latest Qtr EBITDA (₹Cr)': ('Operating profit of the latest reported quarter',
+        'Before interest, tax and depreciation. The operating income row\n'
+        'is used when EBITDA is not reported.\n'
+        'Source: Yahoo quarterly statement, newest column.'),
+    'Results Up To': ('Last day of the latest reported quarter',
+        'Shows how old the results behind the figures are. Companies report\n'
+        'up to 45 days after a quarter ends (60 days after March).'),
 
     # ── Balance sheet ───────────────────────────────────────────────────────
-    "D/E Ratio": ("<0.3 excellent | >2 risky | >3 danger",
-                  "<0.3: +8 Fundamental, +2 Storm | 0.3–1: +4 | >2: −10 | >3: BS ALERT"),
+    'D/E Ratio': ('<0.3 excellent | >2 risky | >3 danger',
+        '<0.3: +8 Fundamental, +2 Storm | 0.3–1: +4 | >2: −10 | >3: BS ALERT\n'
+        '0 = no debt. "—" = not known, scored neither way.\n'
+        'Until v17.26 a debt below 2% of equity was shown about 100 times\n'
+        'too high (Cipla 1.97 instead of 0.02).'),
     "D/E": ("<0.3 excellent | >2 risky",
             "<0.3: +8 Fundamental, +2 Storm | >2: −10 | >3: BS ALERT"),
-    "ND/EBITDA": ("<2 safe | >4 risky",
-                  "Net Debt / EBITDA = years to repay debt from operating cash.\n"
-                  "Safety score impact:\n"
-                  "  <1 (nearly debt-free): +5\n"
-                  "  <0: Net cash position (separate +6 via Cash vs Debt check)"),
-    "Int Coverage": (">5 safe | <2 danger",
-                     "EBIT / Interest Expense. Higher = easier to service debt.\n"
-                     "Safety score impact:\n"
-                     "  >10: Very safe → +5\n"
-                     "  5–10: Safe → +2\n"
-                     "  <2: Danger | <1: Critical"),
+    'ND/EBITDA': ('<2 safe | >4 risky',
+        'Net debt / EBITDA of the last 12 months = years to repay the debt.\n'
+        'Safety score: <1: +5. Below 0 = more cash than debt.\n'
+        '"—" for banks, lenders and insurers.'),
+    'Int Coverage': ('>5 safe | <2 danger',
+        'EBIT / interest expense. Higher = easier to service debt.\n'
+        'Safety score: >10: +5 | 5–10: +2 | <2: danger | <1: critical.\n'
+        '"—" for banks, lenders and insurers: interest is their business.'),
     "Current Ratio": (">2 healthy | 1–2 adequate | <1 risky",
                       "Score: >2 = +6 | >1.5 = +3 | <1 = −7"),
     "Quick Ratio": (">1 safe | <0.5 risky",
@@ -575,21 +575,21 @@ TIPS: Dict[str, Tuple[str, str]] = {
                  "the metric is meaningless for finance-sector stocks (no\n"
                  "inventory; loans aren't 'receivables' in the same sense).\n"
                  "TATACAP showed 7,739 days, FUSION 3,216 in prior runs."),
-    "Div Yield %": (">2% good income | >4% check sustainability",
-                    "Yearly dividend per share ÷ price, in percent.\n"
-                    ">2%: +1 Storm Score.\n"
-                    "Display: '—' means company pays no dividend (v10.9).\n"
-                    "Zero vs '—' distinction: '—' = no dividend policy;\n"
-                    "0 would mean the stock pays but at 0% yield (rare)."),
+    'Div Yield %': ('>2% good income | >4% check sustainability',
+        'Dividends paid in the last 12 months ÷ price, in percent.\n'
+        '>2%: +1 Storm Score.\n'
+        '"—" = no dividend, or a figure the self-check left out.'),
     "Payout Ratio %": ("40–60% balanced | >80% unsustainable",
                        "30–60%: Balanced | >80%: Check FCF coverage."),
     "Capex / Rev %": ("<5% asset-light | >15% capital-heavy",
                       "<3%: Asset-light = high FCF."),
 
     # ── Ownership ───────────────────────────────────────────────────────────
-    "Promoter %": (">50% aligned | <20% concern",
-                   "Score: >50% = +5 | >35% = +2 | <20% = −3\n"
-                   "From the NSE filing for NIFTY 500 stocks; Yahoo's estimate for the rest."),
+    'Promoter %': ('>50% aligned | <20% concern',
+        "Upright = from the company's filing with NSE (NIFTY 500 stocks).\n"
+        "Grey italics = Yahoo's estimate, which can be many points off.\n"
+        '0 = the company has no promoter (ITC, HDFC Bank, L&T).\n'
+        'Score: >50% = +5 | >35% = +2 | below 20% (and not 0) = −3.'),
     "Pro QoQ Δ": (">0.3% buying signal | negative = selling",
                   "Newest promoter filing with NSE minus the filing one quarter earlier.\n"
                   "Sentiment score impact:\n"
@@ -656,17 +656,18 @@ TIPS: Dict[str, Tuple[str, str]] = {
                        "Safety impact: F≥7 → +6, F=5–6 → +3.\n"
                        "Computed from free yfinance data (Session 14+20);\n"
                        "typical run distribution: 4–8, quality stocks 6–8."),
-    "Altman Z": (">2.99 safe | <1.81 distress zone (capped at 10)",
-                 "<1.81: Triggers anti-trigger guard (Spike suppressed).\n"
-                 "Requires balance-sheet inputs (working capital, retained\n"
-                 "earnings, EBIT, total assets, total liabilities) which\n"
-                 "yfinance free data doesn't provide. Column displays '—'\n"
-                 "(em-dash) for stocks without the required BS feed.\n"
-                 "v12.5: clamped at 10 — values >10 (ALIVUS 14.69, GOPAL\n"
-                 "17.27, CPEDU 26.70 in prior runs) are typically\n"
-                 "unit-mismatch artefacts in the X4 component (mcap /\n"
-                 "total_liab) where one figure is in raw rupees and the\n"
-                 "other in Cr. Z>7 already signals exceptional safety."),
+    'Altman Z': ('>2.99 safe | <1.81 distress zone (capped at 10)',
+        '<1.81: counts as a warning (no Gold, −10 on the score).\n'
+        'Uses a full year of sales; until v17.26 it used one quarter, which\n'
+        'put refiners and traders in the distress zone.\n'
+        '"—" for banks, lenders and insurers: the model was not made for them.\n'
+        '"—" also when the balance sheet is not available.'),
+    'Data Check': ('Do the figures of this stock agree with each other?',
+        'OK = every figure that can be worked out twice gives about the same.\n'
+        '"Left out: …" = two sources contradict each other; the figure shows\n'
+        '"—" and is not scored. Checked: ROE, D/E, dividend yield, FII %,\n'
+        '52-week range.\n'
+        'OK does not prove a figure right: both sources can share a mistake.'),
     "Beneish M": ("<−1.78 acceptable | >−1.78 likely manipulation",
                   "Beneish (1999) defines two thresholds:\n"
                   "  • M > -2.22 = possible manipulator (50%+ probability)\n"
@@ -923,19 +924,30 @@ TIPS: Dict[str, Tuple[str, str]] = {
     "Date": ("Date alert was generated", "Trading day of the alert."),
     "Time (IST)": ("Time pipeline ran",
                    "Typically 05:00–05:30 IST on trading days."),
-    "Alert Type": ("Type of signal that fired",
-                   "🔔 SPIKE FIRED: momentum trigger(s) lit up today.\n"
-                   "⭐ EARLY MOVER DETECTED: early-entry score ≥ 70.\n"
-                   "⬇ SCORE DEGRADED: composite dropped ≥ 3 pts vs the\n"
-                   "   previous run — a genuine deterioration.\n"
-                   "⚠ LOW SCORE: composite < 30 but NOT a fresh drop —\n"
-                   "   the stock is chronically weak rather than newly\n"
-                   "   deteriorating. v17.2 split these two cases; before\n"
-                   "   that, both were mislabelled SCORE DEGRADED."),
+    'Alert Type': ('Type of signal that fired',
+        "📤 BUY LEFT REPORT: a BUY of the day before that is not among today's\n"
+        '   100 stocks. It was not analysed today; this is not a sell signal.\n'
+        '🔁 NO LONGER A BUY: analysed today and rated differently.\n'
+        '🔔 SPIKE FIRED: momentum trigger(s) lit up today.\n'
+        '⭐ EARLY MOVER DETECTED: early-entry score ≥ 70.\n'
+        '⬇ SCORE DEGRADED: the score fell ≥ 3 points since it was last rated.\n'
+        '⚠ LOW SCORE: below 30 without a fresh drop.'),
     "Trigger Detail": ("Full details of the alert",
                        "Shows all signals fired and current score context."),
-    "Prev Score": ("Yesterday's composite score",
-                   "Compare with New Score to see improvement / decline."),
+    'Prev Score': ('The score when the stock was last rated',
+        'Not always yesterday: a stock comes and goes from the 100 analysed\n'
+        'ones. Trigger Detail names the day.'),
+    'Against Nifty 50 (pp)': ('Average change minus the Nifty 50 over the same days',
+        'Above 0 = better than simply holding the index.'),
+    'Against All Rated (pp)': ('Average change minus that of all stocks rated on the same day',
+        'Above 0 = the rating picked better stocks than the list as a whole.\n'
+        'This is the fairest test: the market is the same for both.'),
+    'Avg Change %': ('Average price change over the 20 trading days',
+        'Close to close, without costs. Splits and bonuses are adjusted.'),
+    'Higher Afterwards %': ('Share of stocks that were higher 20 trading days later',
+        'Compare with "All rated stocks" of the same days, not with 50%.'),
+    'Ratings Checked': ('Ratings that are 20 trading days old or older',
+        'One stock on one day counts once. Below 30 the row says "too few".'),
     "New Score": ("Today's composite score",
                   "Rising = improving | Falling = deteriorating."),
     "Score Δ": ("Score change vs yesterday | +ve = improving",
@@ -1548,11 +1560,9 @@ GROUP_TIPS: Dict[str, Tuple[str, str]] = {
     "GROWTH": ("Revenue & earnings trajectory",
                "1-year & 3-year CAGRs, YoY growth, last quarter absolute numbers.\n"
                "PAT growing faster than revenue = operating leverage.\n"
-               "v10.14 important caveat: Rev YoY %/PAT YoY % use TRAILING\n"
-               "TTM growth (rolling 4-quarter), while Rev/PAT CAGR 1Y %\n"
-               "use DISCRETE fiscal-year growth. They can disagree — TTM\n"
-               "captures the very-recent trajectory; CAGR uses clean FY\n"
-               "boundaries. All growth fields capped at ±500% to filter\n"
+               "Rev YoY % / PAT YoY % compare the latest quarter with the same\n"
+               "quarter a year before; Rev / PAT CAGR 1Y % compare full\n"
+               "financial years, so the two can differ. All growth fields capped at ±500% to filter\n"
                "tiny-base yfinance noise on micro-caps."),
     "FIN HEALTH": ("Balance sheet safety",
                    "D/E, ND/EBITDA, int coverage, liquidity ratios, cash, debt,\n"
@@ -1632,11 +1642,11 @@ _ICON_FAMILIES = {
     "🛡": {"D/E Ratio", "D/E", "ND/EBITDA", "Int Coverage", "Current Ratio",
            "Quick Ratio", "Cash (₹Cr)", "Total Debt (₹Cr)", "FCF (₹Cr)",
            "FCF Yield %", "CCC Days", "Pledge %", "Pledge Direction",
-           "BS Health Flag", "BS Health Note", "Altman Z", "Piotroski F /9"},
+           "BS Health Flag", "BS Health Note", "Altman Z", "Piotroski F /9", "Data Check"},
     "⚠": {"Beneish M", "Primary Risk", "SEBI Flags", "Risk Level", "Earn Quality"},
     "🚀": {"Rev CAGR 1Y %", "Rev CAGR 3Y %", "PAT CAGR 1Y %", "PAT CAGR 3Y %",
            "EBITDA CAGR 1Y %", "Rev YoY %", "PAT YoY %", "Margin Expansion",
-           "Q3 Rev (₹Cr)", "Q3 PAT (₹Cr)", "Q3 EBITDA (₹Cr)",
+           "Latest Qtr Rev (₹Cr)", "Latest Qtr PAT (₹Cr)", "Latest Qtr EBITDA (₹Cr)", "Results Up To",
            "Gross Mgn %", "EBITDA Mgn %", "NPM %", "NPM Q (latest) %", "NPM Q-1 %", "NPM Q-2 %",
            "ROE %", "ROCE %", "ROA %", "Early Signals", "Sector Stage",
            "OB/Bill Ratio", "Pipeline Vis", "L1 Wins 90D", "L1 Est (₹Cr)",
@@ -1656,7 +1666,8 @@ _ICON_FAMILIES = {
            "Avg Peak After T1", "Broke SL After T1"},
     "🏷": {"Symbol", "Company Name", "Company", "Sector", "Exchange",
            "Cap Category", "Date", "Time (IST)", "Alert Type", "Trigger Detail",
-           "Prev Score", "New Score", "Score Δ", "BSE Code",
+           "Prev Score", "New Score", "Score Δ", "BSE Code", "Ratings Checked",
+           "Higher Afterwards %", "Avg Change %", "Against All Rated (pp)", "Against Nifty 50 (pp)",
            "IDENTITY"},
     "📰": {"News Sentiment", "View Analysis Summary",
            "NEWS", "NEWS & RISK", "ANALYSIS SUMMARY"},
