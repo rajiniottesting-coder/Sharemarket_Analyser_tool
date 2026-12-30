@@ -543,7 +543,7 @@
 
 <g class="c-blue"><rect x="40" y="416" width="600" height="60" rx="8" stroke-width="0.5"/><text class="th" x="340" y="436" text-anchor="middle" dominant-baseline="central">6 · Net Profit Margin (%)</text><text class="ts" x="340" y="458" text-anchor="middle" dominant-baseline="central">&gt;15 → +8 · &gt;5 → +4 · &lt;0 → −8</text></g>
 
-<g class="c-teal"><rect x="40" y="484" width="600" height="60" rx="8" stroke-width="0.5"/><text class="th" x="340" y="504" text-anchor="middle" dominant-baseline="central">7 · Earnings Yield (%)</text><text class="ts" x="340" y="526" text-anchor="middle" dominant-baseline="central">&gt;6 → +5 · &gt;4 → +2</text></g>
+<g class="c-teal"><rect x="40" y="484" width="600" height="60" rx="8" stroke-width="0.5"/><text class="th" x="340" y="504" text-anchor="middle" dominant-baseline="central">7 · Earnings Yield (%)</text><text class="ts" x="340" y="526" text-anchor="middle" dominant-baseline="central">no points: 100 ÷ P/E, which is scored above</text></g>
 
 <g class="c-teal"><rect x="40" y="552" width="600" height="60" rx="8" stroke-width="0.5"/><text class="th" x="340" y="572" text-anchor="middle" dominant-baseline="central">8 · Promoter holding (%)</text><text class="ts" x="340" y="594" text-anchor="middle" dominant-baseline="central">&gt;50 → +5 · &gt;35 → +2 · 0&lt;x&lt;20 → −3</text></g>
 
@@ -864,7 +864,7 @@
 
 <g class="c-gray"><rect x="40" y="1284" width="600" height="44" rx="8" stroke-width="0.5"/><text class="th" x="340" y="1306" text-anchor="middle">Side-output 2 · Gold-tier filter (binary include/exclude)</text></g>
 
-<g class="c-amber"><rect x="40" y="1342" width="600" height="160" rx="8" stroke-width="0.5"/><text class="th" x="340" y="1362" text-anchor="middle" dominant-baseline="central">Gold membership — regime gate + ALL 16 must pass (excel_generator.py::_get_gold)</text><text class="ts" x="340" y="1384" text-anchor="middle" dominant-baseline="central">1) verdict==BUY · 2) score≥70 · 3) MoS 15-40 · 4) Storm≥5 · 5) RSI≤70</text><text class="ts" x="340" y="1402" text-anchor="middle" dominant-baseline="central">6) bs_status≠ALERT · 7) <tspan font-family="ui-monospace,Menlo,monospace" font-size="11">pledge_pct≤10</tspan> · 8) spike_suppressed=False</text><text class="ts" x="340" y="1420" text-anchor="middle" dominant-baseline="central">9) Altman Z≥1.8 OR "—" · 10) Earn Quality≠LOW · 11) Int Coverage≥1.5 OR "—"</text><text class="ts" x="340" y="1442" text-anchor="middle" dominant-baseline="central">12) ROE≥10% · 13) PEG≤8 (v16.2) · 14) 3d-ROC≥0 · 15) sector cycle · 16) label ≠ plain DEEP VALUE (v17.24)</text><text class="ts" x="340" y="1464" text-anchor="middle" dominant-baseline="central">High pledge → never reaches Gold even if score=95+verdict=BUY (binary exclusion)</text><text class="ts" x="340" y="1486" text-anchor="middle" dominant-baseline="central">Permissive on missing data: ROE=None / PEG=None / loss-makers pass these gates</text></g>
+<g class="c-amber"><rect x="40" y="1342" width="600" height="160" rx="8" stroke-width="0.5"/><text class="th" x="340" y="1362" text-anchor="middle" dominant-baseline="central">Gold membership — regime gate + ALL 15 must pass (excel_generator.py::_get_gold)</text><text class="ts" x="340" y="1384" text-anchor="middle" dominant-baseline="central">1) verdict==BUY · 2) score≥70 · 3) MoS 15-40 · 4) RSI≤70 · 5) bs_status≠ALERT</text><text class="ts" x="340" y="1402" text-anchor="middle" dominant-baseline="central">6) <tspan font-family="ui-monospace,Menlo,monospace" font-size="11">pledge_pct≤10</tspan> · 7) spike_suppressed=False</text><text class="ts" x="340" y="1420" text-anchor="middle" dominant-baseline="central">8) Altman Z≥1.8 OR "—" · 9) Earn Quality≠LOW · 10) Int Coverage≥1.5 OR "—"</text><text class="ts" x="340" y="1442" text-anchor="middle" dominant-baseline="central">11) ROE≥10% · 12) PEG≤8 (v16.2) · 13) 3d-ROC≥0 · 14) sector cycle · 15) label ≠ plain DEEP VALUE (v17.24)</text><text class="ts" x="340" y="1464" text-anchor="middle" dominant-baseline="central">High pledge → never reaches Gold even if score=95+verdict=BUY (binary exclusion)</text><text class="ts" x="340" y="1486" text-anchor="middle" dominant-baseline="central">Permissive on missing data: ROE=None / PEG=None / loss-makers pass these gates</text></g>
 </svg>
 </div>
 
@@ -947,7 +947,7 @@
 <p>How a scored BUY becomes a Gold pick, and how its stop-loss, target and size are set. These levels are written to <code>gold_recommendations</code> once and never changed.</p>
 <div class="nav"><span class="label">View:</span>
 <button onclick="showP('f',0)" class="active" data-grp="f">Regime gate</button>
-<button onclick="showP('f',1)" data-grp="f">16 conditions</button>
+<button onclick="showP('f',1)" data-grp="f">15 conditions</button>
 <button onclick="showP('f',2)" data-grp="f">Stop-loss</button>
 <button onclick="showP('f',3)" data-grp="f">Target &amp; size</button>
 </div>
@@ -972,23 +972,23 @@
 <div id="f1" class="panel">
 <svg viewBox="0 0 680 540" role="img" aria-label="diagram">
 <defs><marker id="arrF1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
-<text class="th" x="340" y="28" text-anchor="middle">Gold filter · ALL 16 must pass</text>
-<text class="ts" x="340" y="48" text-anchor="middle">reporting/excel_generator.py · ExcelGeneratorV6._get_gold() · 16 = Quick Pick label is not plain DEEP VALUE (v17.24)</text>
+<text class="th" x="340" y="28" text-anchor="middle">Gold filter · ALL 15 must pass</text>
+<text class="ts" x="340" y="48" text-anchor="middle">reporting/excel_generator.py · ExcelGeneratorV6._get_gold() · 15 = Quick Pick label is not plain DEEP VALUE (v17.24)</text>
 <g class="c-teal"><rect x="40.0" y="72" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="92" text-anchor="middle" dominant-baseline="central">1 · BUY verdict</text><text class="ts" x="136.65" y="114" text-anchor="middle" dominant-baseline="central">not WATCHLIST</text></g>
 <g class="c-teal"><rect x="243.3" y="72" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="92" text-anchor="middle" dominant-baseline="central">2 · score ≥ 70</text><text class="ts" x="339.95" y="114" text-anchor="middle" dominant-baseline="central">uniform bar</text></g>
 <g class="c-teal"><rect x="446.7" y="72" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="92" text-anchor="middle" dominant-baseline="central">3 · 15 % ≤ MoS ≤ 40 %</text><text class="ts" x="543.35" y="114" text-anchor="middle" dominant-baseline="central">40 % since v17.25</text></g>
-<g class="c-teal"><rect x="40.0" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="164" text-anchor="middle" dominant-baseline="central">4 · storm ≥ 5</text><text class="ts" x="136.65" y="186" text-anchor="middle" dominant-baseline="central">defensive quality</text></g>
-<g class="c-teal"><rect x="243.3" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="164" text-anchor="middle" dominant-baseline="central">5 · RSI ≤ 70</text><text class="ts" x="339.95" y="186" text-anchor="middle" dominant-baseline="central">not overbought</text></g>
-<g class="c-blue"><rect x="446.7" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="164" text-anchor="middle" dominant-baseline="central">6 · BS health ≠ ALERT</text><text class="ts" x="543.35" y="186" text-anchor="middle" dominant-baseline="central">balance sheet</text></g>
-<g class="c-blue"><rect x="40.0" y="216" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="236" text-anchor="middle" dominant-baseline="central">7 · pledge ≤ 10 %</text><text class="ts" x="136.65" y="258" text-anchor="middle" dominant-baseline="central">capital structure</text></g>
-<g class="c-blue"><rect x="243.3" y="216" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="236" text-anchor="middle" dominant-baseline="central">8 · not spike-suppressed</text><text class="ts" x="339.95" y="258" text-anchor="middle" dominant-baseline="central">anti-trigger clear</text></g>
-<g class="c-purple"><rect x="446.7" y="216" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="236" text-anchor="middle" dominant-baseline="central">9 · Altman Z ≥ 1.8</text><text class="ts" x="543.35" y="258" text-anchor="middle" dominant-baseline="central">or missing</text></g>
-<g class="c-purple"><rect x="40.0" y="288" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="308" text-anchor="middle" dominant-baseline="central">10 · Earn Quality ≠ LOW</text><text class="ts" x="136.65" y="330" text-anchor="middle" dominant-baseline="central">cash-backed profit</text></g>
-<g class="c-purple"><rect x="243.3" y="288" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="308" text-anchor="middle" dominant-baseline="central">11 · Int Cover ≥ 1.5×</text><text class="ts" x="339.95" y="330" text-anchor="middle" dominant-baseline="central">or missing</text></g>
-<g class="c-amber"><rect x="446.7" y="288" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="308" text-anchor="middle" dominant-baseline="central">12 · ROE ≥ 10 %</text><text class="ts" x="543.35" y="330" text-anchor="middle" dominant-baseline="central">or missing · v16.2</text></g>
-<g class="c-amber"><rect x="40.0" y="360" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="380" text-anchor="middle" dominant-baseline="central">13 · PEG ≤ 8</text><text class="ts" x="136.65" y="402" text-anchor="middle" dominant-baseline="central">missing / ≤ 0 pass</text></g>
-<g class="c-pink"><rect x="243.3" y="360" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="380" text-anchor="middle" dominant-baseline="central">14 · 3-day ROC ≥ 0</text><text class="ts" x="339.95" y="402" text-anchor="middle" dominant-baseline="central">momentum · v17.0</text></g>
-<g class="c-pink"><rect x="446.7" y="360" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="380" text-anchor="middle" dominant-baseline="central">15 · sector cycle OK</text><text class="ts" x="543.35" y="402" text-anchor="middle" dominant-baseline="central">weak sector → 4w &gt; 0</text></g>
+<g class="c-teal"><rect x="40.0" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="164" text-anchor="middle" dominant-baseline="central">4 · RSI ≤ 70</text><text class="ts" x="136.65" y="186" text-anchor="middle" dominant-baseline="central">not overbought</text></g>
+<g class="c-teal"><rect x="243.3" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="164" text-anchor="middle" dominant-baseline="central">5 · BS health ≠ ALERT</text><text class="ts" x="339.95" y="186" text-anchor="middle" dominant-baseline="central">balance sheet</text></g>
+<g class="c-blue"><rect x="446.7" y="144" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="164" text-anchor="middle" dominant-baseline="central">6 · pledge ≤ 10 %</text><text class="ts" x="543.35" y="186" text-anchor="middle" dominant-baseline="central">capital structure</text></g>
+<g class="c-blue"><rect x="40.0" y="216" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="236" text-anchor="middle" dominant-baseline="central">7 · not spike-suppressed</text><text class="ts" x="136.65" y="258" text-anchor="middle" dominant-baseline="central">anti-trigger clear</text></g>
+<g class="c-blue"><rect x="243.3" y="216" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="236" text-anchor="middle" dominant-baseline="central">8 · Altman Z ≥ 1.8</text><text class="ts" x="339.95" y="258" text-anchor="middle" dominant-baseline="central">or missing</text></g>
+<g class="c-purple"><rect x="446.7" y="216" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="236" text-anchor="middle" dominant-baseline="central">9 · Earn Quality ≠ LOW</text><text class="ts" x="543.35" y="258" text-anchor="middle" dominant-baseline="central">cash-backed profit</text></g>
+<g class="c-purple"><rect x="40.0" y="288" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="308" text-anchor="middle" dominant-baseline="central">10 · Int Cover ≥ 1.5×</text><text class="ts" x="136.65" y="330" text-anchor="middle" dominant-baseline="central">or missing</text></g>
+<g class="c-purple"><rect x="243.3" y="288" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="308" text-anchor="middle" dominant-baseline="central">11 · ROE ≥ 10 %</text><text class="ts" x="339.95" y="330" text-anchor="middle" dominant-baseline="central">or missing · v16.2</text></g>
+<g class="c-amber"><rect x="446.7" y="288" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="308" text-anchor="middle" dominant-baseline="central">12 · PEG ≤ 8</text><text class="ts" x="543.35" y="330" text-anchor="middle" dominant-baseline="central">missing / ≤ 0 pass</text></g>
+<g class="c-amber"><rect x="40.0" y="360" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="136.65" y="380" text-anchor="middle" dominant-baseline="central">13 · 3-day ROC ≥ 0</text><text class="ts" x="136.65" y="402" text-anchor="middle" dominant-baseline="central">momentum · v17.0</text></g>
+<g class="c-pink"><rect x="243.3" y="360" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="339.95" y="380" text-anchor="middle" dominant-baseline="central">14 · sector cycle OK</text><text class="ts" x="339.95" y="402" text-anchor="middle" dominant-baseline="central">weak sector → 4w &gt; 0</text></g>
+<g class="c-pink"><rect x="446.7" y="360" width="193.3" height="60" rx="8" stroke-width="0.5"/><text class="th" x="543.35" y="380" text-anchor="middle" dominant-baseline="central">15 · not DEEP VALUE</text><text class="ts" x="543.35" y="402" text-anchor="middle" dominant-baseline="central">label · v17.24</text></g>
 <line x1="340" y1="420" x2="340" y2="432" class="arr" marker-end="url(#arrF1)"/>
 <g class="c-gray"><rect x="40.0" y="442" width="600.0" height="80" rx="8" stroke-width="0.5"/><text class="th" x="340" y="462" text-anchor="middle" dominant-baseline="central">ONE result, three uses</text><text class="ts" x="340" y="484" text-anchor="middle" dominant-baseline="central">the same _get_gold() frame fills the Gold sheet, is logged by the outcome</text><text class="ts" x="340" y="504" text-anchor="middle" dominant-baseline="central">tracker, and sets the AI-note scope — they can never disagree</text></g>
 </svg>
@@ -1190,7 +1190,7 @@
 <table class="tbl" aria-label="Workbook sheets">
 <thead><tr><th>#</th><th>Sheet</th><th>Contents</th></tr></thead><tbody>
 <tr><td>1</td><td>📊 Full Dashboard</td><td>Top 100 × 128 columns in 18 bands (v17.26: Results Up To, Data Check). Row 2: results of earlier BUY ratings, self-check, header-colour legend and <em>Pledge/Promoter data as of … IST (Nd old)</em>. Red header = no free source and &lt; 30 % populated.</td></tr>
-<tr><td>2</td><td>⭐ Gold – Early Movers</td><td>41 columns incl. the AI Analysis Summary; row 2 lists the 16 criteria and any bearish-regime notice; one line below the picks names the stocks left out only for the DEEP VALUE label (v17.24) or the 40 % limit (v17.25); resilience strip below.</td></tr>
+<tr><td>2</td><td>⭐ Gold – Early Movers</td><td>41 columns incl. the AI Analysis Summary; row 2 lists the 15 criteria and any bearish-regime notice; one line below the picks names the stocks left out only for the DEEP VALUE label (v17.24) or the 40 % limit (v17.25); resilience strip below.</td></tr>
 <tr><td>3</td><td>📊 Trade Summary</td><td>Entry range · SL · Target · R:R · horizon · risk for Gold picks — one value per header (v17.21).</td></tr>
 <tr><td>4</td><td>🔔 Alert Log</td><td>Score vs the previous trading date (also on a same-day re-run, v17.21): ⬇ SCORE DEGRADED only on a real ≥ 3-point drop; ⚠ LOW SCORE for weak-but-stable; action label per row.</td></tr>
 <tr><td>5</td><td>📱 Delivery Preview</td><td>WhatsApp / email text; count and top pick from recommended picks only (v17.22); the subject line is the one actually sent, built by <code>email_service.report_subject()</code> (v17.22.4).</td></tr>
@@ -1248,14 +1248,14 @@
    ⚠️  News LLM failed for N stock(s): …   ← only when a call failed
    📊 Market regime: BULLISH (Nifty X vs 20d-SMA Y, gap +Z%, tolerance -2.0%)
    📈 v14.1 outcome tracking: logged N Gold pick(s) …
-   🥇 Gold empty on a BULLISH day (Nifty -1.91% vs 20d-SMA, tolerance -2.0%) — 0 of 95 stocks passed all 16 gates.
+   🥇 Gold empty on a BULLISH day (Nifty -1.91% vs 20d-SMA, tolerance -2.0%) — 0 of 95 stocks passed all 15 gates.
    🥇 Funnel: 95 stocks → Verdict = BUY: 17 → Score ≥ 70: 13 → MoS 15–100%: 4 → not spike-suppressed: 1 → ROE ≥ 10%: 0   ← 25-Sep run, before the 40 % limit
    🥇 Emptied by: ROE ≥ 10% — removed the last 1: PLASTIBLEN (ROE 9.5%)
    🥇 One gate short: WEALTH (MoS +6.7%), GNFC (MoS +7.0%), …   ← 🥇 only when Gold is empty (v17.20)
 🤖 [Section 7/8 — deferred, v17.14] Generating AI Cards for Gold + open positions...
    💾 AI cards (trading date …): N from cache · M not in the cache → k new card(s) stored
    💾 AI cards: all N from the cache for trading date … — no LLM calls.   ← re-run, same stocks</pre>
-<div class="callout">Zero Gold picks is normal on BEARISH days and on weak tapes — 16 strict gates. When it happens, the 🥇 lines name the gate that emptied the sheet (v17.20); "BULLISH" only means Nifty is no more than 2 % below its 20-day SMA. A snapshot older than 7 days means the fetch is due, or the last one kept the previous file because NSE returned an empty pledge list (exit 3, v17.20.1): double-click <code>fetch_nse_now.bat</code> once during the week.</div>
+<div class="callout">Zero Gold picks is normal on BEARISH days and on weak tapes — 15 strict gates. When it happens, the 🥇 lines name the gate that emptied the sheet (v17.20); "BULLISH" only means Nifty is no more than 2 % below its 20-day SMA. A snapshot older than 7 days means the fetch is due, or the last one kept the previous file because NSE returned an empty pledge list (exit 3, v17.20.1): double-click <code>fetch_nse_now.bat</code> once during the week.</div>
 </div>
 </div>
 
@@ -1283,14 +1283,14 @@
 <tr><td>ETF test · ownership changes</td><td><code>ingestion/instrument_type.py</code> · <code>analysis/ownership_change.py</code> (v17.24)</td></tr>
 <tr><td>AI notes</td><td><code>ai/ai_analyst.py::get_ai_analysis</code> → <code>_generate_ai_analysis</code> · <code>_load_card_system_prompt</code></td></tr>
 <tr><td>Workbook · tooltips</td><td><code>reporting/excel_generator.py</code> (9 sheets) · <code>reporting/tooltip_formatter.py::TIPS</code></td></tr>
-<tr><td>Regression suite</td><td><code>test_v13_v14_consolidated.py</code> — 134 guards, all green on Linux and in the Windows-like run (v17.26)</td></tr>
+<tr><td>Regression suite</td><td><code>test_v13_v14_consolidated.py</code> — 135 guards, all green on Linux and in the Windows-like run (v17.26)</td></tr>
 </tbody></table>
 
 <h3>Key constants &amp; thresholds</h3>
 <p style="margin-top:0">
 <code>AVOID_BELOW = 38</code> · <code>CAP_THRESHOLDS</code> LARGE (60,50) · MID (63,53) · SMALL (66,56) · MICRO (70,60)<br>
 <code>mos_gate</code> −20 if tech-confirmed (score ≥ 70 + Supertrend BUY + Stage 2) else −10 · <code>forensic_adj</code> ∈ [−10, +8]<br>
-<code>_REGIME_TOLERANCE_PCT = 2.0</code> · Gold: score ≥ 70 · MoS 15–40 · storm ≥ 5 · RSI ≤ 70 · pledge ≤ 10 · Altman ≥ 1.8 · IntCov ≥ 1.5 · ROE ≥ 10 · PEG ≤ 8 · 3d ROC ≥ 0<br>
+<code>_REGIME_TOLERANCE_PCT = 2.0</code> · Gold: score ≥ 70 · MoS 15–40 · RSI ≤ 70 · pledge ≤ 10 · Altman ≥ 1.8 · IntCov ≥ 1.5 · ROE ≥ 10 · PEG ≤ 8 · 3d ROC ≥ 0<br>
 SL: horizon mult 2.5 / 3.5 / 5.0 · bounds 4.5–15 % · SHORT ≤ 7 % · regime 1.20 / 0.80 → ×1.10 / ×0.90 · Target multipliers 1.3 / 1.5 / 1.8 · ceiling 50 %<br>
 Trailing: ≥ 25 % → +12 · ≥ 20 % → +9 · ≥ 15 % → +5 · ≥ 12 % and 10 days → break-even · expiry 30 / 90 / 270 days<br>
 Beneish anti-trigger M &gt; −1.78 · news confidence floor 0.6 · snapshot ≤ 14 days · DB window 400 days · MAX_OVERRIDES 20 · cap mix LARGE ≥ 20, MID ≥ 15, SMALL+MICRO ≤ 65<br>
