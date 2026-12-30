@@ -3586,9 +3586,9 @@ class ExcelGeneratorV6:
                 few=x["n"]<MIN_SHOWN
                 name="All rated stocks" if x["verdict"]=="ALL" else x["verdict"]
                 vals=[name,x["n"]]+(["too few"]*4 if few else
-                      [f"{x['rose']:.0f}%",f"{x['avg']:+.1f}%",
-                       "—" if x["verdict"]=="ALL" else f"{x['vs_all']:+.1f}",
-                       "—" if x["vs_nifty"] is None else f"{x['vs_nifty']:+.1f}"])
+                      [f"{x['rose']:.0f}%",f"{x['avg']:+z.1f}%",
+                       "—" if x["verdict"]=="ALL" else f"{x['vs_all']:+z.1f}",
+                       "—" if x["vs_nifty"] is None else f"{x['vs_nifty']:+z.1f}"])
                 for ci,v in enumerate(vals,1):
                     c=ws.cell(r,ci,v); c.fill=_f("F8FAFC" if x["verdict"]!="ALL" else "E2E8F0")
                     c.font=_ft(ci==1 or x["verdict"]=="ALL",NAVY,9); c.alignment=_al("left" if ci==1 else "center")
