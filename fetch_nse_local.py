@@ -151,8 +151,12 @@ def fetch_snapshot() -> dict:
     for i, sym in enumerate(syms, 1):
         try:
             rec = _nse_shareholding(sym, session) or {}
+            # v17.26: a promoter holding of 0 is kept when the public holds (nearly)
+            # everything (ITC, HDFC Bank, L&T); 0 next to anything else is a gap.
+            if not rec.get("promoter_pct") and float(rec.get("public_float") or 0) < 95:
+                rec.pop("public_float", None)
             if rec and any(float(rec.get(k, 0) or 0) > 0
-                           for k in ("promoter_pct", "fii_pct", "dii_pct")):
+                           for k in ("promoter_pct", "public_float", "fii_pct", "dii_pct")):
                 share[sym] = {k: round(float(rec.get(k, 0) or 0), 2)
                               for k in ("promoter_pct", "fii_pct", "dii_pct")}
                 # v17.24: the change between two consecutive filings, with

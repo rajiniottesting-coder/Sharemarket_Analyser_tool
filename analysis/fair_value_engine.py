@@ -306,6 +306,10 @@ class FairValueEngine:
         _is_financial = any(k in str(_ev_key).upper() for k in
                             ["BANK", "NBFC", "INSURANCE", "FINANCIAL"])
         _q_ebitda    = _sf(data.get('q_ebitda_cr', 0), 0)
+        # v17.26: the last 12 months first; one quarter x 4 is wrong for every
+        # business with a season.
+        _ebitda_yr   = (_sf(data.get('ebitda_ttm_cr', 0), 0)
+                        or _sf(data.get('ebitda_cr', 0), 0))
         _total_debt  = _sf(data.get('total_debt_cr',
                             data.get('total_debt', 0)), 0)
         _cash        = _sf(data.get('cash_cr',
@@ -315,7 +319,7 @@ class FairValueEngine:
 
         _proper_inputs_ok = (
             not _is_financial
-            and _q_ebitda > 0
+            and (_ebitda_yr > 0 or _q_ebitda > 0)
             and _mcap_cr > 0
             and cmp_m5 > 0
             # debt and cash can be 0 (zero-debt company is fine), so we don't
@@ -326,7 +330,7 @@ class FairValueEngine:
 
         if _proper_inputs_ok:
             # Tier 1: proper formula
-            _annual_ebitda_cr = _q_ebitda * 4         # annualize quarterly
+            _annual_ebitda_cr = _ebitda_yr or _q_ebitda * 4
             _fair_ev_cr       = _annual_ebitda_cr * sector_ev_mult
             _net_debt_cr      = _total_debt - _cash
             _fair_mcap_cr     = _fair_ev_cr - _net_debt_cr

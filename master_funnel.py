@@ -40,6 +40,7 @@ from database.data_bridge import (
 # Section 0 & 3: Screening & Analytics
 from screening.pre_screener import stage_1_filter, stage_2_fundamental_scorer
 from screening.priority_ranker import get_top_100_candidates
+from analysis import figure_check as _fig
 from analysis.deep_value_probation import GOLD_MOS_MAX
 from analysis.v7_analysis_engine import V7AnalysisEngine
 from analysis.ownership_tracker import analyze_ownership_trends
@@ -995,6 +996,9 @@ def run_master_pipeline():
             ("q_rev_cr",             "REAL DEFAULT 0"),
             ("q_pat_cr",             "REAL DEFAULT 0"),
             ("q_ebitda_cr",          "REAL DEFAULT 0"),
+            ("q_end",                "TEXT"),            # v17.26
+            ("ebitda_ttm_cr",        "REAL DEFAULT 0"),
+            ("revenue_ttm_cr",       "REAL DEFAULT 0"),
         ]
         for _col, _typedef in _forensic_cols:
             if _col not in _existing:
@@ -1641,6 +1645,9 @@ def run_master_pipeline():
                 ("q_rev_cr",         "REAL DEFAULT 0"),
                 ("q_pat_cr",         "REAL DEFAULT 0"),
                 ("q_ebitda_cr",      "REAL DEFAULT 0"),
+                ("q_end",            "TEXT"),
+                ("ebitda_ttm_cr",    "REAL DEFAULT 0"),
+                ("revenue_ttm_cr",   "REAL DEFAULT 0"),
                 ("ebitda_cagr_1y",   "REAL DEFAULT 0"),
                 ("rev_cagr_1y",      "REAL DEFAULT 0"),
                 ("rev_cagr_3y",      "REAL DEFAULT 0"),
@@ -1733,7 +1740,10 @@ def run_master_pipeline():
                         COALESCE(fm.working_cap_cr,       0),
                         COALESCE(fm.inventory_days,       0),
                         COALESCE(fm.receivable_days,      0),
-                        COALESCE(fm.payable_days,         0)
+                        COALESCE(fm.payable_days,         0),
+                        COALESCE(fm.ebitda_ttm_cr,        0),
+                        COALESCE(fm.revenue_ttm_cr,       0),
+                        COALESCE(fm.q_end,               '')
                         FROM fundamental_metrics fm
                         INNER JOIN (
                             SELECT symbol, MAX(date) as md FROM fundamental_metrics
@@ -2115,9 +2125,9 @@ def run_master_pipeline():
                 except (ValueError, TypeError): pass
                 # Extended fields from secondary safe query (0 if DB column missing)
                 # v10.2: tuple now has 13 columns (forensic-engine inputs added)
-                _ext = _fm_ext.get(sym, (0,)*13)
+                _ext = _fm_ext.get(sym, (0,)*16)
                 if len(_ext) < 13:
-                    _ext = tuple(list(_ext) + [0]*(13-len(_ext)))
+                    _ext = tuple(list(_ext) + [0]*(16-len(_ext)))
                 op_cf_v     = float(_ext[0])  if _ext[0]  else 0   # operating cash flow ₹Cr
                 curr_ass_v  = float(_ext[1])  if _ext[1]  else 0   # current assets ₹Cr
                 curr_liab_v = float(_ext[2])  if _ext[2]  else 0   # current liabilities ₹Cr
@@ -2138,6 +2148,8 @@ def run_master_pipeline():
                 # fetcher at line ~606 with zeros, causing Int Coverage / CCC Days / Altman Z to
                 # show '—' for all stocks. Now we only overwrite if the DB value is actually > 0
                 # (which only happens if a future data source populates these columns).
+                def _fvn0(v):
+                    return _fig.num(v) or 0
                 def _pub(key, db_val):
                     if db_val and db_val != 0:
                         stock[key] = db_val
@@ -2155,6 +2167,10 @@ def run_master_pipeline():
                 _pub("inventory_days",       _inv_d)
                 _pub("receivable_days",      _rec_d)
                 _pub("payable_days",         _pay_d)
+                # v17.26: the last 12 months, and the last day of the latest quarter
+                _pub("ebitda_ttm_cr",  _fvn0(_ext[13]))
+                _pub("revenue_ttm_cr", _fvn0(_ext[14]))
+                stock["q_end"] = str(_ext[15] or "") or "—"
                 def _fv(v):
                     try:
                         f = float(v) if v is not None else 0.0
@@ -2166,28 +2182,20 @@ def run_master_pipeline():
                         return float(v) if v is not None else 0.0
                     except (ValueError, TypeError):
                         return 0.0
-                # ── Unit conversion helpers ──────────────────────────────────
-                # yfinance returns fractions for %, debtToEquity as ×100
-                def _pct(v):
-                    """Convert yfinance fraction to % (0.16 → 16.0)"""
-                    f = _fvn(v)
-                    if f == 0: return "—"
-                    return round(f * 100, 2) if abs(f) < 2.0 else round(f, 2)
-                def _ratio(v):
-                    """Convert yfinance debtToEquity (×100) to real ratio"""
-                    f = _fvn(v)
-                    if f == 0: return "—"
-                    return round(f / 100, 3) if abs(f) > 2.0 else round(f, 3)
+                # ── Units (v17.26): stored in percent, D/E in percent of equity.
+                # Converted by analysis/figure_check.py; never guessed from the size
+                # of the number ("below 2 is a fraction" showed a ROE of 1.74 % as 174 %).
+                _pct = _fig.percent
+                _de_now = _fig.debt_to_equity(de, td, cash_v)     # None = not known
 
-                # Profitability — fraction→% conversion (display)
+                # Profitability
                 # When yfinance has no direct data (roe=0), derive from available ratios:
                 # ROE = earnings_yield × PB  (EPS/CMP × CMP/BVPS = EPS/BVPS)
                 _roe_direct = _fvn(roe)
                 _roa_direct = _fvn(roa)
                 _ey_v = _fvn(ey)   # earnings yield %
                 _pb_v = _fvn(pb)   # price/book
-                _de_v = _fvn(de)   # D/E (×100 from yfinance, but already divided)
-                _de_ratio = _de_v / 100 if _de_v > 2.0 else _de_v
+                _de_ratio = _de_now or 0
 
                 if _roe_direct != 0:
                     _roe_display = _pct(roe)
@@ -2203,7 +2211,7 @@ def run_master_pipeline():
                     _roe_display = "—"
                 stock.setdefault("roe", _roe_display)
                 # Store numeric ROE for scoring
-                _roe_num_val = (_roe_direct*100 if 0<_roe_direct<2 else _roe_direct) if _roe_direct != 0 else                                (_ey_v * _pb_v if _ey_v > 0 and _pb_v > 0 else 0)
+                _roe_num_val = _roe_direct if _roe_direct != 0 else                                (_ey_v * _pb_v if _ey_v > 0 and _pb_v > 0 else 0)
                 stock["roe_num"] = round(_roe_num_val, 2)
 
                 if _roa_direct != 0:
@@ -2235,12 +2243,12 @@ def run_master_pipeline():
                     stock.setdefault("roce", _fv(roce))
                 else:
                     # Method 1: if ebitda_margin and P/S available → compute Revenue, then EBIT
-                    _em_v   = _fvn(em)   # ebitda margin fraction
+                    _em_v   = _fvn(em)   # ebitda margin %
                     _ps_v   = _fvn(ps_v) # P/S ratio
                     _mcap_r = _fvn(stock.get("mcap_cr", 0))
                     _pb_r   = _fvn(pb)
                     _td_r   = _fvn(stock.get("total_debt", 0)) if stock.get("total_debt") not in ("—", None) else 0
-                    _em_pct = (_em_v * 100 if 0 < _em_v < 2.0 else _em_v)  # convert fraction→%
+                    _em_pct = _em_v
                     if _em_pct > 0 and _ps_v > 0 and _mcap_r > 0 and _pb_r > 0:
                         _rev_cr   = _mcap_r / _ps_v                     # Revenue ₹Cr
                         _ebit_cr  = _rev_cr * (_em_pct * 0.85) / 100    # EBIT ≈ EBITDA × 0.85
@@ -2258,13 +2266,7 @@ def run_master_pipeline():
                 # ROA > 100 %) on thin-revenue / one-time-gain rows; six
                 # stocks in the previous run had NPM 126–189 %. Clamp the
                 # display string AND the numeric scoring inputs.
-                def _clamp_pct(raw, lo, hi):
-                    """Run raw through _pct, then clamp to [lo, hi]; preserve '—'."""
-                    out = _pct(raw)
-                    if isinstance(out, (int, float)):
-                        if out > hi: return round(hi, 2)
-                        if out < lo: return round(lo, 2)
-                    return out
+                _clamp_pct = _fig.percent
 
                 stock.setdefault("gross_margin",  _clamp_pct(gm,    0,  100))
                 stock.setdefault("ebitda_margin", _clamp_pct(em, -100,  100))
@@ -2275,18 +2277,11 @@ def run_master_pipeline():
                 _gm_raw  = _fvn(gm)
                 _nm_raw  = _fvn(nm)
 
-                def _to_pct(raw):
-                    return raw * 100 if 0 < abs(raw) < 2.0 else raw
-
                 # Same bounds clamp on numeric copies so scoring isn't
                 # blown up by outliers.
-                _roe_pct = _to_pct(_roe_raw)
-                _gm_pct  = _to_pct(_gm_raw)
-                _nm_pct  = _to_pct(_nm_raw)
-
-                stock["roe_num"] = round(max(-100, min(100,  _roe_pct)), 2)
-                stock["gm_num"]  = round(max(   0, min(100,  _gm_pct)),  2)
-                stock["nm_num"]  = round(max(-100, min(100,  _nm_pct)),  2)
+                stock["roe_num"] = round(max(-100, min(100,  _roe_raw)), 2)
+                stock["gm_num"]  = round(max(   0, min(100,  _gm_raw)),  2)
+                stock["nm_num"]  = round(max(-100, min(100,  _nm_raw)),  2)
                 # ── Proxy F-Score (0-9) ──────────────────────────────────────
                 # IMPORTANT: use local tuple variables (roa, fcf, de, cr, gm,
                 # roe, cash_v, rev_yoy_v, pat_yoy_v) — they are unpacked from
@@ -2297,7 +2292,7 @@ def run_master_pipeline():
                 _pf_roa  = _fvn(roa)        # ROA directly from FM tuple
                 _pf_fcf  = _fvn(fcf)        # FCF directly from FM tuple
                 _pf_pat  = _fvn(pat_yoy_v)  # PAT YoY from extended FM cols
-                _pf_de   = _fvn(de) if _fvn(de) > 0 else 99.0   # D/E, default high if missing
+                _pf_de   = 99.0 if _de_now is None else _de_now   # D/E ratio, high if not known
                 _pf_cr   = _fvn(cr)         # Current ratio from FM tuple
                 _pf_gm   = stock["gm_num"]  # Gross margin — set 2 lines above this block
                 _pf_rev  = _fvn(rev_yoy_v)  # Revenue YoY from extended FM cols
@@ -2338,17 +2333,18 @@ def run_master_pipeline():
                 # margin_expansion stored as INTEGER 0/1 in DB; display as YES/NO
                 stock.setdefault("margin_expansion",
                                  "YES" if int(_fvn(mexp_v)) == 1 else "NO")
-                # ── Q3 absolute figures (₹ Crore) ────────────────────────────
-                stock.setdefault("q3_rev",    _fv(q_rev_v))
-                stock.setdefault("q3_pat",    _fv(q_pat_v))
-                stock.setdefault("q3_ebitda", _fv(q_ebitda_v))
+                # ── Latest quarter (₹ Crore) ─────────────────────────────────
+                stock.setdefault("q_rev",    _fv(q_rev_v))
+                stock.setdefault("q_pat",    _fv(q_pat_v))
+                stock.setdefault("q_ebitda", _fv(q_ebitda_v))
                 # ── EBITDA CAGR 1Y (not in old rc1..pc3 vars) ────────────────
                 stock.setdefault("ebitda_cagr_1y", _fv(ebitda_c1_v))
                 # Financial Health — with unit fixes
-                stock.setdefault("debt_equity",  _ratio(de))  # yfinance ×100 → ratio
-                # Numeric D/E for scoring (never "—")
-                _de_raw = _fvn(de)
-                stock["de_ratio_num"] = round(_de_raw / 100, 3) if abs(_de_raw) > 2.0 else round(_de_raw, 3)
+                # D/E as a ratio. Not known → "—" and no de_ratio_num, which every
+                # score reads as neutral (it used to count as "no debt": Storm +2).
+                stock["debt_equity"] = "—" if _de_now is None else _de_now
+                if _de_now is not None:
+                    stock["de_ratio_num"] = _de_now
                 stock["cr_num"]       = round(_fvn(cr), 3)      # current ratio numeric
                 stock["pe_num"]       = round(_fvn(pe), 2)      # PE numeric
                 # Current Ratio: direct assignment so it always gets best value
@@ -2375,8 +2371,7 @@ def run_master_pipeline():
                 # Total Debt: direct assignment (not setdefault) so it always overwrites
                 # even if a previous 0 was set from BS engine or prior iteration
                 _td_val  = _fvn(td)
-                _de_raw2 = _fvn(de)
-                _de_r2   = _de_raw2 / 100 if _de_raw2 > 2.0 else _de_raw2
+                _de_r2   = _de_now or 0
                 _pb_v2   = _fvn(pb)
                 _mcap_v2 = _fvn(stock.get("mcap_cr", 0))
                 if _td_val > 0:
@@ -2394,7 +2389,7 @@ def run_master_pipeline():
                 _mcap_for_fcf = _fvn(stock.get("mcap_cr", 0))
                 _ps_for_fcf   = _fvn(ps_v)
                 _em_for_fcf   = _fvn(em)
-                _em_pct_fcf   = _em_for_fcf * 100 if 0 < _em_for_fcf < 2 else _em_for_fcf
+                _em_pct_fcf   = _em_for_fcf
 
                 if _fcf_direct != 0:
                     stock["fcf"]  = round(_fcf_direct, 2)
@@ -2480,8 +2475,7 @@ def run_master_pipeline():
                 _opcf_raw = _fvn(op_cf_v)
                 _mcap_v   = _fvn(stock.get("mcap_cr", 0))
                 _ps_pcf   = _fvn(ps_v)
-                _em_pcf   = _fvn(em)                        # EBITDA margin (fraction)
-                _em_pct_pcf = _em_pcf*100 if 0<_em_pcf<2 else _em_pcf
+                _em_pct_pcf = _fvn(em)                      # EBITDA margin %
                 # Tier 1: FCF yield (most precise)
                 if _fy_pcf > 0:
                     stock.setdefault("p_cf", round(100.0 / _fy_pcf, 1))
@@ -2692,6 +2686,17 @@ def run_master_pipeline():
                 stock["dii_pct"] = "—"
 
         # ─────────────────────────────────────────────────────────────────────
+        # SECTION 5A.4c: SELF-CHECK OF THE FIGURES (v17.26)
+        # A figure that contradicts the stock's own other figures becomes "—"
+        # here, before anything scores it (analysis/figure_check.py).
+        # ─────────────────────────────────────────────────────────────────────
+        _fig_result = _fig.check_all(final_100_list)
+        print(f"🔎 [Section 5A.4c] Figures checked against each other: "
+              f"{_fig_result['ok']} of {_fig_result['stocks']} stocks OK")
+        for _fs_sym, _fs_bad in _fig_result["flags"].items():
+            print(f"   ⚠️  {_fs_sym}: {', '.join(_fs_bad)} left out")
+
+        # ─────────────────────────────────────────────────────────────────────
         # SECTION 5A.5: FORENSICS RE-RUN (v10.2)
         # After Section 5 enrichment, stock dicts now carry the forensic
         # inputs (ebit_cr, int_expense_cr, total_assets_cr, etc.) pulled from
@@ -2828,7 +2833,7 @@ def run_master_pipeline():
                 _s2_f  = _sf(stock.get("stage2_score", 0), 0)
                 _pe_f  = stock.get("pe_num",  _sf(stock.get("pe",  0), 0))
                 _roe_f = stock.get("roe_num", _sf(stock.get("roe", 0), 0))
-                _de_f  = stock.get("de_ratio_num", _sf(stock.get("debt_equity", 99), 99))
+                _de_f  = stock.get("de_ratio_num", _sf(stock.get("debt_equity", 0), 0))   # 0 = not known → neutral
                 _cr_f  = stock.get("cr_num",  _sf(stock.get("current_ratio", 0), 0))
                 _gm_f  = stock.get("gm_num",  _sf(stock.get("gross_margin", 0), 0))
                 _nm_f  = stock.get("nm_num",  _sf(stock.get("npm", 0), 0))
@@ -3211,7 +3216,8 @@ def run_master_pipeline():
             # First pass (L465) had no FM data → always HEALTHY
             # Re-run now that debt_equity, CR, FCF, total_debt, cash are populated
             try:
-                _de_re   = float(str(stock.get("debt_equity",  stock.get("de_ratio_num", 0)) or 0))
+                # v17.26: "—" used to raise here, so the re-check was skipped
+                _de_re   = _fig.num(stock.get("debt_equity")) or 0
                 _cr_re   = float(str(stock.get("current_ratio", 0) or 0).replace("—","0") or 0)
                 _fcf_re  = float(str(stock.get("fcf",  0) or 0).replace("—","0") or 0)
                 _td_re   = float(str(stock.get("total_debt", 0) or 0).replace("—","0") or 0)
@@ -3380,7 +3386,7 @@ def run_master_pipeline():
             # ── Risk Level: computed AFTER BS status and de_ratio_num are set ───
             _cap_tr    = str(stock.get("cap_category", "")).upper()
             _beta_tr   = _sf(stock.get("beta", 1.0), 1.0)
-            _de_tr     = _sf(stock.get("de_ratio_num", stock.get("debt_equity", 0)), 0)
+            _de_tr     = _sf(stock.get("de_ratio_num", stock.get("debt_equity", 1.0)), 1.0)   # not known → never "low debt"
             _bs_tr     = str(stock.get("bs_status", "HEALTHY"))
             _pledge_tr = _sf(stock.get("pledge_pct", 0), 0)
             _is_large  = "LARGE" in _cap_tr
