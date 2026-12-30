@@ -87,7 +87,7 @@
 <body>
 <div class="wrap">
 <h1>NSE/BSE Stock Analyser — Pipeline Reference</h1>
-<div class="meta">v17.25.1 · 29 December 2026 · Code-verified reference for the whole daily pipeline: gate and data in, screening and scoring, Gold gate and trade plan, outcome tracking, AI / news / NSE snapshot, outputs and operations. Funnel counts are from production logs. Release history: readme.md and CLAUDE.md.</div>
+<div class="meta">v17.26 · 30 December 2026 · Code-verified reference for the whole daily pipeline: gate and data in, screening and scoring, Gold gate and trade plan, outcome tracking, AI / news / NSE snapshot, outputs and operations. Funnel counts are from production logs. Release history: readme.md and CLAUDE.md.</div>
 <div class="toc">
   <h3>Contents</h3>
   <ol start="0">
@@ -1189,14 +1189,15 @@
 <div id="i0" class="panel active">
 <table class="tbl" aria-label="Workbook sheets">
 <thead><tr><th>#</th><th>Sheet</th><th>Contents</th></tr></thead><tbody>
-<tr><td>1</td><td>📊 Full Dashboard</td><td>Top 100 × 126 columns in 18 bands. Row 2: header-colour legend and <em>Pledge/Promoter data as of … IST (Nd old)</em>. Red header = no free source and &lt; 30 % populated.</td></tr>
+<tr><td>1</td><td>📊 Full Dashboard</td><td>Top 100 × 128 columns in 18 bands (v17.26: Results Up To, Data Check). Row 2: results of earlier BUY ratings, self-check, header-colour legend and <em>Pledge/Promoter data as of … IST (Nd old)</em>. Red header = no free source and &lt; 30 % populated.</td></tr>
 <tr><td>2</td><td>⭐ Gold – Early Movers</td><td>41 columns incl. the AI Analysis Summary; row 2 lists the 16 criteria and any bearish-regime notice; one line below the picks names the stocks left out only for the DEEP VALUE label (v17.24) or the 40 % limit (v17.25); resilience strip below.</td></tr>
 <tr><td>3</td><td>📊 Trade Summary</td><td>Entry range · SL · Target · R:R · horizon · risk for Gold picks — one value per header (v17.21).</td></tr>
 <tr><td>4</td><td>🔔 Alert Log</td><td>Score vs the previous trading date (also on a same-day re-run, v17.21): ⬇ SCORE DEGRADED only on a real ≥ 3-point drop; ⚠ LOW SCORE for weak-but-stable; action label per row.</td></tr>
 <tr><td>5</td><td>📱 Delivery Preview</td><td>WhatsApp / email text; count and top pick from recommended picks only (v17.22); the subject line is the one actually sent, built by <code>email_service.report_subject()</code> (v17.22.4).</td></tr>
 <tr><td>6</td><td>🎯 Performance</td><td>12 sections — see Part 6.</td></tr>
-<tr><td>7</td><td>📖 Glossary</td><td>202 definitions.</td></tr>
-<tr><td>8</td><td>📖 Tooltip Reference</td><td>All 214 header tooltips (the same text appears on hover with an ⓘ cue).</td></tr>
+<tr><td>7</td><td>🔍 Rating Check</td><td>Every earlier rating 20 trading days later, against all rated stocks and the Nifty 50 (v17.26).</td></tr>
+<tr><td>8</td><td>📖 Glossary</td><td>207 definitions.</td></tr>
+<tr><td>9</td><td>📖 Tooltip Reference</td><td>All 226 header tooltips (the same text appears on hover with an ⓘ cue).</td></tr>
 </tbody></table>
 <table class="tbl" aria-label="Full Dashboard bands"><thead><tr><th>Full Dashboard band</th><th>Columns</th></tr></thead>
 <tbody><tr><td>IDENTITY</td><td class='num'>7</td></tr><tr><td>SCORES</td><td class='num'>5</td></tr><tr><td>PRICE &amp; MARKET</td><td class='num'>7</td></tr><tr><td>WEEKLY CHANGE %</td><td class='num'>4</td></tr><tr><td>FAIR VALUE</td><td class='num'>12</td></tr><tr><td>VALUATION</td><td class='num'>7</td></tr><tr><td>PROFITABILITY</td><td class='num'>10</td></tr><tr><td>GROWTH</td><td class='num'>10</td></tr><tr><td>FIN HEALTH</td><td class='num'>10</td></tr><tr><td>CAP ALLOC</td><td class='num'>3</td></tr><tr><td>SHAREHOLDING</td><td class='num'>9</td></tr><tr><td>QUALITY SCORES</td><td class='num'>4</td></tr><tr><td>PIPELINE / OB</td><td class='num'>5</td></tr><tr><td>EARLY DETECTION</td><td class='num'>3</td></tr><tr><td>TECHNICAL</td><td class='num'>14</td></tr><tr><td>BALANCE SHEET</td><td class='num'>2</td></tr><tr><td>TRADE PLAN</td><td class='num'>7</td></tr><tr><td>NEWS &amp; RISK</td><td class='num'>7</td></tr><tr><th>Total</th><th class='num'>126</th></tr></tbody></table>
@@ -1281,8 +1282,8 @@
 <tr><td>Rule tests · rehearsal</td><td><code>backtest/rule_study.py</code> · <code>backtest/rehearsal_check.py</code> (v17.25)</td></tr>
 <tr><td>ETF test · ownership changes</td><td><code>ingestion/instrument_type.py</code> · <code>analysis/ownership_change.py</code> (v17.24)</td></tr>
 <tr><td>AI notes</td><td><code>ai/ai_analyst.py::get_ai_analysis</code> → <code>_generate_ai_analysis</code> · <code>_load_card_system_prompt</code></td></tr>
-<tr><td>Workbook · tooltips</td><td><code>reporting/excel_generator.py</code> (8 sheets) · <code>reporting/tooltip_formatter.py::TIPS</code></td></tr>
-<tr><td>Regression suite</td><td><code>test_v13_v14_consolidated.py</code> — 127 guards, all green on Linux and in the Windows-like run (v17.25.1)</td></tr>
+<tr><td>Workbook · tooltips</td><td><code>reporting/excel_generator.py</code> (9 sheets) · <code>reporting/tooltip_formatter.py::TIPS</code></td></tr>
+<tr><td>Regression suite</td><td><code>test_v13_v14_consolidated.py</code> — 134 guards, all green on Linux and in the Windows-like run (v17.26)</td></tr>
 </tbody></table>
 
 <h3>Key constants &amp; thresholds</h3>

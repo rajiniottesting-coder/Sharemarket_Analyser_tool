@@ -1070,11 +1070,12 @@ MANDATORY COLUMN GROUPS (left → right):
     EBITDA Margin % | Net Profit Margin %
     NPM Q1 % | NPM Q2 % | NPM Q3 % | Margin Expansion
 
-  GROUP 8  — GROWTH METRICS (10 cols)
+  GROUP 8  — GROWTH METRICS (11 cols)
     Rev CAGR 1Y % | Rev CAGR 3Y % | PAT CAGR 1Y %
     PAT CAGR 3Y % | EBITDA CAGR 1Y %
     Rev YoY % | PAT YoY %
-    Q3 Revenue (₹Cr) | Q3 PAT (₹Cr) | Q3 EBITDA (₹Cr)
+    Latest Qtr Revenue (₹Cr) | Latest Qtr PAT (₹Cr) | Latest Qtr EBITDA (₹Cr)
+    Results Up To
 
   GROUP 9  — FINANCIAL HEALTH (10 cols)
     D/E Ratio | ND/EBITDA | Interest Coverage

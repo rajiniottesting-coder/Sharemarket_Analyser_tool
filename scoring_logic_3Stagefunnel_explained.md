@@ -369,7 +369,7 @@ final_score = base_score + mos_adj + spike_bonus + early_bonus − risk_penalty
 
 | Factor | Formula | Bonus | Penalty |
 |---|---|---|---|
-| **Altman Z** | Composite bankruptcy predictor (5 ratios) | **+3** if ≥ 3.0 (safe zone) | **−5** if < 1.8 (distress zone) |
+| **Altman Z** | Composite bankruptcy predictor (5 ratios, a full year of sales); not for banks, lenders, insurers (v17.26) | **+3** if ≥ 3.0 (safe zone) | **−5** if < 1.8 (distress zone) |
 | **Earn Quality** | CFO / PAT categorical bucket (v10.8) | **+2** if HIGH (CFO/PAT ≥ 0.8) | **−3** if LOW (CFO/PAT < 0.5) |
 | **ND / EBITDA** | (Total Debt − Cash) / annual EBITDA | **+1** if < 1.0 (strong solvency) | **−2** if > 5.0 (high leverage) |
 | **Int Coverage** | EBIT / Interest Expense | **+2** if > 5× (comfortable) | **−3** if < 1.5× (distress) |
@@ -802,7 +802,7 @@ Every piece of the logic above is documented in multiple user-facing layers:
 1. **Score /100 cell tooltip** — complete forensic threshold table inline
 2. **Verdict cell tooltip** — notes the forensic gate + references Score tooltip
 3. **SCORES group-header tooltip** (merged cell at row 3) — mentions forensic adj
-4. **Tooltip Reference sheet** (8th Excel tab) — auto-built from TIPS dict
+4. **Tooltip Reference sheet** (last Excel tab) — auto-built from TIPS dict
 5. **Glossary sheet** — entries for Support/Resist 1/2 explain 20d vs 52w
 6. **CLAUDE.md Section 6** (AI context file) — full v10.9 + v10.13 specification
 7. **CLAUDE.md Section 14** — all forensic constants + Stage 3 constants (`FORENSIC_ALTMAN_Z_SAFE`, `O5_DAYS_SINCE_MIN`, etc.)
@@ -821,3 +821,5 @@ A user hovering over the **Score /100** or **Verdict** column headers sees exact
 ---
 
 **Document version (October 2026):** funnel and scoring sections re-verified against the code at v17.19 — unchanged since v16.4. Stage counts updated from production logs. LLM, Gold-filter, trade-plan and outcome-tracking changes since v12.6.1 are summarised in the current-state note at the top.
+
+**v17.26 (December 2026):** weights and thresholds unchanged; the inputs were corrected (units of D/E, ROE and margins, latest quarter, yearly sales, dividend yield). A figure that contradicts the stock's other figures is left out and not scored; an unknown D/E scores nothing, a real 0 scores as "no debt".
