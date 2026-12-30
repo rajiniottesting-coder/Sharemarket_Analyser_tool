@@ -431,7 +431,7 @@ def initialize_v7_tables(conn):
     # falling Nifty, so they stay in view. It is NOT a queue and NOT a
     # shortcut:
     #   · nothing here is ever auto-added to gold_recommendations
-    #   · a listed stock enters Gold ONLY by independently passing all 16
+    #   · a listed stock enters Gold ONLY by independently passing all 15
     #     gates on a future run, exactly like any other stock
     #   · it writes to gold_resilience_watch ONLY — never to
     #     gold_recommendations or gold_outcomes

@@ -3,7 +3,7 @@ analysis/deep_value_probation.py — DEEP VALUE picks: on probation (v17.22),
 left out of Gold and tracked as a comparison group (v17.24)
 
 SINCE v17.24 (owner decision, 28-Dec-2026)
-Plain DEEP VALUE is the 16th Gold gate: a stock with that label is not a Gold
+Plain DEEP VALUE is the last Gold gate: a stock with that label is not a Gold
 pick. A stock that passes the other 15 gates is still logged and tracked with
 the same levels, as gold_recommendations.track_group = 'CONTROL'
 (database/track_group.py), so the forward test below goes on and shows whether

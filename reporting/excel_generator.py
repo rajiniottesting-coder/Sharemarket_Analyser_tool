@@ -1011,7 +1011,9 @@ GLOSSARY_DATA = [
     ("SCORES","Storm /10",
      "Storm Score 0–10: defensive quality in volatile markets. "
      "Rewards low beta, low D/E, positive FCF, high promoter holding, "
-     "low pledge and strong cash cover. Higher = safer defensive pick.","All sheets"),
+     "low pledge and strong cash cover. A description, not a buy signal: on 20 past "
+     "report days stocks with 5 or more did no better than the others, so it is no "
+     "longer a Gold condition (v17.26).","All sheets"),
     ("TRADE PLAN","Time Horizon",
      "How long the system claims to hold this pick. "
      "SHORT TERM = 2–4 weeks (spike-driven entry) | "
@@ -1069,20 +1071,20 @@ GLOSSARY_DATA = [
     # the duplicate column itself (MoS % is the single source of truth).
     # Documents why the Gold sheet only shows a small number of stocks per day.
     # Any user looking at the Gold sheet with few or zero stocks can reference
-    # this to understand the strict filter (regime gate + 16 conditions).
+    # this to understand the strict filter (regime gate + 15 conditions).
     ("GOLD FILTER","Gold-Tier Definition",
      "Market-regime gate first: no Gold picks on days the Nifty is more than "
-     "2% below its 20-day SMA. Then a stock qualifies only if ALL 16 "
+     "2% below its 20-day SMA. Then a stock qualifies only if ALL 15 "
      "conditions are met: (1) Verdict = BUY (not WATCHLIST), (2) Composite "
-     "Score ≥ 70, (3) Margin of Safety between 15% and 40%, (4) Storm Score "
-     "≥ 5 (defensively sound), (5) RSI ≤ 70 (not overbought), (6) BS Health "
-     "Flag ≠ ALERT, (7) Pledge % ≤ 10, (8) not spike-suppressed, "
-     "(9) Altman Z ≥ 1.8 or missing (not in distress zone), "
-     "(10) Earn Quality ≠ LOW (no accounting concern), "
-     "(11) Int Coverage ≥ 1.5× or missing (can service interest), "
-     "(12) ROE ≥ 10% or missing, (13) PEG ≤ 8 or missing/≤0, "
-     "(14) 3-day price momentum ≥ 0, (15) sector cycle OK (weak sectors need a positive 4-week move), "
-     "(16) Quick Pick label is not plain DEEP VALUE (MoS > 25% without an early-entry signal). "
+     "Score ≥ 70, (3) Margin of Safety between 15% and 40%, "
+     "(4) RSI ≤ 70 (not overbought), (5) BS Health "
+     "Flag ≠ ALERT, (6) Pledge % ≤ 10, (7) not spike-suppressed, "
+     "(8) Altman Z ≥ 1.8 or missing (not in distress zone), "
+     "(9) Earn Quality ≠ LOW (no accounting concern), "
+     "(10) Int Coverage ≥ 1.5× or missing (can service interest), "
+     "(11) ROE ≥ 10% or missing, (12) PEG ≤ 8 or missing/≤0, "
+     "(13) 3-day price momentum ≥ 0, (14) sector cycle OK (weak sectors need a positive 4-week move), "
+     "(15) Quick Pick label is not plain DEEP VALUE (MoS > 25% without an early-entry signal). "
      "Some days show 0 stocks; others several. This is by design — the "
      "filter reflects market reality, not a fixed daily quota.","Gold Sheet"),
     ("GOLD FILTER","Why so few Gold stocks?",
@@ -1915,7 +1917,7 @@ class ExcelGeneratorV6:
         ae, au, asp = _avg("early_entry_score"), _avg("upside"), _avg("spike_count")
         # R1
         ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=N)
-        c=ws.cell(1,1,f"⭐  NSE / BSE  —  GOLD CATEGORY  ·  STOCKS THAT PASS ALL 16 CONDITIONS  ·  {self.dlbl}  ·  {_NOTICE}")
+        c=ws.cell(1,1,f"⭐  NSE / BSE  —  GOLD CATEGORY  ·  STOCKS THAT PASS ALL 15 CONDITIONS  ·  {self.dlbl}  ·  {_NOTICE}")
         c.fill=_f("B45309"); c.font=_ft(True,WHITE,13); c.alignment=_al()
         ws.row_dimensions[1].height=30
         # R2
@@ -1923,7 +1925,7 @@ class ExcelGeneratorV6:
         # v10.11: criteria text expanded from 8 → 11 conditions to match the
         # _get_gold() filter. New gates: Altman Z≥1.8 | EQ≠LOW | IntCov≥1.5×.
         regime_note = "" if self.market_regime != "BEARISH" else " · ⚠ BEARISH REGIME — Gold suppressed today"
-        c2=ws.cell(2,1,f"Gold-Tier Criteria (ALL 16 must pass): BUY verdict · Score≥70 · 15%≤MoS≤{GOLD_MOS_MAX}% · Storm≥5 · RSI≤70 · BS not ALERT · Pledge≤10% · not spike-suppressed · Altman Z≥1.8 · EQ≠LOW · Int Coverage≥1.5× · ROE≥10% · PEG≤8 · 3d-ROC≥0 · Sector-cycle OK · not plain DEEP VALUE  ·  {gc} stocks qualify{regime_note}")
+        c2=ws.cell(2,1,f"Gold-Tier Criteria (ALL 15 must pass): BUY verdict · Score≥70 · 15%≤MoS≤{GOLD_MOS_MAX}% · RSI≤70 · BS not ALERT · Pledge≤10% · not spike-suppressed · Altman Z≥1.8 · EQ≠LOW · Int Coverage≥1.5× · ROE≥10% · PEG≤8 · 3d-ROC≥0 · Sector-cycle OK · not plain DEEP VALUE  ·  {gc} stocks qualify{regime_note}")
         c2.fill=_f("FEF3C7"); c2.font=_ft(False,"92400E",8,True); c2.alignment=_al("left","center")
         ws.row_dimensions[2].height=14
         # R3 summary strip
@@ -2046,7 +2048,7 @@ class ExcelGeneratorV6:
         # Stocks that outperformed a FALLING Nifty — surfaced so they are not
         # lost during a bearish stretch. REFERENCE ONLY: nothing here is a
         # tracked position, and a listed stock enters Gold only by passing all
-        # 16 gates on its own on a future run. Reads gold_resilience_watch,
+        # 15 gates on its own on a future run. Reads gold_resilience_watch,
         # which the funnel refreshes each run. Graceful: an empty/absent table
         # renders nothing and the Gold sheet looks exactly as before v17.5.
         try:
@@ -2144,7 +2146,7 @@ class ExcelGeneratorV6:
             c = ws.cell(_rw_row,1,
                 "  Rel Strength = Stock 3d% − Nifty 3d%. Positive = outperforming a falling market. "
                 "Streak = qualifying bearish days in the last 5 seen — persistence is the signal, one day is noise. "
-                "Reference only: nothing here is logged or queued. A listed stock enters Gold only by passing all 16 "
+                "Reference only: nothing here is logged or queued. A listed stock enters Gold only by passing all 15 "
                 "gates on its own. Each row auto-expires 30 days after its last qualifying day.")
             c.fill=_f("FAEEDA"); c.font=_ft(False,"412402",9,True); c.alignment=_al("left","center",True)
             ws.row_dimensions[_rw_row].height=30
@@ -3628,7 +3630,7 @@ class ExcelGeneratorV6:
             c=ws.cell(ri,5,where); c.fill=_f(bg); c.font=_ft(False,NAVY,9); c.alignment=_al("center","top")
 
     def _gold_gates(self, mos_max=GOLD_MOS_MAX):
-        """The 16 Gold gates, in filter order: a list of (key, label, mask).
+        """The 15 Gold gates, in filter order: a list of (key, label, mask).
 
         v17.20: single source of truth for the Gold filter. _get_gold() ANDs
         these masks; gold_funnel_summary() uses the same masks to explain an
@@ -3636,25 +3638,25 @@ class ExcelGeneratorV6:
         v17.19.1 — only moved here so the filter and its explanation can never
         disagree.
 
-        All 16 conditions must be true:
+        All 15 conditions must be true (v17.26: Storm Score >= 5 left, it kept out
+        stocks that did no worse, see backtest/rating_study.py):
 
          1. Verdict = BUY                 — system-confident, not WATCHLIST
          2. Score >= 70                   — uniform Gold bar, not cap-adjusted
          3. 15 <= MoS <= 40               — v17.25 (was 100): a bigger "discount"
                                             did worse; see GOLD_MOS_MAX
-         4. Storm Score >= 5              — defensively sound
-         5. RSI <= 70                     — not already overbought
-         6. BS Health Flag != ALERT       — no balance-sheet red flags
-         7. Pledge % <= 10                — Gold = clean, not just "not awful"
-         8. spike_suppressed == False     — Altman/Beneish/pledge all clear
-         9. Altman Z >= 1.8 OR "—"         — not in distress zone
-        10. Earn Quality != "LOW"         — no accounting concern
-        11. Int Coverage >= 1.5 OR "—"    — can service interest
-        12. ROE >= 10% OR "—"             — quality floor on return on capital
-        13. PEG <= 8 OR "—" OR negative   — quality floor on valuation/growth
-        14. 3-day ROC >= 0               — v17.0 Fix 2: momentum confirmation
-        15. Sector-cycle gate             — v17.0 Fix 3: bearish sectors suppressed
-        16. not plain DEEP VALUE          — v17.24: MoS > 25 % with no early-entry
+         4. RSI <= 70                     — not already overbought
+         5. BS Health Flag != ALERT       — no balance-sheet red flags
+         6. Pledge % <= 10                — Gold = clean, not just "not awful"
+         7. spike_suppressed == False     — Altman/Beneish/pledge all clear
+         8. Altman Z >= 1.8 OR "—"         — not in distress zone
+         9. Earn Quality != "LOW"         — no accounting concern
+        10. Int Coverage >= 1.5 OR "—"    — can service interest
+        11. ROE >= 10% OR "—"             — quality floor on return on capital
+        12. PEG <= 8 OR "—" OR negative   — quality floor on valuation/growth
+        13. 3-day ROC >= 0               — v17.0 Fix 2: momentum confirmation
+        14. Sector-cycle gate             — v17.0 Fix 3: bearish sectors suppressed
+        15. not plain DEEP VALUE          — v17.24: MoS > 25 % with no early-entry
                                             signal; must stay LAST (_gold_control)
 
         Fields populated as "—" (missing data) PASS each respective gate so
@@ -3663,7 +3665,6 @@ class ExcelGeneratorV6:
         """
         _mos = self.df["mos_pct"]
         _rsi = self.df.get("rsi", pd.Series([50]*len(self.df)))
-        _storm = self.df.get("storm_score", pd.Series([0]*len(self.df)))
         _pledge = pd.to_numeric(self.df.get("pledge_pct",
                                             pd.Series([0]*len(self.df))),
                                 errors="coerce").fillna(0)
@@ -3789,7 +3790,6 @@ class ExcelGeneratorV6:
             ("buy",    "Verdict = BUY",           self.df["verdict"] == "BUY"),
             ("score",  "Score ≥ 70",              self.df["composite_score"] >= 70),
             ("mos",    f"MoS 15–{mos_max}%",       (_mos >= 15) & (_mos <= mos_max)),
-            ("storm",  "Storm ≥ 5",               _storm >= 5),
             ("rsi",    "RSI ≤ 70",                pd.to_numeric(_rsi, errors="coerce").fillna(50) <= 70),
             ("bs",     "BS Health not ALERT",     ~_bs.str.contains("ALERT", na=False)),
             ("pledge", "Pledge ≤ 10%",            _pledge <= 10),
@@ -3836,7 +3836,7 @@ class ExcelGeneratorV6:
             if self.market_regime == "BEARISH":
                 return pd.DataFrame()
 
-            # Strict Gold-tier filter — all 16 gates in _gold_gates() must pass.
+            # Strict Gold-tier filter — all 15 gates in _gold_gates() must pass.
             mask = pd.Series(True, index=self.df.index)
             for _key, _label, _gate in self._gold_gates():
                 mask = mask & _gate
@@ -3898,7 +3898,6 @@ class ExcelGeneratorV6:
         if key == "buy":    return f"verdict {row.get('verdict', '—')}"
         if key == "score":  return f"score {_f('composite_score', '.1f')}"
         if key == "mos":    return f"MoS {_f('mos_pct', '+.1f')}%"
-        if key == "storm":  return f"storm {_f('storm_score', 'g')}"
         if key == "rsi":    return f"RSI {_f('rsi', '.1f')}"
         if key == "bs":     return "BS ALERT"
         if key == "pledge": return f"pledge {_f('pledge_pct', '.1f')}%"
@@ -3968,7 +3967,7 @@ class ExcelGeneratorV6:
         s = self.gold_funnel_summary()
         if s["n"] == 0 or s["gold"] > 0:
             return []
-        lines = ["No stock passes all 16 conditions today. That is normal: the conditions are strict, "
+        lines = ["No stock passes all 15 conditions today. That is normal: the conditions are strict, "
                  "and most days have no pick."]
         if s["regime"] == "BEARISH":
             lines.append("The market itself is the reason: the Nifty 50 is more than 2% below its 20-day average, "
