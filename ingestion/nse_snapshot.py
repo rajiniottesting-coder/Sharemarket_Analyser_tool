@@ -115,7 +115,11 @@ def apply_snapshot(stocks: list, snap: dict) -> dict:
                 out["pledge"] += 1
             rec = share.get(sym)
             if rec:
-                if not _blank(rec.get("promoter_pct")) and not filing_too_old(rec):
+                # v17.26: 0 with a filing date is a filed 0 (ITC, HDFC Bank and L&T
+                # have no promoter), not a missing value.
+                _filed = not _blank(rec.get("promoter_pct")) or (
+                    rec.get("promoter_pct") is not None and rec.get("as_on"))
+                if _filed and not filing_too_old(rec):
                     st["promoter_pct"] = float(rec["promoter_pct"])
                     st["promoter_pct_source"] = "NSE filing"
                     out["promoter"] += 1

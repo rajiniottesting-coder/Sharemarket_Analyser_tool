@@ -9,8 +9,9 @@ v10.4 key change (vs v10.3):
   ON DEMAND for a single symbol, returning a dict of the 10 forensic inputs
   the calculation needs (ebit_cr, int_expense_cr, capex_cr, total_assets_cr,
   total_liab_cr, retained_earnings_cr, working_cap_cr, inventory_days,
-  receivable_days, payable_days, plus total_debt_cr, cash_cr, q_ebitda_cr,
-  q_rev_cr, q_pat_cr, operating_cf_cr as fallbacks).
+  receivable_days, payable_days, plus total_debt_cr, cash_cr, ebitda_cr,
+  revenue_cr, net_income_annual, operating_cf_cr; the quarterly q_* figures
+  come from the DB and are only a last resort).
 - This removes the dependency on backfill_history.py's 4th pass being run
   first. master_funnel can call this inline for the top-100 stocks.
 - Robust keyword matching: tries multiple row-name variants that yfinance
@@ -26,6 +27,8 @@ v10.3 changes (preserved):
 - Accepts both yfinance-style ('total_debt', 'cash', 'ebitda') and our
   DB-canonical ('total_debt_cr', 'cash_cr', 'q_ebitda_cr') key names.
 """
+
+from analysis.figure_check import is_financial
 
 
 def _num(row, *keys, default=0.0):
@@ -59,7 +62,7 @@ class ForensicsEngine:
             ebit_cr, int_expense_cr, capex_cr
             inventory_days, receivable_days, payable_days
             total_debt_cr, cash_cr (fallback if .info didn't provide)
-            operating_cf_cr, q_ebitda_cr, q_rev_cr, q_pat_cr
+            operating_cf_cr, ebitda_cr, revenue_cr, net_income_annual (one year)
 
         Returns {} if the symbol can't be fetched.
         Never raises — swallows all Yahoo errors.
@@ -258,30 +261,25 @@ class ForensicsEngine:
                 intx = abs(_val_cr(inc, int_row))
                 if intx > 0: out["int_expense_cr"] = intx
 
-                # Revenue, EBITDA, Net Income in ₹Cr (quarterly latest proxy)
+                # Revenue, EBITDA, net income of the last financial YEAR in ₹Cr.
+                # v17.26: until then stored under the quarterly names (q_*), so a
+                # year could be multiplied by 4 and a quarter read as a year.
                 rev_row = _find_row(inc.index, ["total", "revenue"]) or \
                           _find_row(inc.index, ["revenue"])
                 rev = _val_cr(inc, rev_row)
-                if rev > 0: out["q_rev_cr"] = rev
+                if rev > 0: out["revenue_cr"] = rev
 
                 ebitda_row = _find_row(inc.index, ["ebitda"],
                                        excludes=["normalized", "adjusted"]) or \
                              _find_row(inc.index, ["ebitda"])
                 ebitda = _val_cr(inc, ebitda_row)
-                if ebitda > 0: out["q_ebitda_cr"] = ebitda
+                if ebitda > 0: out["ebitda_cr"] = ebitda
 
                 ni_row = _find_row(inc.index, ["net", "income"],
                                    excludes=["non controlling", "minority"]) or \
                          _find_row(inc.index, ["netincome"])
                 ni = _val_cr(inc, ni_row)
                 if ni != 0:
-                    out["q_pat_cr"] = ni
-                    # v12.9: also expose under canonical "annual NI" key for
-                    # Earn Quality calculation. yfinance's income_stmt is
-                    # annual (vs quarterly_income_stmt which is per-quarter).
-                    # The legacy "q_pat_cr" key name is misleading but
-                    # preserved for backwards compatibility with downstream
-                    # consumers that already read it.
                     out["net_income_annual"] = ni
 
             # ── BENEISH M-SCORE INPUTS (v12.9) ───────────────────────────
@@ -398,6 +396,13 @@ class ForensicsEngine:
     # CORE CALCULATIONS (v10.3, unchanged)
     # ──────────────────────────────────────────────────────────────────────
     @staticmethod
+    def annual_sales(data):
+        """Sales of one year in ₹Cr: financial year, last 12 months, or the
+        latest quarter x 4 when nothing else is known."""
+        return (_num(data, 'sales', 'revenue', 'revenue_cr', 'total_revenue', 'revenue_ttm_cr')
+                or _num(data, 'q_rev_cr') * 4)
+
+    @staticmethod
     def calculate_altman_z(data):
         """Altman Z-Score (5-variable). 0.0 = insufficient data.
 
@@ -417,7 +422,10 @@ class ForensicsEngine:
             x2 = _num(data, 'retained_earnings', 'retained_earnings_cr') / ta
             x3 = _num(data, 'ebit', 'ebit_cr') / ta
             x4 = _num(data, 'mcap', 'mcap_cr') / tl
-            x5 = _num(data, 'sales', 'revenue', 'q_rev_cr', 'total_revenue') / ta
+            # v17.26: a full year of sales. It read one quarter, which cost a
+            # company that sells its assets once a year 0.75 points of Z and put
+            # refiners and traders in the distress zone.
+            x5 = ForensicsEngine.annual_sales(data) / ta
             z = 1.2 * x1 + 1.4 * x2 + 3.3 * x3 + 0.6 * x4 + 1.0 * x5
             # v12.5: clamp to [0, 10] — preserves negative-Z distress
             # signals (returned 0 when ta or tl <= 0 above) and caps the
@@ -539,7 +547,7 @@ class ForensicsEngine:
 
                 # TATA: Total Accruals to Total Assets
                 # Use Income from Continuing Operations if available, else net_income
-                ico_t = _num(data, 'beneish_icop_t', 'q_pat_cr', 'net_income')
+                ico_t = _num(data, 'beneish_icop_t', 'net_income_annual', 'net_income')
                 cfo_t = _num(data, 'beneish_cfo_t', 'operating_cf_cr', 'cfo')
                 tata = (ico_t - cfo_t) / ta_t if ta_t > 0 else 0
 
@@ -567,7 +575,7 @@ class ForensicsEngine:
 
         # ── Path 2: Single-period accrual proxy (fallback for thin data) ──
         try:
-            ni  = _num(data, 'ni_from_ops', 'net_income', 'q_pat_cr', 'net_profit')
+            ni  = _num(data, 'ni_from_ops', 'net_income_annual', 'net_income', 'net_profit')
             cfo = _num(data, 'cfo', 'operating_cf_cr', 'operating_cf')
             if ni == 0 and cfo == 0:
                 return 0.0
@@ -624,10 +632,7 @@ class ForensicsEngine:
         # measured by a different convention. Production audit showed
         # TATACAP at 7,739 days, FUSION at 3,216 days (microfinance),
         # LICHSGFIN at −267 days — all finance-sector outliers.
-        _sector_raw = str(row.get('sector', '') or '').lower()
-        _is_finance = any(kw in _sector_raw for kw in (
-            'financial', 'finance', 'bank', 'nbfc', 'insurance', 'housing finance'
-        ))
+        _is_finance = is_financial(row.get('sector'))
         if _is_finance:
             results['ccc']      = "—"
             results['ccc_days'] = "—"
@@ -653,7 +658,7 @@ class ForensicsEngine:
         #   2. 'ebitda_cr' — annual figure if explicitly named
         #   3. 'q_ebitda_cr' × 4 — quarterly DB value annualized as fallback
         # Without ×4, ND/EBITDA was inflating by ~4× (showing 33 instead of 8).
-        ebitda_annual = _num(row, 'ebitda', 'ebitda_cr')
+        ebitda_annual = _num(row, 'ebitda', 'ebitda_ttm_cr', 'ebitda_cr')
         if ebitda_annual <= 0:
             _q_ebitda = _num(row, 'q_ebitda_cr')
             if _q_ebitda > 0:
@@ -674,11 +679,7 @@ class ForensicsEngine:
         # v10.6 FIX: use ANNUAL revenue for Capex/Rev ratio (capex is annual, so
         # denominator must match). Same annualization fallback as ND/EBITDA.
         capex = abs(_num(row, 'capex_cr', 'capex'))
-        rev_annual = _num(row, 'revenue', 'total_revenue', 'revenue_cr')
-        if rev_annual <= 0:
-            _q_rev = _num(row, 'q_rev_cr')
-            if _q_rev > 0:
-                rev_annual = _q_rev * 4
+        rev_annual = ForensicsEngine.annual_sales(row)
         if capex > 0 and rev_annual > 0:
             results['capex_rev'] = round((capex / rev_annual) * 100, 2)
         else:
@@ -720,6 +721,12 @@ class ForensicsEngine:
         # 5. FORENSIC SCORES
         _alt = ForensicsEngine.calculate_altman_z(row)
         _ben = ForensicsEngine.calculate_beneish_m(row)
+        if _is_finance:
+            # v17.26: both models were built on companies without a loan book and
+            # call every bank distressed (SBIN Z 0.11). Debt and interest are a
+            # lender's business, so cover and net debt say nothing either.
+            _alt = _ben = 0.0
+            results['nd_ebitda'] = results['int_coverage'] = "—"
         results['altman_z']  = _alt if _alt != 0.0 else "—"
         results['beneish_m'] = _ben if _ben != 0.0 else "—"
 

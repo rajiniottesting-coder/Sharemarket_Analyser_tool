@@ -244,6 +244,9 @@ def init_all_tables(conn):
             q_rev_cr         REAL    DEFAULT 0,
             q_pat_cr         REAL    DEFAULT 0,
             q_ebitda_cr      REAL    DEFAULT 0,
+            q_end            TEXT,
+            ebitda_ttm_cr    REAL    DEFAULT 0,
+            revenue_ttm_cr   REAL    DEFAULT 0,
             npm_q1           REAL    DEFAULT 0,
             npm_q2           REAL    DEFAULT 0,
             npm_q3           REAL    DEFAULT 0,
@@ -447,6 +450,10 @@ def migrate_db(conn):
         ("payout_ratio",     "REAL DEFAULT 0"),
         ("rev_yoy",          "REAL DEFAULT 0"),
         ("pat_yoy",          "REAL DEFAULT 0"),
+        # v17.26: NULL = the row was written before this version → fetched again
+        ("q_end",            "TEXT"),
+        ("ebitda_ttm_cr",    "REAL DEFAULT 0"),
+        ("revenue_ttm_cr",   "REAL DEFAULT 0"),
     ]
     existing = {r[1] for r in conn.execute(
         "PRAGMA table_info(fundamental_metrics)").fetchall()}
@@ -1669,6 +1676,31 @@ def _nse_shareholding(symbol: str, session) -> dict:
         return {}
 
 
+def _latest_quarter(frame, rev, pat, ebitda) -> dict:
+    """The newest quarter in a Yahoo quarterly statement (columns newest first):
+    q_rev / q_pat / q_ebitda in ₹ Crore, q_end = its last day, and rev_yoy /
+    pat_yoy against the same quarter a year before, when the statement has it
+    and that base is positive. rev / pat / ebitda read one column by position."""
+    import pandas as _pd
+    ends = [_pd.Timestamp(c) for c in frame.columns]
+    out = {}
+    r0, p0, e0 = rev(0), pat(0), ebitda(0)
+    if r0 > 0 or p0 != 0:
+        out["q_end"] = ends[0].date().isoformat()
+    if r0 > 0:
+        out["q_rev"] = round(r0 / 1e7, 2)
+    if p0 != 0:
+        out["q_pat"] = round(p0 / 1e7, 2)
+    if e0 != 0:
+        out["q_ebitda"] = round(e0 / 1e7, 2)
+    ago = next((i for i, e in enumerate(ends) if abs((ends[0] - e).days - 365) <= 20), None)
+    if ago:
+        for key, now, base in (("rev_yoy", r0, rev(ago)), ("pat_yoy", p0, pat(ago))):
+            if now != 0 and base > 0:
+                out[key] = max(-500.0, min(500.0, round((now / base - 1) * 100, 2)))
+    return out
+
+
 def _fetch_nse_index_sectors() -> dict:
     """
     Download NSE index constituent CSVs to get sector/industry for ~1000 stocks.
@@ -1824,14 +1856,16 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                 "mcap_cr":       round(mcap_inr / 1e7, 2),
                 "sector":        str(info.get("sector") or ""),
                 "company_name":  str(info.get("longName") or ""),
-                # v17.23: stored in PERCENT. dividendRate (Rs per share) / price is
-                # unambiguous; dividendYield is the fallback and yfinance 1.x gives it
-                # in percent (0.11 = 0.11 %), not as the fraction assumed before.
-                "div_yield":     (round(_yf("dividendRate") / float(_price) * 100, 4)
+                # Stored in PERCENT, from Rs per share / price. v17.26: the dividends
+                # PAID in the last 12 months come first. dividendRate is Yahoo's
+                # forward guess (last payment x frequency): IOC 2.2 % instead of 5.7,
+                # Coal India 10.6 instead of 6.9 on 29-Dec-2026.
+                "div_yield":     (round(_yf("trailingAnnualDividendRate") / float(_price) * 100, 4)
+                                  or round(_yf("dividendRate") / float(_price) * 100, 4)
                                   or _yf("dividendYield")),
                 "roe":           _yf("returnOnEquity", m=100),
                 "roa":           _yf("returnOnAssets", m=100),
-                "debt_equity":   _yf("debtToEquity"),
+                "debt_equity":   _yf("debtToEquity"),     # percent of equity (45.2 = 0.452)
                 "current_ratio": _yf("currentRatio"),
                 "quick_ratio":   _yf("quickRatio"),
                 # Compute CR from balance sheet — try multiple yfinance field names
@@ -1844,15 +1878,19 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                 "gross_margin":  _yf("grossMargins", m=100),
                 "ebitda_margin": _yf("ebitdaMargins", m=100),
                 "net_margin":    _yf("profitMargins", m=100),
-                # v10.14: cap TTM growth at ±500% — same tiny-base distortion
-                # mitigation as _safe_cagr. yfinance .info["revenueGrowth"] is
-                # a rolling TTM fraction; on tiny-revenue micro-caps it can
+                # Latest quarter against the same quarter a year before. v17.26: the
+                # third pass replaces both with the growth worked out from the
+                # quarterly statement when that has both quarters (Coal India: Yahoo
+                # 64 %, statement and published result 21 %).
+                # v10.14: cap at ±500% — on tiny-revenue micro-caps it can
                 # return 100+ (10,000%+). Clamping preserves real growth
                 # stories while filtering junk signals.
                 "rev_yoy":       max(-500, min(500, _yf("revenueGrowth", m=100) or 0)),
                 "pat_yoy":       max(-500, min(500, _yf("earningsGrowth", m=100) or 0)),
                 "total_cash":    round(float(info.get("totalCash") or 0)/1e7, 2),
                 "total_debt":    round(float(info.get("totalDebt") or 0)/1e7, 2),
+                "ebitda_ttm":    round(float(info.get("ebitda") or 0)/1e7, 2),        # last 12 months
+                "revenue_ttm":   round(float(info.get("totalRevenue") or 0)/1e7, 2),  # last 12 months
                 "fcf":           round(float(info.get("freeCashflow") or 0)/1e7, 2),
                 "operating_cf":  round(float(info.get("operatingCashflow") or 0)/1e7, 2),
                 "total_current_assets": round(float(info.get("totalCurrentAssets") or 0)/1e7, 2),
@@ -1941,7 +1979,8 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                 result[sym]["quick_ratio"]   = max(_qr_val, 0.1)
 
     # ── Third pass: quarterly + annual income statement for growth/margin fields ──
-    # Populates: npm_q1/q2/q3, margin_expansion, q3_rev/pat/ebitda (₹Cr),
+    # Populates: npm_q1/q2/q3, margin_expansion, q_rev/pat/ebitda (₹Cr, latest
+    #            quarter) + q_end (its last day), rev_yoy / pat_yoy,
     #            rev_cagr_1y/3y, pat_cagr_1y/3y, ebitda_cagr_1y
     # Runs on the FULL symbols list (not just those that got basic info in pass 1)
     # because quarterly_income_stmt uses a different Yahoo endpoint from .info —
@@ -2066,7 +2105,6 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                     _pat_q0 = _is_val(_qi, _PAT,  0)
                     _pat_q1 = _is_val(_qi, _PAT,  1)
                     _pat_q2 = _is_val(_qi, _PAT,  2)
-                    _ebi_q2 = _ebitda_val(_qi, 2)
 
                     # NPM = Net Profit Margin = PAT / Revenue * 100
                     # v10.15 FIX #2: clamp at ±500% to prevent tiny-revenue
@@ -2096,14 +2134,13 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                     if _npm_q3 != 0: result[_sym]["npm_q3"] = _npm_q3
                     result[_sym]["margin_expansion"] = _mexp
 
-                    # Q3 absolute figures in ₹ Crore (col[2] = third most recent quarter)
-                    _INR_CR = 1e7
-                    if _rev_q2 > 0:
-                        result[_sym]["q3_rev"]   = round(_rev_q2 / _INR_CR, 2)
-                    if _pat_q2 > 0:
-                        result[_sym]["q3_pat"]   = round(_pat_q2 / _INR_CR, 2)
-                    if _ebi_q2 > 0:
-                        result[_sym]["q3_ebitda"] = round(_ebi_q2 / _INR_CR, 2)
+                if _qi is not None and not _qi.empty:
+                    # v17.26: the LATEST quarter. Until then this read column 2, the
+                    # quarter two before it, under a heading that said "latest".
+                    result.setdefault(_sym, {}).update(_latest_quarter(
+                        _qi, lambda c: _is_val(_qi, _REV, c),
+                        lambda c: _is_val(_qi, _PAT, c),
+                        lambda c: _ebitda_val(_qi, c)))
 
                 # ── Annual income statement for CAGR ──────────────────────
                 # Columns ordered newest → oldest: col[0]=FY current, col[1]=FY-1, col[3]=FY-3
@@ -2171,7 +2208,8 @@ def fetch_nse_fundamentals(conn, symbols: list, max_symbols: int = 500):
         """SELECT symbol FROM fundamental_metrics
            WHERE date >= ? AND pe_ttm > 0
            AND (div_yield IS NOT NULL AND div_yield > 0 AND div_yield <= 25)
-           AND (current_ratio IS NOT NULL AND current_ratio > 0)""",
+           AND (current_ratio IS NOT NULL AND current_ratio > 0)
+           AND q_end IS NOT NULL""",
         (cutoff,)
     ).fetchall()}
     already_cn = {r[0] for r in conn.execute(
@@ -2292,10 +2330,13 @@ def fetch_nse_fundamentals(conn, symbols: list, max_symbols: int = 500):
             "npm_q2":           d.get("npm_q2", 0),
             "npm_q3":           d.get("npm_q3", 0),
             "margin_expansion": 1 if d.get("margin_expansion") == "YES" else 0,
-            # ── Q3 absolute figures in ₹ Crore ─────────────────────────────
-            "q_rev_cr":         d.get("q3_rev",    0),
-            "q_pat_cr":         d.get("q3_pat",    0),
-            "q_ebitda_cr":      d.get("q3_ebitda", 0),
+            # ── Latest quarter in ₹ Crore, and the last 12 months ──────────
+            "q_rev_cr":         d.get("q_rev",     0),
+            "q_pat_cr":         d.get("q_pat",     0),
+            "q_ebitda_cr":      d.get("q_ebitda",  0),
+            "q_end":            d.get("q_end",    ""),
+            "ebitda_ttm_cr":    d.get("ebitda_ttm",  0),
+            "revenue_ttm_cr":   d.get("revenue_ttm", 0),
             # ── Growth CAGRs (from third pass) ─────────────────────────────
             "rev_cagr_1y":      d.get("rev_cagr_1y",    0),
             "rev_cagr_3y":      d.get("rev_cagr_3y",    0),
