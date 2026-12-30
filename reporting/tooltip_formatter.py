@@ -193,7 +193,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
                         "Defensive quality — how safe in a market crash?\n"
                         "Beta<0.8 +2, D/E<0.3 +2, FCF positive +2, Div yield>2% +1,\n"
                         "Rev growth>10% +1, Margin Expansion +1,\n"
-                        "Promoter QoQ up +1, FII buying 3Q +1."),
+                        "Promoter QoQ up +1, FII buying 3Q +1.\n"
+                        "A description, not a buy signal (no Gold condition since v17.26)."),
     "Storm /10": ("≥8 Storm Safe | ≥5 Moderate | <5 High Risk",
                   "Defensive quality — higher score = more resilient in downturns."),
     # v12.5: F-Score column renamed to Piotroski F /9 (matches Full
@@ -669,6 +670,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
         '"Left out: …" = two sources contradict each other; the figure shows\n'
         '"—" and is not scored. Checked: ROE, D/E, dividend yield, FII %,\n'
         '52-week range.\n'
+        '"Nothing to compare" = no second source for this stock today.\n'
         'OK does not prove a figure right: both sources can share a mistake.'),
         '"Nothing to compare" = no second source for this stock today.\n'
     "Beneish M": ("<−1.78 acceptable | >−1.78 likely manipulation",
@@ -975,28 +977,28 @@ TIPS: Dict[str, Tuple[str, str]] = {
     # Keeping Glossary + Tooltip Reference sheet in sync matters — both are
     # discovery surfaces for the same knowledge.
     "Gold-Tier Filter": (
-        "Market-regime gate + 16 conditions for the Gold – Early Movers sheet",
+        "Market-regime gate + 15 conditions for the Gold – Early Movers sheet",
         "Regime gate first: no Gold picks when the Nifty is more than 2%\n"
         "below its 20-day SMA (data missing → gate stays open).\n"
-        "Then ALL 16 conditions must be true:\n"
+        "Then ALL 15 conditions must be true:\n"
         "1. Verdict = BUY (not WATCHLIST).\n"
         "2. Composite Score ≥ 70.\n"
         "3. 15% ≤ MoS ≤ 40% (v17.25; was 100%. Stocks above 40% did\n"
         "   worse on past prices: 26% against 33% won).\n"
-        "4. Storm Score ≥ 5 (defensively sound).\n"
-        "5. RSI ≤ 70 (not already overbought).\n"
-        "6. BS Health Flag ≠ ALERT.\n"
-        "7. Pledge % ≤ 10 (clean capital structure).\n"
-        "8. Not spike-suppressed (anti-trigger guard clear).\n"
-        "9. Altman Z ≥ 1.8 or missing (not in distress zone).\n"
-        "10. Earn Quality ≠ LOW (no accounting concern).\n"
-        "11. Int Coverage ≥ 1.5× or missing (can service interest).\n"
-        "12. ROE ≥ 10% or missing.\n"
-        "13. PEG ≤ 8, missing or ≤ 0.\n"
-        "14. 3-day price momentum (ROC) ≥ 0.\n"
-        "15. Sector cycle OK (weak sectors pass only with a positive 4-week move).\n"
-        "16. Quick Pick label is not plain DEEP VALUE (v17.24).\n"
-        "Missing forensic data passes gates 9–13 so small caps without\n"
+        "4. RSI ≤ 70 (not already overbought).\n"
+        "5. BS Health Flag ≠ ALERT.\n"
+        "6. Pledge % ≤ 10 (clean capital structure).\n"
+        "7. Not spike-suppressed (anti-trigger guard clear).\n"
+        "8. Altman Z ≥ 1.8 or missing (not in distress zone).\n"
+        "9. Earn Quality ≠ LOW (no accounting concern).\n"
+        "10. Int Coverage ≥ 1.5× or missing (can service interest).\n"
+        "11. ROE ≥ 10% or missing.\n"
+        "12. PEG ≤ 8, missing or ≤ 0.\n"
+        "13. 3-day price momentum (ROC) ≥ 0.\n"
+        "14. Sector cycle OK (weak sectors pass only with a positive 4-week move).\n"
+        "15. Quick Pick label is not plain DEEP VALUE (v17.24).\n"
+        "Storm Score ≥ 5 left in v17.26: it kept out stocks that did no worse.\n"
+        "Missing forensic data passes gates 8–12 so small caps without\n"
         "forensic feeds aren't unfairly excluded. Daily count varies 0–10."),
     "CFV Safety Cap": (
         "Composite Fair Value capped at 3× CMP",

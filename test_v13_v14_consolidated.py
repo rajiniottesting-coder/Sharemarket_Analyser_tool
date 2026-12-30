@@ -4096,8 +4096,8 @@ def test_g30_v16_2_gold_quality_floor_gate():
 
     # ── Check 4: Gold criteria text updated to 13 ──
     # v17.0: criteria count is now 15 (added momentum + sector gates)
-    assert "ALL 16 must pass" in src_xl, (
-        "v17.24: Gold criteria header text must say 'ALL 16 must pass'"
+    assert "ALL 15 must pass" in src_xl, (
+        "v17.24: Gold criteria header text must say 'ALL 15 must pass'"
     )
     assert "ROE\u226510%" in src_xl, (
         "v16.2: Gold criteria header text must mention ROE≥10%"
@@ -4123,7 +4123,6 @@ def test_g30_v16_2_gold_quality_floor_gate():
     for legacy_check in [
         'self.df["verdict"] == "BUY"',
         'self.df["composite_score"] >= 70',
-        '_storm >= 5',
         '_pledge <= 10',
         'self.df["spike_suppressed"] == False',
     ]:
@@ -5941,7 +5940,7 @@ def test_g46_v17_20_gold_empty_reason_logged():
         ({"composite_score": 69.99}, "Score \u2265 70"), ({"composite_score": 70.0}, None),
         ({"mos_pct": 14.99}, "MoS 15\u201340%"), ({"mos_pct": 15.0}, None),
         ({"mos_pct": 40.0}, None), ({"mos_pct": 40.01}, "MoS 15\u201340%"),
-        ({"storm_score": 4}, "Storm \u2265 5"), ({"storm_score": 5}, None),
+        ({"storm_score": 0}, None), ({"storm_score": 9}, None),      # no condition since v17.26
         ({"rsi": 70.01}, "RSI \u2264 70"), ({"rsi": 70.0}, None), ({"rsi": None}, None),
         ({"bs_status": "ALERT"}, "BS Health not ALERT"), ({"bs_status": "WATCH"}, None),
         ({"pledge_pct": 10.01}, "Pledge \u2264 10%"), ({"pledge_pct": 10.0}, None),
@@ -5981,7 +5980,7 @@ def test_g46_v17_20_gold_empty_reason_logged():
 
     # B. one gate list, in filter order, used by _get_gold()
     keys = [k for k, _l, _g in gen._gold_gates()]
-    assert keys == ["buy", "score", "mos", "storm", "rsi", "bs", "pledge", "spike",
+    assert keys == ["buy", "score", "mos", "rsi", "bs", "pledge", "spike",
                     "altman", "eq", "intcov", "roe", "peg", "roc3d", "sector", "notdv"], \
         f"B: gate list changed: {keys}"
     assert "_gold_gates()" in inspect.getsource(ExcelGeneratorV6._get_gold), \
@@ -6000,7 +5999,7 @@ def test_g46_v17_20_gold_empty_reason_logged():
     bear = ExcelGeneratorV6([dict(base, symbol="OKAY")], "20261009", run_time="10:00 IST",
                             market_stats={"market_regime": "BEARISH", "nifty_gap_pct": -2.4})
     btxt = "\n".join(bear.gold_funnel_log_lines())
-    assert "BEARISH regime gate" in btxt and "1 stock(s) passed all 16 stock gates" in btxt, \
+    assert "BEARISH regime gate" in btxt and "1 stock(s) passed all 15 stock gates" in btxt, \
         f"C: bearish: {btxt}"
     nobuy = ExcelGeneratorV6([dict(base, symbol="WAIT", verdict="WATCHLIST")], "20261009",
                              run_time="10:00 IST", market_stats={"market_regime": "BULLISH"})
@@ -6865,6 +6864,16 @@ def test_g77_v17_26_self_check_leaves_out_what_contradicts_itself():
     assert mf.index('stock["earnings_yield"] = stock["earn_yield"]') < mf.index("_fig.check_all(final_100_list)")
     assert "_ey_f" not in mf, "100 / P/E gets no points of its own (P/E is scored)"
         mf = f.read()
+    # the earnings yield is there when the check runs. Section 3A stores a 0 before the profit
+    # per share is known; that 0 used to stay, and the check called 100 of 100 stocks OK
+    from analysis.v7_analysis_engine import V7AnalysisEngine
+    s = {"symbol": "IOC", "close": 100.0, "div_yield": 2.22, "payout_ratio": 24.05, "pb": 0.864, "roe": 22.62}
+    s.update(V7AnalysisEngine().apply_section_3A_valuation(s)); assert s["earnings_yield"] == 0
+    exec(_mf_block('stock["earnings_yield"] = stock["earn_yield"] = _fvn(ey)', "# v17.23: stored in percent"),
+         {"stock": s, "ey": 23.77, "_fvn": lambda v: float(v or 0)})
+    assert s["earnings_yield"] == 23.77 and fc.check_stock(s) == ["Div Yield"], s
+    assert mf.index('stock["earnings_yield"] = stock["earn_yield"]') < mf.index("_fig.check_all(final_100_list)")
+    assert "_ey_f" not in mf, "100 / P/E gets no points of its own (P/E is scored)"
     a = mf.index("_fig_result = _fig.check_all(final_100_list)")
     assert mf.index("[Section 5A.4]") < a < mf.index("[Section 5A.5]") < mf.index('stock["fundamental_score"] ='), "order"
     return "✅ self-check: contradicting figures become — before anything scores them"
@@ -7076,7 +7085,7 @@ def test_g81_v17_26_the_report_says_what_it_knows():
     assert notice.FULL in text(sheet("Rating Check")), "B"
 
     gold = text(sheet("Gold"))
-    assert "No stock passes all 16 conditions today" in gold and "NEAR  —  3-day price move" in gold and "-1.3%" in gold, f"C: {gold[-600:]}"
+    assert "No stock passes all 15 conditions today" in gold and "NEAR  —  3-day price move" in gold and "-1.3%" in gold, f"C: {gold[-600:]}"
     wb2, g2 = build([stock("PICK")])
     pick = [str(c.value) for r in wb2[wb2.sheetnames[1]].iter_rows() for c in r]
     assert "PICK" in pick and "WATCHLIST" not in pick, "A: label on the Gold sheet"
@@ -7157,6 +7166,44 @@ def test_g82_v17_26_rating_study_is_honest():
         seen.append(rs.verdict(rs.per_date(o.assign(date=o.t.map("{:03d}".format)), "x"))["verdict"])
     assert seen.count("NO EVIDENCE") >= 37, f"D: chance passes too often: {seen}"
     return "✅ rating study: live lines, no look-ahead, both halves, quiet on chance"
+
+
+def test_g83_v17_26_storm_score_is_no_gold_condition():
+    """backtest/rating_study.py, 30-Dec-2026: Storm >= 5 did worse than below 5 in both
+    parts of 20 past dashboards; the consequence was fixed before the run.
+      A. the points do not decide on Gold or the comparison group; the column stays
+      B. new rule version; every text names the same 15 conditions, in the same order
+    """
+    import re
+    import master_funnel as mf
+    from backtest import rating_study as rs
+    from reporting import excel_generator as xg
+    from reporting.tooltip_formatter import TIPS
+    base = {"company_name": "T", "sector": "Healthcare", "verdict": "BUY", "composite_score": 85.0, "mos_pct": 30.0,
+            "rsi": 55.0, "bs_status": "HEALTHY", "pledge_pct": 0.0, "spike_suppressed": False, "close": 100.0, "3d_roc": 2.5}
+    st = [dict(base, symbol="LOW", storm_score=0), dict(base, symbol="NONE"), dict(base, symbol="HIGH", storm_score=9),
+          dict(base, symbol="DV", storm_score=0, label="DEEP VALUE")]
+    gen = xg.ExcelGeneratorV6(st, "20261230", run_time="10:00 IST", market_stats={"market_regime": "BULLISH"})
+    assert set(gen._get_gold()["symbol"]) == {"LOW", "NONE", "HIGH"} and set(gen._gold_control()["symbol"]) == {"DV"}, "A"
+    assert any(k == "storm_score" for *_x, k in xg.FULL_COLS) and any(k == "storm_score" for *_x, k in xg.GOLD_COLS), "A: column"
+    assert mf.GOLD_RULE_VERSION == "v17.26" and "HURTS → leaves" in rs.__doc__, "B"
+
+    gates = [label for _k, label, _m in gen._gold_gates()]
+    assert len(gates) == 15 and gates[-1] == "not plain DEEP VALUE" and not any("torm" in g for g in gates), gates
+    tip = TIPS["Gold-Tier Filter"]
+    glos = next(r[2] for r in xg.GLOSSARY_DATA if r[1] == "Gold-Tier Definition")
+    assert re.findall(r"(?m)^(\d+)\.", tip[1]) == re.findall(r"\((\d+)\)", glos) == [str(i) for i in range(1, 16)], "B"
+    word = ("BUY", "Score", "MoS|Margin", "RSI", "BS Health", "Pledge", "spike", "Altman", "Earn", "Int Cov", "ROE", "PEG", "3-day", "ector cycle", "DEEP VALUE")
+    for text, cut in ((tip[1], r"(?m)^\d+\. "), (glos, r"\(\d+\) ")):
+        for part, w in zip(re.split(cut, text)[1:], word):
+            assert re.search(w, part), f"B: {w} expected in: {part[:60]}"
+    row2 = open(_src_path("reporting/excel_generator.py"), encoding="utf-8").read().split("ALL 15 must pass): ")[1].split('"')[0]
+    assert "Storm" not in row2 and len(row2.split("  ·  ")[0].split(" · ")) == 15, row2
+    for path in ("readme.md", "CLAUDE.md", "pipeline_reference.html"):
+        doc = open(_src_path(path), encoding="utf-8").read().split("# PART B")[0]
+        assert "ALL 15 must pass" in doc and "ALL 16 must pass" not in doc and "16-condition" not in doc, path
+        assert not re.search(r"(?i)storm ?(≥|>=|&ge;) ?5 .{0,60}(RSI|Altman)", doc), f"{path}: Storm still listed as a condition"
+    return "✅ Storm Score is shown, not required; 15 conditions, one list everywhere"
 
 
 def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
@@ -8622,7 +8669,7 @@ def test_g56_v17_24_deep_value_is_left_out_of_gold():
         assert "DVPICK" not in col1 and {"WLPICK", "DVEM", "NOLABEL"} <= set(col1), f"B: rows {col1[:12]}"
         note = [v for v in col1 if "Left out today only because of the DEEP VALUE label or a margin of safety above 40%" in v]
         assert len(note) == 1 and all(x in note[0] for x in ("DVPICK", "MOSHI", "MOSBOTH")) and "DVWEAK" not in note[0] and "MOSHI" not in col1, f"B: note {note}"
-        assert "4 stocks qualify" in col1[1] and "15%≤MoS≤40%" in col1[1] and "ALL 16 must pass" in col1[1], f"B: row 2 {col1[1][-90:]}"
+        assert "4 stocks qualify" in col1[1] and "15%≤MoS≤40%" in col1[1] and "ALL 15 must pass" in col1[1], f"B: row 2 {col1[1][-90:]}"
         ts = wb["📊 Trade Summary"]
         tcol = [str(ts.cell(r, 1).value or "") for r in range(3, ts.max_row + 1)]
         assert sorted(t for t in tcol if t) == ["DVEM", "MOS40", "NOLABEL", "WLPICK"], f"C: Trade Summary {tcol}"
@@ -9912,6 +9959,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g80_v17_26_ratings_are_checked_afterwards))
     v14_1_results.append(_run_one_test(test_g81_v17_26_the_report_says_what_it_knows))
     v14_1_results.append(_run_one_test(test_g82_v17_26_rating_study_is_honest))
+    v14_1_results.append(_run_one_test(test_g83_v17_26_storm_score_is_no_gold_condition))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))

@@ -3869,7 +3869,7 @@ def run_master_pipeline():
         # Reference log ONLY. On a bearish day, record stocks whose trailing
         # 3-day return BEAT the Nifty's (rel strength > 0) — they are bucking
         # a falling market. Nothing here is ever logged as a Gold pick; a
-        # listed stock enters Gold only by independently passing all 16 gates
+        # listed stock enters Gold only by independently passing all 15 gates
         # on a future run. Writes to gold_resilience_watch only. Wrapped so a
         # failure here can never abort the pipeline.
         try:
