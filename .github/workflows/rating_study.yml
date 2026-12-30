@@ -1,0 +1,50 @@
+name: Rating_Study
+
+# Do the rating's points and two Gold conditions say anything about what follows?
+# (backtest/rating_study.py; pass marks and consequences fixed in its header.)
+# READ-ONLY for the pipeline: it works on a copy of the latest market_data.db
+# artifact and never uploads it. The table is on the run page (Summary).
+on:
+  workflow_dispatch:
+  push:
+    branches: ['rules/**']
+    paths: ['backtest/rating_study.py', 'backtest/dashboard_storm_2026H2.csv', '.github/workflows/rating_study.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Download market_data.db from the daily pipeline
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: market_run.yml
+          branch: main
+          name: market-data-db
+          path: .
+          if_no_artifact_found: fail
+      - name: Rating study
+        run: |
+          python3 backtest/rating_study.py --db market_data.db --out rating_study
+          cat rating_study.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rating-study
+          path: rating_study*
+          retention-days: 30
