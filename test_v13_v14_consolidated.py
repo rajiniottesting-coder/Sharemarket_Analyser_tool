@@ -6802,10 +6802,25 @@ def test_g76_v17_26_units_are_never_guessed():
         ns = {"_fig": fc, "stock": {"debt_equity": de}, "_fs": 0}
         exec(pts, ns); assert ns["_fs"] == want, f"C: D/E {de} gives {ns['_fs']}"
 
-    with open(_src_path('backfill_history.py'), encoding='utf-8') as f:
-        bf = f.read()
-    i = bf.index('"div_yield":     (round(')
-    assert bf.index("trailingAnnualDividendRate", i) < bf.index("dividendRate\"", i + 60) < bf.index("dividendYield", i), "D"
+    # D. of Yahoo's two yearly dividends the one that fits profit x payout (Rs, 29-Dec-2026 shapes)
+    dy = lambda **k: fc.dividend_yield(100, **{"paid": 0, "forward": 0, **k})
+    assert dy(paid=2.69, forward=5.36, payout=0.9622, eps=5.07) == 5.36, "D: ITC, a payment is missing in `paid`"
+    assert dy(paid=6.91, forward=10.56, payout=0.4895, eps=14.17) == 6.91, "D: Coal India, `forward` is too high"
+    assert dy(paid=6.91, forward=10.56) == dy(paid=6.91, forward=10.56, payout=0.5, eps=-3) == 6.91, "D: paid comes first"
+    assert dy(paid=9, forward=4, payout=0.5, eps=-3) == 9, "D: a loss says nothing about the dividend"
+    assert dy(forward=2.2, payout=0.24, eps=23.8) == 2.2 and dy() == 0 and dy(fallback=0.11) == 0.11, "D"
+    assert fc.dividend_yield(0, 5, 5, fallback=1.5) == 1.5 and fc.dividend_yield(400, 0, 0.44) == 0.11, "D: Rs / price"
+    import types
+    import backfill_history as bfh
+    yf = types.ModuleType("yfinance")
+    yf.Ticker = lambda s: types.SimpleNamespace(info={"currentPrice": 400.0, "trailingAnnualDividendRate": 10.76,
+        "dividendRate": 21.44, "payoutRatio": 0.9622, "trailingEps": 20.28})
+    old = sys.modules.get("yfinance"); sys.modules["yfinance"] = yf
+    try:
+        got = bfh._fetch_yfinance_data(["AAA"])["AAA"]
+    finally:
+        sys.modules.pop("yfinance") if old is None else sys.modules.__setitem__("yfinance", old)
+    assert got["div_yield"] == 5.36 and got["payout_ratio"] == 96.22, f"D: {got['div_yield']}"
     return "✅ units fixed: no guess from the size of a number; unknown debt is not 'no debt'"
 
 
@@ -6833,9 +6848,22 @@ def test_g77_v17_26_self_check_leaves_out_what_contradicts_itself():
     assert one(roe=174, pb="—")[0] == [], "no second source, no verdict"
     st = [dict(good), {**good, "symbol": "BAD", "roe": 174}, {"symbol": "EMPTY"}]
     r = fc.check_all(st)
-    assert (r["stocks"], r["ok"], r["flags"]) == (3, 2, {"BAD": ["ROE"]}), r
-    assert [x["data_check"] for x in st] == ["OK", "Left out: ROE", "OK"]
+    assert (r["stocks"], r["ok"], r["flags"]) == (3, 1, {"BAD": ["ROE"]}), r
+    assert [x["data_check"] for x in st] == ["OK", "Left out: ROE", "Nothing to compare"]
+    assert r["compared"] == dict.fromkeys(fc.COMPARISONS, 2), r["compared"]
+    only = {**good, "roe": "—", "debt_equity": "—", "div_yield": "—"}
+    assert fc.check_all([only])["ok"] == 0 and only["data_check"] == "Nothing to compare", "no company figure compared, no OK"
     with open(_src_path('master_funnel.py'), encoding='utf-8') as f:
+    # the earnings yield is there when the check runs. Section 3A stores a 0 before the profit
+    # per share is known; that 0 used to stay, and the check called 100 of 100 stocks OK
+    from analysis.v7_analysis_engine import V7AnalysisEngine
+    s = {"symbol": "IOC", "close": 100.0, "div_yield": 2.22, "payout_ratio": 24.05, "pb": 0.864, "roe": 22.62}
+    s.update(V7AnalysisEngine().apply_section_3A_valuation(s)); assert s["earnings_yield"] == 0
+    exec(_mf_block('stock["earnings_yield"] = stock["earn_yield"] = _fvn(ey)', "# v17.23: stored in percent"),
+         {"stock": s, "ey": 23.77, "_fvn": lambda v: float(v or 0)})
+    assert s["earnings_yield"] == 23.77 and fc.check_stock(s) == ["Div Yield"], s
+    assert mf.index('stock["earnings_yield"] = stock["earn_yield"]') < mf.index("_fig.check_all(final_100_list)")
+    assert "_ey_f" not in mf, "100 / P/E gets no points of its own (P/E is scored)"
         mf = f.read()
     a = mf.index("_fig_result = _fig.check_all(final_100_list)")
     assert mf.index("[Section 5A.4]") < a < mf.index("[Section 5A.5]") < mf.index('stock["fundamental_score"] ='), "order"

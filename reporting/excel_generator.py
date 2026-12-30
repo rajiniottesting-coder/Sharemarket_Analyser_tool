@@ -614,7 +614,7 @@ GLOSSARY_DATA = [
     ("QUALITY SCORES","Data Check",
      "Daily self-check: figures that can be worked out twice from different fields must "
      "roughly agree (ROE, D/E, dividend yield, FII %, 52-week range). \"Left out: …\" names "
-     "the ones that do not; they show \"—\" and are not scored. OK does not prove a figure "
+     "the ones that do not; they show \"—\" and are not scored. \"Nothing to compare\" = no second source today. OK does not prove a figure "
      "right, because both sources can share a mistake.","Full Dashboard"),
     ("QUALITY SCORES","Beneish M","Manipulation risk score (Beneish 1999). "
      "Beneish defines two thresholds: M > -2.22 = possible manipulator (50%+ probability), "
@@ -1883,8 +1883,9 @@ class ExcelGeneratorV6:
             parts.append(line)
         fc = ms.get("figure_check") or {}
         if fc.get("stocks"):
-            n = self.df["data_check"].astype(str).ne("OK").sum() if "data_check" in self.df.columns else 0
-            parts.append(f"Self-check: the figures of {len(self.df) - n} of {len(self.df)} stocks agree with each other"
+            dc = self.df["data_check"].astype(str) if "data_check" in self.df.columns else pd.Series(dtype=str)
+            n = int(dc.str.startswith("Left out").sum())
+            parts.append(f"Self-check: the figures of {int(dc.eq('OK').sum())} of {len(self.df)} stocks agree with each other"
                          + (f", {n} have a figure left out (column Data Check)" if n else ""))
         return "".join(p + "   |  " for p in parts)
 

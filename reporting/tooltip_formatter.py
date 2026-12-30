@@ -376,7 +376,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
             "v10.16: display '—' when raw ≥ 500; scoring treats as neutral.\n"
             "(Same rationale as P/E TTM.)"),
     "Earn Yield %": (">6% undervalued vs bonds",
-                     "EPS/CMP × 100. >6%: Cheap. Compare to 10Y bond yield."),
+                     "EPS/CMP × 100. >6%: Cheap. Compare to 10Y bond yield.\n"
+                     "No points of its own: it is 100 ÷ P/E, which is scored."),
     "P/CF": ("<15 value | >25 expensive",
             "More reliable than P/E (cash harder to fake)."),
     "PEG Ratio": ("<1 undervalued | >2 expensive | >8 disqualifies from Gold",
@@ -576,7 +577,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
                  "inventory; loans aren't 'receivables' in the same sense).\n"
                  "TATACAP showed 7,739 days, FUSION 3,216 in prior runs."),
     'Div Yield %': ('>2% good income | >4% check sustainability',
-        'Dividends paid in the last 12 months ÷ price, in percent.\n'
+        'One year of dividends ÷ price, in percent. Yahoo has two\n'
+        'figures for it; the one that fits profit × payout is used.\n'
         '>2%: +1 Storm Score.\n'
         '"—" = no dividend, or a figure the self-check left out.'),
     "Payout Ratio %": ("40–60% balanced | >80% unsustainable",
@@ -668,6 +670,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
         '"—" and is not scored. Checked: ROE, D/E, dividend yield, FII %,\n'
         '52-week range.\n'
         'OK does not prove a figure right: both sources can share a mistake.'),
+        '"Nothing to compare" = no second source for this stock today.\n'
     "Beneish M": ("<−1.78 acceptable | >−1.78 likely manipulation",
                   "Beneish (1999) defines two thresholds:\n"
                   "  • M > -2.22 = possible manipulator (50%+ probability)\n"

@@ -64,6 +64,8 @@ except ImportError:
 
 import sys
 
+from analysis.figure_check import dividend_yield as _dividend_yield
+
 IST     = pytz.timezone('Asia/Kolkata')
 DB_NAME = "market_data.db"
 # Accept days as command-line arg: python backfill_history.py 400
@@ -1856,13 +1858,10 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                 "mcap_cr":       round(mcap_inr / 1e7, 2),
                 "sector":        str(info.get("sector") or ""),
                 "company_name":  str(info.get("longName") or ""),
-                # Stored in PERCENT, from Rs per share / price. v17.26: the dividends
-                # PAID in the last 12 months come first. dividendRate is Yahoo's
-                # forward guess (last payment x frequency): IOC 2.2 % instead of 5.7,
-                # Coal India 10.6 instead of 6.9 on 29-Dec-2026.
-                "div_yield":     (round(_yf("trailingAnnualDividendRate") / float(_price) * 100, 4)
-                                  or round(_yf("dividendRate") / float(_price) * 100, 4)
-                                  or _yf("dividendYield")),
+                # Stored in PERCENT, from Rs per share / price (v17.26: of Yahoo's two
+                # yearly dividends the one that fits profit x payout).
+                "div_yield":     _dividend_yield(_price, _yf("trailingAnnualDividendRate"), _yf("dividendRate"),
+                                                 _yf("payoutRatio"), _yf("trailingEps"), _yf("dividendYield")),
                 "roe":           _yf("returnOnEquity", m=100),
                 "roa":           _yf("returnOnAssets", m=100),
                 "debt_equity":   _yf("debtToEquity"),     # percent of equity (45.2 = 0.452)

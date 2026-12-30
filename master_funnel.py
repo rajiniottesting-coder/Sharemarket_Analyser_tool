@@ -2505,8 +2505,10 @@ def run_master_pipeline():
                 _pb_raw = _fvn(pb)
                 stock.setdefault("pe", _pe_raw if 0 < _pe_raw < 500 else "—")
                 stock.setdefault("pb", _pb_raw if abs(_pb_raw) > 0 and abs(_pb_raw) < 500 else "—")
-                stock.setdefault("earnings_yield",_fvn(ey))
-                stock.setdefault("earn_yield",    _fvn(ey))
+                # v17.26: assigned, not setdefault. Section 3A had already put a 0 here
+                # (profit per share is not loaded yet), so until the very end of the run
+                # the yield was 0 and the self-check had nothing to compare with.
+                stock["earnings_yield"] = stock["earn_yield"] = _fvn(ey)
                 # v17.23: stored in percent and used as it is. The old guess ("below 1
                 # must be a fraction") showed a 0.11 % yield as 11 %.
                 # v10.9: no dividend → "—".
@@ -2693,7 +2695,8 @@ def run_master_pipeline():
         # ─────────────────────────────────────────────────────────────────────
         _fig_result = _fig.check_all(final_100_list)
         print(f"🔎 [Section 5A.4c] Figures checked against each other: "
-              f"{_fig_result['ok']} of {_fig_result['stocks']} stocks OK")
+              f"{_fig_result['ok']} of {_fig_result['stocks']} stocks OK · compared: "
+              + " · ".join(f"{_k} {_n}" for _k, _n in _fig_result["compared"].items()))
         for _fs_sym, _fs_bad in _fig_result["flags"].items():
             print(f"   ⚠️  {_fs_sym}: {', '.join(_fs_bad)} left out")
 
@@ -2838,7 +2841,6 @@ def run_master_pipeline():
                 _cr_f  = stock.get("cr_num",  _sf(stock.get("current_ratio", 0), 0))
                 _gm_f  = stock.get("gm_num",  _sf(stock.get("gross_margin", 0), 0))
                 _nm_f  = stock.get("nm_num",  _sf(stock.get("npm", 0), 0))
-                _ey_f  = _sf(stock.get("earnings_yield", 0), 0)
                 _pro_f = _sf(stock.get("promoter_pct", 0), 0)
 
                 # Session 24 fix: Stage 2 baseline reduced.
@@ -2889,9 +2891,8 @@ def run_master_pipeline():
                 elif _nm_f > 5:        _fs += 4
                 elif _nm_f < 0:        _fs -= 8
 
-                # Earnings yield (>6% = undervalued)
-                if   _ey_f > 6:        _fs += 5
-                elif _ey_f > 4:        _fs += 2
+                # Earnings yield: no points. It is 100 / P/E, which is scored above. The
+                # lines that stood here always read 0 and never gave any (v17.26).
 
                 # Promoter holding
                 if   _pro_f > 50:      _fs += 5
