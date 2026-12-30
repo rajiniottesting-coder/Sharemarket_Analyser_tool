@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Pipeline](https://img.shields.io/badge/pipeline-daily%20cron-orange)](./.github/workflows/market_run.yml)
-[![Version](https://img.shields.io/badge/version-v17.25.1-informational)](#version-history)
+[![Version](https://img.shields.io/badge/version-v17.26-informational)](#version-history)
 
 > **Fully automated · Daily pre-market intelligence for Indian equities**
 > ~5,200 NSE/BSE stocks → scored Excel dashboard with regime-gated Gold picks → your inbox every trading morning.
@@ -64,7 +64,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (the only way it runs; no schedule)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (127 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (134 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -129,7 +129,7 @@ Sharemarket_Analyser_tool/
 │   └── ai_analyst.py             LLM investor cards (OpenAI-compatible) + per-stock, per-trading-date cache
 │
 ├── reporting/
-│   ├── excel_generator.py        8-sheet workbook
+│   ├── excel_generator.py        9-sheet workbook
 │   ├── tooltip_formatter.py      Header / cell tooltips
 │   ├── daily_report_generator.py Plain-text research report
 │   ├── report_formatter.py       Investor-card formatter
@@ -289,7 +289,7 @@ Section 9/10    Held-monitor rows set aside · ETF-leak prune
                 held stocks shown with their tracked levels → outcome tracker
                   (live trailing stop · shadow stop · continuation walk)
 Section 7/8     AI investor cards — Gold picks + open positions only, per-stock cache for the trading date
-Section 9/10    8-sheet Excel + text research report
+Section 9/10    9-sheet Excel + text research report
 Section 12      Email delivery
 Section 13      DB maintenance — 400-day rolling window (outcome tables are never pruned)
 ```
@@ -365,16 +365,19 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 
 ---
 
-## Excel output — 8 sheets
+## Excel output — 9 sheets
 
-1. **📊 Full Dashboard** — up to 100 stocks × 126 columns (fewer when ETF/fund leakers are pruned). Row 2 states the header colour legend and the NSE snapshot's fetch time and age. AI analyst notes are not on this sheet — they appear on the Gold sheet and, for open positions, in the Performance sheet's AI Card column. News columns include Key Catalyst, News Sentiment, Primary Risk, *Insider (news)*, *Bulk Deal* and *Reg Flag*. Red headers mark the few columns that genuinely have no free source.
+1. **📊 Full Dashboard** — up to 100 stocks × 128 columns (fewer when ETF/fund leakers are pruned). Row 2 states the header colour legend and the NSE snapshot's fetch time and age. AI analyst notes are not on this sheet — they appear on the Gold sheet and, for open positions, in the Performance sheet's AI Card column. News columns include Key Catalyst, News Sentiment, Primary Risk, *Insider (news)*, *Bulk Deal* and *Reg Flag*. Red headers mark the few columns that genuinely have no free source.
 2. **⭐ Gold – Early Movers** — the 16-condition filter; row 2 shows the criteria and, on bearish days, the suppression notice. One line below the picks names the stocks left out only because of the DEEP VALUE label (v17.24) or the 40 % limit (v17.25). Below it, the **Bearish-Regime Standouts** watchlist (or a greyed *Recent Resilience* strip on bullish days).
 3. **📊 Trade Summary** — Entry range / Stop Loss / Target / R:R / horizon / risk level for Gold picks (one value per header since v17.21).
 4. **🔔 Alert Log** — today's score vs the previous trading date's (also on a second run the same day, v17.21) with an action label (`SCORE DEGRADED` fires only on a genuine ≥ 3-point drop; weak-but-stable names show `LOW SCORE`).
 5. **📱 Delivery Preview** — WhatsApp / email text preview; the subject line shown is the one actually sent (v17.22.4).
 6. **🎯 Performance** — picks since 29-Dec-2026 only (v17.25; one line says how many earlier ones are kept). In sheet order: headline metrics (Target hit / SL / Expired / Trail SL), speed metrics, diagnostic breakdowns (score band · archetype · sector · horizon · rule version), results after costs and against the Nifty 50, closed positions, risk-adjusted returns (Sharpe · Sortino · Calmar · drawdown duration), open positions (original SL, Target, trailing-lock state, regime, suggested allocation, Score Band, Archetype, Sector and an **AI Card** per held stock), missed-runup diagnostic, continuation audit, shadow exit comparison and survivorship audit. A banner warns until 30 positions have closed.
-7. **📖 Glossary** — column definitions.
-8. **📖 Tooltip Reference** — every header tooltip in one place.
+7. **🔍 Rating Check** — what happened 20 trading days after every earlier rating, against all rated stocks and the Nifty 50, good or bad (v17.26).
+8. **📖 Glossary** — column definitions.
+9. **📖 Tooltip Reference** — every header tooltip in one place.
+
+Since v17.26 the figures of each stock are checked against each other every day; one that does not fit shows "—", is not scored, and is named in the *Data Check* column. An empty Gold sheet says which condition emptied it and which stocks came closest. The Alert Log starts with yesterday's BUY stocks that left the report or lost the rating.
 
 ---
 
@@ -415,6 +418,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.26** | **Correct figures, and a report that says what it knows.** An audit of 22 past dashboards found wrong units (D/E about 100 times too high for 88 stocks, small ROE values ×100), an old quarter under the heading "latest", a distress score built on one quarter's sales and applied to banks, and a fair-value range that was always ± 15 %. All corrected, and a daily self-check now leaves out figures that contradict each other. New: the 🔍 Rating Check sheet with the results of all earlier ratings, a follow-up of yesterday's BUY stocks, the reason for an empty Gold sheet, and a "not investment advice" notice everywhere. Weights and conditions are unchanged. |
 | **v17.25.1** | **One refused machine does not cost the day.** NSE sometimes refuses one GitHub machine and serves the next (24-Nov and 29-Dec-2026). The file check now looks three times, and if NSE still refuses, a new run starts by itself on another machine, at most two. A run without a report is red instead of green. A run whose mail could not be sent is red too. The 2027 holidays are loaded from `data/market_holidays.json` until NSE's own list arrives, and a missing calendar no longer stops trading days. |
 | **v17.25** | **Splits are not crashes, a limit on fair value, and a fresh Performance sheet.** (1) A bonus or split used to look like a fall of 50–90 % and could trigger a false stop-loss. Ratios now come from NSE's own daily file; old prices, indicators and the levels of open picks are restated on the ex-date (102 stocks in a year on the real database). (2) Four rules were tested on past prices with pass marks fixed first: "buy above the pick day's high" and "stop to break-even" failed; "no pick before results" met the marks but its effect is practically zero, so it was left out; the 40 % limit on the margin of safety passed and is Gold condition 3. (3) The Performance sheet shows only picks since 29-Dec-2026, after 0.25 % costs and against the Nifty 50; earlier picks stay in the database, are still tracked, and *Gold_Pick_Replay* compares the two periods. Guards G72–G74. |
 | **v17.24.1** | **A used-up LLM budget is said, not hidden.** On 29-Dec-2026 the LLM key had no budget left: the run sent 115 requests in vain and showed NEUTRAL / NONE / NO as if the news had been read. The run now stops asking after the first such error, shows `—` for unread news, and says so on the Full Dashboard and at the top of the e-mail. Also: no 200-day average of 0 for new listings, promoter filings older than 200 days ignored, impossible FII % not shown. No scoring, gate or level changed. |
