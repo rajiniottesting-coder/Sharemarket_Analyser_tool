@@ -34,7 +34,7 @@ Single-user personal research tool. No UI, no server to manage. Runs on GitHub A
 - **7 Fair-Value models** per stock — DCF, Graham, PE, PB, EV/EBITDA, DDM, PEG — weighted into a Composite Fair Value with a Margin-of-Safety gate and sector-alias normalisation.
 - **Composite score /100** from five sub-scores (fundamental 35 · technical 30 · early-entry 15 · sentiment 10 · safety 10), cap-adjusted verdicts, confidence dots (●●● / ●●○ / ●○○), and a distinct **OVERVALUED** verdict.
 - **Market-regime gate** — Gold picks are suppressed only when the Nifty is **more than 2% below** its 20-day SMA (a tolerance band, so early-recovery days are not mistaken for downtrends).
-- **16-condition Gold filter** — BUY verdict, score, MoS, storm, RSI, balance-sheet health, pledge, spike suppression, Altman Z, earnings quality, interest cover, ROE, PEG, 3-day momentum, sector cycle and a Quick Pick label other than plain DEEP VALUE must *all* pass. When the sheet is empty, the run log names the gate that emptied it (v17.20).
+- **15-condition Gold filter** — BUY verdict, score, MoS, RSI, balance-sheet health, pledge, spike suppression, Altman Z, earnings quality, interest cover, ROE, PEG, 3-day momentum, sector cycle and a Quick Pick label other than plain DEEP VALUE must *all* pass. When the sheet is empty, the run log names the gate that emptied it (v17.20).
 - **Regime-aware stop & target** — ATR-based stop-loss scaled by horizon, sector and the stock's own volatility regime; a single **Target = regime multiplier × SL** (1.3× calm · 1.5× normal · 1.8× volatile).
 - **News & catalyst intelligence** — recent headlines per stock are read by an LLM that returns a sentiment verdict, a catalyst, a risk and results tone. Insider buy/sell, bulk-deal and regulatory flags are kept only when the model quotes the headline behind them (enforced in code); the prompt also forbids any number that does not appear in a headline. Feeds the sentiment sub-score.
 - **Real NSE pledge / promoter data** — fetched from a residential IP by a one-click local job (`fetch_nse_now.bat`, about once a week), committed as a validated, timestamped snapshot, and used by the cloud pipeline only when fresh (≤ 14 days).
@@ -64,7 +64,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (the only way it runs; no schedule)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (134 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (135 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -300,7 +300,7 @@ Section 13      DB maintenance — 400-day rolling window (outcome tables are ne
 
 ```
 Sub-scores
-  • fundamental  — PE bands, ROE, D/E, margins, earnings yield, promoter %, growth, FCF yield, CAGRs
+  • fundamental  — PE bands, ROE, D/E, margins, promoter %, growth, FCF yield, CAGRs
   • technical    — RSI, ADX, MACD, Supertrend, VWAP, OBV, Stoch, MFI, SMA-200 alignment
   • early_entry  — 12 signals (SME migration, pre-result insider buying, breakouts, accumulation …)
   • sentiment    — FII trend & QoQ, smart money, insider buy alert (SAST or news-evidenced),
@@ -316,13 +316,12 @@ Composite = Fund×0.35 + Tech×0.30 + EE×0.15 + Sent×0.10 + Safe×0.10
   ↓
 Market-regime gate — suppressed if Nifty is > 2% below its 20-day SMA
   ↓
-Gold filter — ALL 16 must pass
-   1 BUY verdict          6 BS health ≠ ALERT       11 Int Coverage ≥ 1.5×
-   2 Score ≥ 70           7 Pledge ≤ 10%            12 ROE ≥ 10%
-   3 15% ≤ MoS ≤ 40%      8 not spike-suppressed    13 PEG ≤ 8
-   4 Storm ≥ 5            9 Altman Z ≥ 1.8          14 3-day ROC ≥ 0
-   5 RSI ≤ 70            10 Earn Quality ≠ LOW      15 sector cycle OK
-  16 Quick Pick label is not plain DEEP VALUE (v17.24)
+Gold filter — ALL 15 must pass
+   1 BUY verdict          6 Pledge ≤ 10%            11 ROE ≥ 10%
+   2 Score ≥ 70           7 not spike-suppressed    12 PEG ≤ 8
+   3 15% ≤ MoS ≤ 40%      8 Altman Z ≥ 1.8          13 3-day ROC ≥ 0
+   4 RSI ≤ 70             9 Earn Quality ≠ LOW      14 sector cycle OK
+   5 BS health ≠ ALERT   10 Int Coverage ≥ 1.5×     15 label is not plain DEEP VALUE (v17.24)
   ↓
 ⭐ Gold – Early Movers
 ```
@@ -368,7 +367,7 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 ## Excel output — 9 sheets
 
 1. **📊 Full Dashboard** — up to 100 stocks × 128 columns (fewer when ETF/fund leakers are pruned). Row 2 states the header colour legend and the NSE snapshot's fetch time and age. AI analyst notes are not on this sheet — they appear on the Gold sheet and, for open positions, in the Performance sheet's AI Card column. News columns include Key Catalyst, News Sentiment, Primary Risk, *Insider (news)*, *Bulk Deal* and *Reg Flag*. Red headers mark the few columns that genuinely have no free source.
-2. **⭐ Gold – Early Movers** — the 16-condition filter; row 2 shows the criteria and, on bearish days, the suppression notice. One line below the picks names the stocks left out only because of the DEEP VALUE label (v17.24) or the 40 % limit (v17.25). Below it, the **Bearish-Regime Standouts** watchlist (or a greyed *Recent Resilience* strip on bullish days).
+2. **⭐ Gold – Early Movers** — the 15-condition filter; row 2 shows the criteria and, on bearish days, the suppression notice. One line below the picks names the stocks left out only because of the DEEP VALUE label (v17.24) or the 40 % limit (v17.25). Below it, the **Bearish-Regime Standouts** watchlist (or a greyed *Recent Resilience* strip on bullish days).
 3. **📊 Trade Summary** — Entry range / Stop Loss / Target / R:R / horizon / risk level for Gold picks (one value per header since v17.21).
 4. **🔔 Alert Log** — today's score vs the previous trading date's (also on a second run the same day, v17.21) with an action label (`SCORE DEGRADED` fires only on a genuine ≥ 3-point drop; weak-but-stable names show `LOW SCORE`).
 5. **📱 Delivery Preview** — WhatsApp / email text preview; the subject line shown is the one actually sent (v17.22.4).
@@ -418,7 +417,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
-| **v17.26** | **Correct figures, and a report that says what it knows.** An audit of 22 past dashboards found wrong units (D/E about 100 times too high for 88 stocks, small ROE values ×100), an old quarter under the heading "latest", a distress score built on one quarter's sales and applied to banks, and a fair-value range that was always ± 15 %. All corrected, and a daily self-check now leaves out figures that contradict each other. New: the 🔍 Rating Check sheet with the results of all earlier ratings, a follow-up of yesterday's BUY stocks, the reason for an empty Gold sheet, and a "not investment advice" notice everywhere. Weights and conditions are unchanged. |
+| **v17.26** | **Correct figures, and a report that says what it knows.** An audit of 22 past dashboards found wrong units (D/E about 100 times too high for 88 stocks, small ROE values ×100), an old quarter under the heading "latest", a distress score built on one quarter's sales and applied to banks, and a fair-value range that was always ± 15 %. All corrected, and a daily self-check now leaves out figures that contradict each other. New: the 🔍 Rating Check sheet with the results of all earlier ratings, a follow-up of yesterday's BUY stocks, the reason for an empty Gold sheet, and a "not investment advice" notice everywhere. A test on past prices, with its rules fixed beforehand, removed Storm Score ≥ 5 from the Gold conditions (now 15); weights are unchanged. |
 | **v17.25.1** | **One refused machine does not cost the day.** NSE sometimes refuses one GitHub machine and serves the next (24-Nov and 29-Dec-2026). The file check now looks three times, and if NSE still refuses, a new run starts by itself on another machine, at most two. A run without a report is red instead of green. A run whose mail could not be sent is red too. The 2027 holidays are loaded from `data/market_holidays.json` until NSE's own list arrives, and a missing calendar no longer stops trading days. |
 | **v17.25** | **Splits are not crashes, a limit on fair value, and a fresh Performance sheet.** (1) A bonus or split used to look like a fall of 50–90 % and could trigger a false stop-loss. Ratios now come from NSE's own daily file; old prices, indicators and the levels of open picks are restated on the ex-date (102 stocks in a year on the real database). (2) Four rules were tested on past prices with pass marks fixed first: "buy above the pick day's high" and "stop to break-even" failed; "no pick before results" met the marks but its effect is practically zero, so it was left out; the 40 % limit on the margin of safety passed and is Gold condition 3. (3) The Performance sheet shows only picks since 29-Dec-2026, after 0.25 % costs and against the Nifty 50; earlier picks stay in the database, are still tracked, and *Gold_Pick_Replay* compares the two periods. Guards G72–G74. |
 | **v17.24.1** | **A used-up LLM budget is said, not hidden.** On 29-Dec-2026 the LLM key had no budget left: the run sent 115 requests in vain and showed NEUTRAL / NONE / NO as if the news had been read. The run now stops asking after the first such error, shows `—` for unread news, and says so on the Full Dashboard and at the top of the e-mail. Also: no 200-day average of 0 for new listings, promoter filings older than 200 days ignored, impossible FII % not shown. No scoring, gate or level changed. |
