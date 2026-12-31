@@ -17,6 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from analysis.deep_value_probation import fair_value_too_high, is_on_probation  # noqa: E402
 from analysis.performance_window import PERFORMANCE_SINCE  # noqa: E402
+from database.corporate_actions import parse_factor  # noqa: E402
 
 LEVELS = ("cmp_at_recommendation", "stop_loss", "original_stop_loss", "t1")
 
@@ -96,8 +97,10 @@ def figures(wb, fd, a, check) -> list[str]:
     check(entry <= gold, f"CONSIDER ENTRY only for Gold picks (Gold {sorted(gold)}, entry {sorted(entry)})")
     # Splits and bonuses of the last 400 days, by the price factor in the log: the P/B on the
     # sheet against market cap x D/E / debt, which does not depend on the number of shares.
-    splits = {r["symbol"]: r["f"] for r in rows(a.after, "SELECT symbol, MAX(factor) f FROM corporate_action_log WHERE exchange='NSE' AND "
-                                                "status='APPLIED' AND ex_date>=date('now', '-400 days') GROUP BY symbol HAVING f>=1.4")}
+    # Not demergers (VEDL): there the book value itself changes, and Yahoo's totals lag.
+    splits = {r["symbol"]: r["factor"] for r in rows(a.after, "SELECT symbol, factor, detail FROM corporate_action_log WHERE exchange='NSE' "
+                                                     "AND status='APPLIED' AND factor>=1.4 AND ex_date>=date('now', '-400 days')")
+              if parse_factor(r["detail"]) and "DEMERGER" not in r["detail"]}
     cap = {r["symbol"]: float(m[1]) for r in rows(a.after, "SELECT symbol, updated_on u FROM symbol_master")
            if (m := re.search(r"mcap=([0-9.]+)", str(r["u"])))}
     L += ["", "| After a split / bonus | Factor | P/B at Yahoo | P/B shown | From the totals | MoS % |", "|---|---|---|---|---|---|"]

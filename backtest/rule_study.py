@@ -288,7 +288,9 @@ def check_corporate_actions(conn) -> tuple[list[str], pd.DataFrame]:
                                               "gap", "confirmed", "bar", "before"])
     n = rows[rows.exchange == "NSE"]
     ap = n[n.status == "APPLIED"].sort_values("ex_date", ascending=False)
-    got = dict(zip(zip(ap.symbol, ap.ex_date), ap.factor))
+    # From the log, not from this run: the daily pipeline has applied most of them already.
+    got = {(s, d): f for s, d, f in conn.execute("SELECT symbol, ex_date, factor FROM corporate_action_log "
+                                                 "WHERE exchange='NSE' AND status='APPLIED'")}
     bad = {k: got.get(k) for k, v in KNOWN.items() if abs((got.get(k) or 0) - (v or 0)) > 0.01}
     again = ca.run_corporate_actions(conn)
     left = [x for x in ca.price_falls(conn, since, 1.4)]
