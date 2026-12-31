@@ -6780,7 +6780,8 @@ def test_g76_v17_26_units_are_never_guessed():
         names = {n: 0 for n in __import__("re").findall(r"[A-Za-z_]\w*", block)}
         import builtins
         ns = {k: v for k, v in names.items() if not hasattr(builtins, k)}
-        ns.update(_fig=fc, _fvn=_fvn, _fv=_fv, stock={"mcap_cr": 1000}, **kw)
+        ns.update(_fig=fc, _fvn=_fvn, _fv=_fv, _sf=lambda v, d=0: fc.num(v) or d, _share_f={}, sym="X",
+                  stock={"mcap_cr": 1000}, **kw)
         exec(compile(block, "units", "exec"), ns)
         return ns["stock"]
     s = run(roe=1.74, roa=0.9, de=1.97, td=20, cash_v=300, gm=1.5, em=1.2, nm=0.8, ey=2, pb=3, cr=1.4, pe=20)
@@ -7176,7 +7177,7 @@ def test_g83_v17_26_storm_score_is_no_gold_condition():
     gen = xg.ExcelGeneratorV6(st, "20261230", run_time="10:00 IST", market_stats={"market_regime": "BULLISH"})
     assert set(gen._get_gold()["symbol"]) == {"LOW", "NONE", "HIGH"} and set(gen._gold_control()["symbol"]) == {"DV"}, "A"
     assert any(k == "storm_score" for *_x, k in xg.FULL_COLS) and any(k == "storm_score" for *_x, k in xg.GOLD_COLS), "A: column"
-    assert mf.GOLD_RULE_VERSION == "v17.26" and "HURTS → leaves" in rs.__doc__, "B"
+    assert mf.GOLD_RULE_VERSION == "v17.26.1" and "HURTS → leaves" in rs.__doc__, "B"
 
     gates = [label for _k, label, _m in gen._gold_gates()]
     assert len(gates) == 15 and gates[-1] == "not plain DEEP VALUE" and not any("torm" in g for g in gates), gates
@@ -7194,6 +7195,201 @@ def test_g83_v17_26_storm_score_is_no_gold_condition():
         assert "ALL 15 must pass" in doc and "ALL 16 must pass" not in doc and "16-condition" not in doc, path
         assert not re.search(r"(?i)storm ?(≥|>=|&ge;) ?5 .{0,60}(RSI|Altman)", doc), f"{path}: Storm still listed as a condition"
     return "✅ Storm Score is shown, not required; 15 conditions, one list everywhere"
+
+
+def _run_units_block(stock, share_f, fields):
+    """master_funnel's own lines from the raw Yahoo row to the profitability figures."""
+    import builtins, contextlib, io, re
+    from analysis import figure_check as fc
+    block = _mf_block("# ── Units (v17.26)", "# Current Ratio: direct assignment")
+    def _fvn(v):
+        try: return float(v) if v is not None else 0.0
+        except (ValueError, TypeError): return 0.0
+    def _fv(v):
+        f = _fvn(v); return round(f, 4) if f else "—"
+    ns = {n: 0 for n in re.findall(r"[A-Za-z_]\w*", block) if not hasattr(builtins, n)}
+    ns.update(_fig=fc, _fvn=_fvn, _fv=_fv, _sf=lambda v, d=0: d if fc.num(v) is None else fc.num(v), _share_f=share_f,
+              sym=stock["symbol"], stock=stock, **fields)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        exec(compile(block, "units", "exec"), ns)
+    return ns, out.getvalue()
+
+
+def test_g84_v17_26_1_book_value_after_a_split():
+    """v17.26.1. JSWDULUX, 1:10 split on 22-Oct-2026: Yahoo's P/B still divided by the old
+    book value, 0.48 instead of 4.83, and turned a premium into a margin of safety of +33 %.
+      A. share_factors: splits and bonuses, multiplied; no rights, demergers, BSE rows, old
+         or refused entries
+      B. price_to_book: the totals decide after a split; undecided is unknown; without a
+         split only a figure that profit AND totals contradict is left out (JSL)
+      C. price_to_earnings in the same way, but kept when it is not clear
+      D. master_funnel's own lines on the real JSWDULUX row: P/B, ROE worked out from it,
+         log line, and the margin of safety that follows; an unknown P/B is named
+    """
+    from analysis import figure_check as fc
+    from analysis.fair_value_engine import FairValueEngine
+    from database import corporate_actions as ca
+    db_path, orig = _setup_temp_db('g84')
+    try:
+        c = sqlite3.connect("market_data.db")
+        assert ca.share_factors(c, "2026-01-01") == {}, "A: no log yet"
+        c.execute(ca._DDL)
+        for s, ex, exch, detail, status in (
+                ("SPL", "2026-10-22", "NSE", "FVSPLT FRM RS 10 TO RS 1", "APPLIED"),
+                ("TWO", "2026-05-01", "NSE", "BONUS 1:1", "APPLIED"), ("TWO", "2026-09-01", "NSE", "BONUS 1:2", "APPLIED"),
+                ("BOTH", "2026-05-01", "NSE", "BONUS 1:1 + FVSPLT FRM RS 10 TO RS 2", "APPLIED"),
+                ("PAIR", "2026-05-01", "NSE", "BONUS 1:1 + BONUS 1:2", "APPLIED"),
+                ("RIGHTS", "2026-05-01", "NSE", "RIGHTS 3:5 @PRM RS 45", "APPLIED"), ("DEM", "2026-05-01", "NSE", "DEMERGER", "APPLIED"),
+                ("OLD", "2025-10-01", "NSE", "BONUS 1:1", "APPLIED"), ("BSE", "2026-05-01", "BSE", "BONUS 1:1", "APPLIED"),
+                ("REF", "2026-05-01", "NSE", "BONUS 1:1", "NO_JUMP")):
+            ca._log(c, s, ex, exch, 7.0, detail, status, 1.0)
+        got = ca.share_factors(c, "2026-01-01"); c.close()
+        assert got == {"SPL": 10.0, "TWO": 3.0, "BOTH": 10.0, "PAIR": 3.0}, f"A: {got}"
+    finally:
+        _restore(orig, db_path)
+
+    P = fc.price_to_book
+    assert P(0.4834, 10, None, 3.04, 0.02, 47.4, 11450, None) == (4.834, "split"), "B: market cap x D/E / debt"
+    assert P(0.4834, 10, 14.7, 3.04) == (4.834, "split") and P(4.9, 10, 14.7, 3.04) == (4.9, ""), "B: Yahoo is up to date again"
+    assert P(0.4834, 10, mcap=11450, equity=2370) == (4.834, "split"), "B: balance sheet"
+    assert P(6.0, 0.1, 1.8, 3.0) == (0.6, "split"), "B: shares combined"
+    assert P(0.4834, 10) == (None, "unknown"), "B: nothing to decide with"
+    assert P(2.0, 1.5, 7.35, 3.0) == (None, "unknown"), "B: between the two"
+    assert P(0.4834, 10, 14.7, 3.04, mcap=1145, equity=2370) == (None, "unknown"), "B: the sources disagree"
+    assert P(13.38, 1, 17.4, 5.3, 0.23, 6000, 78800) == (None, "unknown"), "B: JSL"
+    assert P(13.38, 1, 17.4, 5.3) == (13.38, "") and P(13.38, 1, None, 5.3, 0.23, 6000, 78800) == (13.38, ""), "B: one witness is not enough"
+    assert P(13.38, 1, 17.4, 5.3, 0.90, 6000, 78800)[1] == "", "B: the witnesses disagree"
+    assert P(3.3, 1, 17.4, 5.3, 0.23, 6000, 78800) == (3.3, "") and P(6.2, 1, 17.4, 5.3, 0.23, 6000, 78800) == (6.2, ""), "B: within 2 times"
+    assert P(2.0, 1, 17.4, 5.3, 0.23, 6000, 78800) == (2.0, "") and P(1.0, 1, 30, 3, mcap=300, equity=100) == (1.0, ""), "B: 1.6 times; 10 against 3"
+    assert P(0.4834, 10, None, 3.04, 0.01, 47.4, 11450) == (None, "unknown"), "B: a D/E of 0.01 is too coarse"
+    assert P(1.0, 1.2, 9, 3)[1] == "" and P(-7.9, 10, 9, 3) == (-7.9, "") and P("—", 10) == (None, ""), "B"
+
+    E = fc.price_to_earnings
+    assert E(3.29, 10, 3.2, 10) == (32.9, "split") and E(32.9, 10, 3.2, 10) == (32.9, ""), "C"
+    assert E(3.29, 10, 1.04, 10) == (3.29, ""), "C: between the two"
+    assert E(3.29, 10) == (3.29, "") and E(3.29, 1, 3.2, 10) == (3.29, "") and E(-5, 10, 3.2, 10) == (-5, ""), "C: kept"
+
+    row = dict(pe=32.93, pb=0.4834, ey=3.04, roe=0, roa=9, de=2.0, td=47.4, cash_v=300, gm=30, em=15, nm=9.1, ps_v=2.91)
+    base = {"symbol": "JSWDULUX", "mcap_cr": 11450, "close": 246.65, "eps": 7.49, "sector": "Basic Materials"}
+    def mos(ns):
+        st = dict(ns["stock"], pb=ns["pb"], pe=ns["pe"], bvps=round(246.65 / ns["pb"], 2))
+        eng = FairValueEngine()
+        return eng.get_composite_fair_value(eng.calculate_all_models(st, 1.0, 20.0), 246.65)["mos_pct"]
+    ns, log = _run_units_block(dict(base), {}, dict(row)); before = mos(ns)
+    ns, log = _run_units_block(dict(base), {"JSWDULUX": 10.0}, dict(row)); after = mos(ns)
+    assert ns["pb"] == 4.834 and abs(ns["stock"]["roe"] - 14.7) < 0.1 and ns["pe"] == 32.93, f"D: {ns['pb']}, {ns['stock']['roe']}"
+    assert "🔧 JSWDULUX: P/B 0.48 → 4.83 (split / bonus ×10)" in log and not ns["stock"].get("pb_unknown"), f"D: {log}"
+    assert before > 15 and after < 0 and before - after > 40, f"D: margin of safety {before:.0f} → {after:.0f}"
+    ns, log = _run_units_block(dict(base), {"JSWDULUX": 10.0}, dict(row, pe=3.293, ey=30.4))
+    assert (ns["pe"], ns["ey"], ns["stock"]["eps"], ns["pb"]) == (32.93, 3.0367, 7.4901, 4.834), "D: profit per share in the old shares too"
+    ns, log = _run_units_block(dict(base, total_assets_cr=9000, total_liab_cr=0), {"JSWDULUX": 10.0}, dict(row, td=0, de=0))
+    assert ns["pb"] == 0 and "P/B 0.48 → —" in log, f"D: {log}"
+    assert fc.check_stock(ns["stock"]) == ["P/B"], "D: named in Data Check"
+    full = open(_src_path('master_funnel.py'), encoding='utf-8').read()
+    assert full.index("_fig.price_to_book(") < full.index('stock.setdefault("pb", _pb_raw') < full.index("_fig.check_all(") < full.index("fv_engine.calculate_all_models(")
+    assert "_share_f = share_factors(_conn, (target_date - datetime.timedelta(days=_fig.SPLIT_LOOKBACK))" in full, "D: read from the log"
+    return "✅ P/B and P/E are put on today's number of shares, or left out when nothing decides"
+
+
+def test_g85_v17_26_1_not_known_is_not_zero():
+    """v17.26.1. RAJCC (few trading days) on 30-Dec-2026: RSI, ADX, Stochastic, MFI,
+    Support 1 and Resist 1 were 0 and scored as a very weak stock.
+      A. the stored row as shown: nothing / partly / fully computed
+      B. weekly changes only as far back as the stock has traded, on the real lines
+      C. the technical score of a stock without indicators is the neutral 50
+      D. spikes, chat commands and Gold conditions read "—" without failing
+    """
+    import pandas as pd
+    from analysis import figure_check as fc
+    from analysis.spike_screener import SpikeScreener
+    I = fc.indicators
+    none = I(0, "NEUTRAL", 0, 0, "NEUTRAL", 0, 0, "NEUTRAL", "NO", 0, 0, 0, 0, 100)
+    assert len(none) == 13 and set(none.values()) == {"—"}, f"A: {none}"
+    assert set(I(*[None] * 13).values()) == {"—"}, "A: NULLs"
+    young = I(0, "BUY", 0, 61.234, "BUY", 80, 55, "RISING", "YES", 90, 0, 110, 0, 100)
+    assert (young["adx"], young["sma_200"], young["support_2"]) == ("—",) * 3 and (young["rsi"], young["support_1"]) == (61.23, 90), f"A: {young}"
+    falling = I(120, "SELL", 40, 0, "SELL", 0, 0, "FALLING", "NO", 80, 0, 110, 0, 80)
+    assert (falling["rsi"], falling["stoch_k"], falling["mfi"], falling["above_vwap"]) == (0, 0, 0, "NO"), "A: a real 0 stays"
+    flat = I(120, "NEUTRAL", 0, 0, "NEUTRAL", 0, 0, "FALLING", "NO", 100, 0, 100, 0, 100)
+    assert (flat["rsi"], flat["stoch_k"], flat["mfi"], flat["support_1"]) == ("—", "—", "—", 100), "A: no movement"
+
+    block = _mf_block("# Weekly momentum from price history", "# v17.23: regression beta")
+    def weeks(closes):
+        ns = {"_fig": fc, "stock": {}, "history": pd.DataFrame({"close": closes})}
+        exec(compile(block, "weeks", "exec"), ns)
+        return [ns["stock"][k] for k in ("2w_chg", "4w_chg", "6w_chg", "8w_chg", "3d_roc")]
+    assert weeks([100.0] * 14 + [110.0]) == [10.0, "—", "—", "—", 10.0], "B"
+    assert weeks([100.0] * 40 + [110.0]) == [10.0] * 5 and weeks([100.0] * 39 + [110.0])[3] == "—" and weeks([]) == ["—"] * 5, "B"
+
+    block = _mf_block("_ts = 50.0  # base", '# ── Pre-compute fundamental_score')
+    def score(stock):
+        ns = {"stock": {"close": 100, **stock}, "_sf": lambda v, d=0.0: float(d) if fc.num(v) is None else fc.num(v), "max": max, "min": min}
+        exec(compile(block, "ts", "exec"), ns)
+        return ns["stock"]["technical_score"]
+    assert score(none) == score({}) == 50, f"C: {score(none)}, {score({})}"
+    assert score({**none, "above_vwap": "NO"}) == 48 and score({**none, "rsi": 0}) == 42, "C: known weakness still counts"
+
+    S = lambda **k: SpikeScreener().calculate_spike_score({"vol_ratio": 2.5, "delivery_pct": 70, "close": 100, **none, **k}, {})["tags"]
+    assert S(**{"2w_chg": "—", "4w_chg": "—"}) == [], "D: unknown fires nothing"
+    assert S(rsi=0) == [] and S(rsi=55) == ["RSI ACCUMULATION"] and S(adx=30) == ["STRONG TREND"], "D"
+    assert S(**{"2w_chg": 5, "4w_chg": "—"}) == ["MOMENTUM SURGE"], "D"
+    from reporting.command_parser import CommandParser
+    p = CommandParser([{"symbol": s, "8w_chg": v, "composite_score": 80, "verdict": "BUY", "mos_pct": 1, "early_entry_score": 1, "close": 1}
+                       for s, v in (("NEW", "—"), ("UP", 20.0), ("LOW", 1.0))])
+    seen = []
+    p._format_summary = lambda df, title: seen.append(list(df["symbol"]))
+    p.execute("momentum scan"); p.execute("sort by 8week")
+    assert seen == [["UP"], ["UP", "LOW", "NEW"]], f"D: {seen}"
+    from reporting.excel_generator import ExcelGeneratorV6
+    base = {"company_name": "T", "verdict": "BUY", "composite_score": 85.0, "mos_pct": 30.0, "bs_status": "HEALTHY", "pledge_pct": 0.0,
+            "spike_suppressed": False, "close": 100.0, **none, "3d_roc": "—", "4w_chg": "—"}
+    g = ExcelGeneratorV6([dict(base, symbol="OKSEC", sector="Healthcare"), dict(base, symbol="WEAK", sector="Technology")],
+                         "20261231", market_stats={"market_regime": "BULLISH"})
+    assert list(g._get_gold()["symbol"]) == ["OKSEC"], "D: a weak sector needs a known rise"
+    return "✅ figures that could not be computed show — and count as neutral everywhere"
+
+
+def test_g86_v17_26_1_only_gold_picks_are_called_an_entry():
+    """v17.26.1. AUROPHARMA had "CONSIDER ENTRY" on 30-Dec-2026: no pick that day (weak
+    market), PEG 15.8 against the limit of 8.
+      A. CONSIDER ENTRY = the Gold sheet of the same report, on good and on weak days
+      B. no call to buy for a stock that is not rated BUY
+      C. the text report says which of the BUY-rated stocks are picks
+    """
+    import openpyxl
+    from reporting.excel_generator import ExcelGeneratorV6
+    from reporting.daily_report_generator import DailyReportGenerator
+    from reporting.tooltip_formatter import TIPS
+    base = {"company_name": "T", "sector": "Healthcare", "verdict": "BUY", "composite_score": 85.0, "mos_pct": 30.0, "rsi": 55.0,
+            "bs_status": "HEALTHY", "pledge_pct": 0.0, "spike_suppressed": False, "close": 100.0, "3d_roc": 2.5, "spike_count": 1,
+            "spike_triggers": "x", "vol_ratio": 1.0, "early_entry_score": 40, "exchange_tag": "NSE", "smart_money_signals": "",
+            "guard_reasons": "", "rotation_stage": "NEUTRAL"}
+    st = [dict(base, symbol="PICK"), dict(base, symbol="PEG", peg=15.82), dict(base, symbol="DVAL", label="DEEP VALUE"),
+          dict(base, symbol="EARLY", verdict="NEUTRAL", early_entry_score=80, spike_count=0)]
+    def actions(regime, stocks=st, **kw):
+        g = ExcelGeneratorV6(stocks, "20261230", market_stats={"market_regime": regime}, **kw)
+        wb = openpyxl.Workbook(); g._tt_ref_anchors = {}; g._alert_log(wb)
+        ws = wb["🔔 Alert Log"]
+        return {ws.cell(r, 3).value: ws.cell(r, 9).value for r in range(3, ws.max_row + 1)}
+    good, weak = actions("BULLISH"), actions("BEARISH")
+    assert good == {"PICK": "CONSIDER ENTRY", "PEG": "MONITOR FOR ENTRY", "DVAL": "MONITOR ONLY — DEEP VALUE",
+                    "EARLY": "EARLY MOVER — WATCH"}, f"A/B: {good}"
+    assert weak["PICK"] == weak["PEG"] == "MONITOR FOR ENTRY" and "CONSIDER ENTRY" not in weak.values(), f"A: {weak}"
+    assert actions("BULLISH", prev_scores={"PICK": 95})["PICK"].startswith("REVIEW FOR EXIT"), "A: a falling score comes first"
+    assert actions("BULLISH", stocks=[]) in ({}, {None: None}), "A: no stocks"
+    assert "only for stocks on today's Gold sheet" in TIPS["Action Required"][1] and "ACCUMULATE:" not in TIPS["Action Required"][1], "B"
+    txt = lambda ms: (lambda t: t[t.index("SECTION B"):t.index("SECTION C")])(DailyReportGenerator(st, ms).generate_research_report())
+    assert "Gold picks today: PICK\n" in txt({"gold_symbols": ["PICK"]}) and "Gold picks today: none." in txt({"gold_symbols": []}), "C"
+    assert "Gold picks today" not in txt({}) and "BUY CANDIDATES" not in txt({}), "C"
+    mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
+    line = next(x for x in mf.splitlines() if 'market_stats["gold_symbols"] = ' in x).strip()
+    for regime, want in (("BULLISH", ["PICK"]), ("BEARISH", [])):
+        ns = {"market_stats": {}, "excel_gen": ExcelGeneratorV6(st, "20261230", market_stats={"market_regime": regime})}
+        exec(line, ns)
+        assert ns["market_stats"]["gold_symbols"] == want, f"C: {regime}"
+    assert mf.index('market_stats["gold_symbols"] = ') < mf.index("report_txt = DailyReportGenerator("), "C: known before the report"
+    return "✅ CONSIDER ENTRY = a Gold pick, nothing else"
 
 
 def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
@@ -8250,7 +8446,11 @@ def test_g52_v17_21_report_display_fixes():
 
     # E (static — the enrichment loop needs the full pipeline)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'stock["support_2"] > _cmp_sr' in mf and 'stock["resist_2"] < _cmp_sr' in mf, "E: S2/R2 guard missing"
+    from analysis.figure_check import indicators
+    ind = lambda close: indicators(1, "BUY", 30, 55, "BUY", 50, 50, "RISING", "YES", 95, 98, 110, 105, close)
+    assert (ind(100)["support_2"], ind(100)["resist_2"]) == (98, 105), "E: S2/R2 not broken"
+    assert ind(97)["support_2"] == "—" and ind(106)["resist_2"] == "—", "E: S2/R2 guard missing"
+    assert "_fig.indicators(sma200, st, adx, rsi, macd_s, stk, mfi, obv_s, vwap_s," in mf, "E"
     assert 'if abs(_pe_sm) < 500:' in mf, "E: P/E clamp guard missing on the symbol_master path"
     # F
     ai = open(_src_path('ai/ai_analyst.py'), encoding='utf-8').read()
@@ -8299,7 +8499,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.26"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.26.1"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -9950,6 +10150,9 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g81_v17_26_the_report_says_what_it_knows))
     v14_1_results.append(_run_one_test(test_g82_v17_26_rating_study_is_honest))
     v14_1_results.append(_run_one_test(test_g83_v17_26_storm_score_is_no_gold_condition))
+    v14_1_results.append(_run_one_test(test_g84_v17_26_1_book_value_after_a_split))
+    v14_1_results.append(_run_one_test(test_g85_v17_26_1_not_known_is_not_zero))
+    v14_1_results.append(_run_one_test(test_g86_v17_26_1_only_gold_picks_are_called_an_entry))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))

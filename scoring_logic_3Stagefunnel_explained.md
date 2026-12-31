@@ -823,3 +823,5 @@ A user hovering over the **Score /100** or **Verdict** column headers sees exact
 **Document version (October 2026):** funnel and scoring sections re-verified against the code at v17.19 — unchanged since v16.4. Stage counts updated from production logs. LLM, Gold-filter, trade-plan and outcome-tracking changes since v12.6.1 are summarised in the current-state note at the top.
 
 **v17.26 (December 2026):** weights and thresholds unchanged; the inputs were corrected (units of D/E, ROE and margins, latest quarter, yearly sales, dividend yield). A figure that contradicts the stock's other figures is left out and not scored; an unknown D/E scores nothing, a real 0 scores as "no debt".
+
+**v17.26.1 (December 2026):** weights and thresholds unchanged. A technical figure that could not be computed (too few trading days) counts as neutral instead of 0, and P/B is put on the new number of shares after a split or bonus.

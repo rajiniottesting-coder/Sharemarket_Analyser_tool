@@ -1,3 +1,12 @@
+from analysis.figure_check import num
+
+
+def _num(v):
+    """A figure that is not known ("—") fires no trigger."""
+    x = num(v)
+    return 0.0 if x is None else x
+
+
 class SpikeScreener:
     def check_anti_trigger_guard(self, data):
         """
@@ -58,13 +67,13 @@ class SpikeScreener:
             triggers.append("TECHNICAL BREAKOUT")
 
         # TRIGGER 3: Strong Trend (ADX > 25 = confirmed trend + delivery conviction)
-        _adx = float(data.get('adx', 0) or 0)
+        _adx = _num(data.get('adx'))
         if _adx > 25 and deliv > 60 and vol > 1.5:
             triggers.append("STRONG TREND")
 
         # TRIGGER 4: RSI Accumulation Zone + volume surge
         # RSI 45-65: momentum building but not overbought = ideal entry zone
-        _rsi = float(data.get('rsi', data.get('rsi_14', 50)) or 50)
+        _rsi = _num(data.get('rsi', data.get('rsi_14')))
         if 45 < _rsi <= 65 and vol > 2.0:
             triggers.append("RSI ACCUMULATION")
 
@@ -75,8 +84,8 @@ class SpikeScreener:
 
         # TRIGGER 6: Momentum Surge
         # 2-week return > 3% AND accelerating vs 4-week return + volume confirming
-        _chg2w = float(data.get('2w_chg', data.get('chg_2w', 0)) or 0)
-        _chg4w = float(data.get('4w_chg', data.get('chg_4w', 0)) or 0)
+        _chg2w = _num(data.get('2w_chg', data.get('chg_2w')))
+        _chg4w = _num(data.get('4w_chg', data.get('chg_4w')))
         if _chg2w > 3.0 and _chg2w > _chg4w and vol > 1.5:
             triggers.append("MOMENTUM SURGE")
 

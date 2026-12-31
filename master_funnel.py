@@ -96,7 +96,7 @@ def _refresh_resilience_watch(stocks, market_regime, today_iso):
     _added = _updated = 0
     for st in (stocks or []):
         try:
-            _stock_3d = float(st.get("3d_roc", 0) or 0)
+            _stock_3d = _sf(st.get("3d_roc", 0), 0)
         except (TypeError, ValueError):
             continue
         _rel = round(_stock_3d - _nifty_3d, 2)
@@ -581,7 +581,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.26"
+GOLD_RULE_VERSION = "v17.26.1"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -1676,6 +1676,7 @@ def run_master_pipeline():
         _syms = [s.get("symbol","") for s in final_100_list]
         _sym_placeholders = ",".join(["?"]*len(_syms))
         _ti_map = {}
+        _share_f = {}
         _sm_map = {}   # symbol_master: company_name, sector, cap_category
         _dp_map = {}   # daily_prices extra cols: day_chg_pct, 52w high/low
         try:
@@ -1880,6 +1881,13 @@ def run_master_pipeline():
             except Exception:
                 pass
 
+            # v17.26.1: Yahoo's P/B (and sometimes P/E) after a split or bonus
+            try:
+                from database.corporate_actions import share_factors
+                _share_f = share_factors(_conn, (target_date - datetime.timedelta(days=_fig.SPLIT_LOOKBACK)).strftime("%Y-%m-%d"))
+            except Exception as _sfe:
+                print(f"   ⚠️  Splits of the last year not read: {_sfe}")
+
             _conn.close()
         except Exception as _e:
             print(f"⚠️  DB enrichment warning: {_e}")
@@ -1890,12 +1898,10 @@ def run_master_pipeline():
 
             # Weekly momentum from price history
             if not history.empty:
-                curr = float(history.iloc[-1]["close"])
+                # v17.26.1: "—" when the stock has not traded that long (it was 0)
+                _closes = history["close"].tolist()
                 def _chg(n):
-                    if len(history) >= n:
-                        base = float(history.iloc[-n]["close"])
-                        return round((curr - base) / base * 100, 2) if base > 0 else 0
-                    return 0
+                    return _fig.change_pct(_closes, n)
                 stock["2w_chg"] = _chg(11)
                 stock["4w_chg"] = _chg(21)
                 stock["6w_chg"] = _chg(31)
@@ -1905,7 +1911,7 @@ def run_master_pipeline():
                 stock["3d_roc"] = _chg(4)
             else:
                 for k in ["2w_chg", "4w_chg", "6w_chg", "8w_chg", "3d_roc"]:
-                    stock[k] = 0
+                    stock[k] = "—"
 
             # v17.23: regression beta (analysis/market_beta.py). No volatility
             # stand-in: unknown stays "—" and every consumer reads it as 1.0.
@@ -2187,6 +2193,26 @@ def run_master_pipeline():
                 # of the number ("below 2 is a fraction" showed a ROE of 1.74 % as 174 %).
                 _pct = _fig.percent
                 _de_now = _fig.debt_to_equity(de, td, cash_v)     # None = not known
+
+                # v17.26.1: P/E and P/B before anything is worked out from them. After a
+                # split Yahoo's figure per share can still count the old shares.
+                _f_shares = _share_f.get(sym, 1.0)
+                _pe_new, _pe_how = _fig.price_to_earnings(pe, _f_shares, ps_v, nm)
+                if _pe_how:
+                    print(f"   🔧 {sym}: P/E {_fvn(pe):.2f} → {_pe_new:.2f} (split / bonus ×{_f_shares:g})")
+                    pe, ey = _pe_new, round(100 / _pe_new, 4)
+                    stock["pe"] = _pe_new if _pe_new < 500 else "—"
+                    if _sf(stock.get("close"), 0) > 0:
+                        stock["eps"] = round(_sf(stock.get("close"), 0) / _pe_new, 4)
+                _pb_new, _pb_how = _fig.price_to_book(
+                    pb, _f_shares, roe, ey, _de_now, td, stock.get("mcap_cr"),
+                    _fvn(stock.get("total_assets_cr")) - _fvn(stock.get("total_liab_cr"))
+                    if _fvn(stock.get("total_liab_cr")) > 0 else None)
+                if _pb_how:
+                    print(f"   🔧 {sym}: P/B {_fvn(pb):.2f} → "
+                          + (f"{_pb_new:.2f} (split / bonus ×{_f_shares:g})" if _pb_new else "— (contradicted by the company's totals)"))
+                    stock["pb_unknown"] = _pb_how == "unknown"
+                    pb = _pb_new or 0
 
                 # Profitability
                 # When yfinance has no direct data (roe=0), derive from available ratios:
@@ -2543,37 +2569,9 @@ def run_master_pipeline():
             # Enrich from technical_indicators
             if sym in _ti_map:
                 sma200, st, adx, rsi, macd_s, stk, mfi, obv_s, vwap_s, s1, s2, r1, r2, atr14, atr_baseline = _ti_map[sym]
-                stock["sma_200"]    = round(float(sma200), 2) if sma200 else 0
-                stock["supertrend"] = st or "NEUTRAL"
-                stock["adx"]        = round(float(adx), 2) if adx else 0
-                stock["rsi"]        = round(float(rsi), 2) if rsi else 0
-                stock["macd_signal"]= macd_s or "NEUTRAL"
-                stock["stoch_k"]    = round(float(stk), 2) if stk else 0
-                stock["mfi"]        = round(float(mfi), 2) if mfi else 0
-                stock["obv_signal"] = obv_s or "—"
-                stock["above_vwap"] = vwap_s or "—"
-                stock["support_1"]  = round(float(s1), 2) if s1 else 0
-                # v12.6 (#6): support_2/resist_2 may legitimately be 0 in
-                # the DB when (a) history is too short, or (b) prior-window
-                # max ≈ recent 20-day max (collapsed-into-R1). In both cases
-                # we want the cell to render "—" rather than "0.00".
-                stock["support_2"]  = round(float(s2), 2) if s2 else "—"
-                stock["resist_1"]   = round(float(r1), 2) if r1 else 0
-                stock["resist_2"]   = round(float(r2), 2) if r2 else "—"
-                # v17.21: Support 2 / Resist 2 are the PRIOR 52-week low / high
-                # (bars before the last 20). Once the price has broken through
-                # one of them it is no longer support / resistance — on
-                # 19-Oct-2026 12 stocks at fresh lows showed a "Support 2"
-                # above the CMP (e.g. NTPC 315.55 vs 309). Show "—" then.
-                try:
-                    _cmp_sr = float(stock.get("close", 0) or 0)
-                except (TypeError, ValueError):
-                    _cmp_sr = 0.0
-                if _cmp_sr > 0:
-                    if isinstance(stock["support_2"], float) and stock["support_2"] > _cmp_sr:
-                        stock["support_2"] = "—"
-                    if isinstance(stock["resist_2"], float) and stock["resist_2"] < _cmp_sr:
-                        stock["resist_2"] = "—"
+                # v17.26.1: "could not be computed" is stored as 0; shown and read as "—"
+                stock.update(_fig.indicators(sma200, st, adx, rsi, macd_s, stk, mfi, obv_s, vwap_s,
+                                             s1, s2, r1, r2, stock.get("close")))
                 # v14.6: ATR-14 used downstream by multi-factor SL/T derivation
                 stock["atr_14"]     = round(float(atr14), 2) if atr14 else 0
                 # v15.0: 252-day baseline ATR for regime detection (extended
@@ -2786,7 +2784,7 @@ def run_master_pipeline():
                 _adx_s  = _sf(stock.get("adx", 0), 0)
                 _macd_s = str(stock.get("macd_signal", "NEUTRAL"))
                 _st_s   = str(stock.get("supertrend", "NEUTRAL"))
-                _vwap_s = str(stock.get("above_vwap", "NO"))
+                _vwap_s = str(stock.get("above_vwap", "—"))
                 _obv_s  = str(stock.get("obv_signal", "NEUTRAL"))
                 # RSI contribution
                 # Session 16: added +2 for strong-but-not-overbought RSI (60-70)
@@ -2809,7 +2807,7 @@ def run_master_pipeline():
                 elif _st_s == "SELL": _ts -= 8
                 # VWAP
                 if _vwap_s == "YES": _ts += 4
-                else:                _ts -= 2
+                elif _vwap_s == "NO": _ts -= 2     # v17.26.1: not for "not known"
                 # OBV
                 if _obv_s == "RISING":  _ts += 4
                 elif _obv_s == "FALLING": _ts -= 4
@@ -4502,6 +4500,7 @@ def run_master_pipeline():
         market_stats["ai_note"] = missing_ai_note(final_100_list, _held_cards_pending)
         if market_stats["ai_note"]:
             print(f"   ⚠️  {market_stats['ai_note']}")
+        market_stats["gold_symbols"] = [str(s) for s in excel_gen._get_gold().get("symbol", [])]     # text report
         # v17.25: Nifty 50 daily changes for "Better Than Nifty" (None = shown as —).
         from analysis.market_beta import nifty_returns
         market_stats["nifty_returns"] = nifty_returns()

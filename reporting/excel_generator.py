@@ -613,7 +613,7 @@ GLOSSARY_DATA = [
      "the bad ones too. Ratings made before v17.26 used some wrong figures and are shown apart.","🔍 Rating Check"),
     ("QUALITY SCORES","Data Check",
      "Daily self-check: figures that can be worked out twice from different fields must "
-     "roughly agree (ROE, D/E, dividend yield, FII %, 52-week range). \"Left out: …\" names "
+     "roughly agree (ROE, D/E, P/B, dividend yield, FII %, 52-week range). \"Left out: …\" names "
      "the ones that do not; they show \"—\" and are not scored. \"Nothing to compare\" = no second source today. OK does not prove a figure "
      "right, because both sources can share a mistake.","Full Dashboard"),
     ("QUALITY SCORES","Beneish M","Manipulation risk score (Beneish 1999). "
@@ -648,7 +648,8 @@ GLOSSARY_DATA = [
      "SELL = MACD line crossed below signal line (bearish momentum) | "
      "NEUTRAL = no recent crossover","Full Dashboard"),
     ("TECHNICAL","RSI (14)",
-     "Relative Strength Index, 0–100. "
+     "Relative Strength Index, 0–100. '—' = the stock has traded for fewer than 20 days, or its price "
+     "did not move: not known and not scored (v17.26.1; the same for ADX, Stoch %K, MFI, Support 1, Resist 1). "
      "< 30 = Oversold (potential reversal up, look for buy signal) | "
      "30–50 = Bearish zone (weak, avoid fresh entry) | "
      "50–60 = Neutral (no strong signal) | "
@@ -657,7 +658,7 @@ GLOSSARY_DATA = [
      "Best entry: RSI 50–65 with MACD BUY and Supertrend BUY","Full Dashboard"),
     ("TECHNICAL","ADX",
      "Average Directional Index — measures trend strength (0–100), not direction. "
-     "< 20 = Weak/no trend (sideways, avoid trend strategies) | "
+     "'—' = fewer than 28 trading days | < 20 = Weak/no trend (sideways, avoid trend strategies) | "
      "20–25 = Emerging trend (watch closely) | "
      "25–40 = Strong trend (good for momentum entry) | "
      "> 40 = Very strong trend (ride with trailing stop)","Full Dashboard"),
@@ -767,7 +768,8 @@ GLOSSARY_DATA = [
      "<1 = trading below book (possible deep value or value trap) | "
      "1–2 = reasonable (banks, metals) | 2–5 = premium (justified if ROE>15%) | "
      ">5 = high (asset-light compounders only) | "
-     "'—' = raw value ≥ 500 (tiny-book-value distortion; v10.16 Option B)",
+     "'—' = raw value ≥ 500 (tiny-book-value distortion; v10.16 Option B), or the company's "
+     "totals contradict it. After a split or bonus it is put on the new number of shares (v17.26.1)",
      "All sheets"),
     ("VALUATION","P/S",
      "Price-to-Sales = MCap ÷ Annual Revenue. "
@@ -2269,6 +2271,10 @@ class ExcelGeneratorV6:
                # (alarm), so a genuine score drop stays visually distinct.
                "⚠ LOW SCORE":"FEF3C7"}
         ri=3
+        # v17.26.1: "consider entry" only for a stock on the Gold sheet of the same
+        # report. AUROPHARMA had it on 30-Dec-2026, a day without any pick (weak
+        # market) and with a PEG of 15.8 against the limit of 8.
+        _picks = set(self._get_gold().get("symbol", [])) if len(self.df) else set()
         _prev_dates = (self.market_stats or {}).get("prev_dates") or {}
         def _day(iso):
             try: d = datetime.strptime(str(iso)[:10],"%Y-%m-%d")
@@ -2299,7 +2305,6 @@ class ExcelGeneratorV6:
             early= _sf(stk.get("early_entry_score",0))
             comp = _sf(stk.get("composite_score",0))
             verd = str(stk.get("verdict","WATCHLIST"))
-            mos  = _sf(stk.get("mos_pct", stk.get("upside", 0)))
             vol  = _sf(stk.get("vol_ratio", 1.0))
 
             if spk>=1 or early>=70 or comp<30:
@@ -2371,7 +2376,7 @@ class ExcelGeneratorV6:
                     act = "MONITOR ONLY — DEEP VALUE"     # v17.24: not recommended
                 elif verd == "BUY" and _fv_too_high(stk.get("mos_pct")):
                     act = "MONITOR ONLY — FAIR VALUE TOO HIGH"     # v17.25
-                elif verd == "BUY" and mos > 10 and comp >= 65:
+                elif sym in _picks:
                     act = "CONSIDER ENTRY"
                 elif verd == "BUY":
                     act = "MONITOR FOR ENTRY"
@@ -2384,7 +2389,7 @@ class ExcelGeneratorV6:
                 elif vol >= 3.0:
                     act = "VOLUME ALERT — INVESTIGATE"
                 elif early >= 70:
-                    act = "EARLY MOVER — ACCUMULATE"
+                    act = "EARLY MOVER — WATCH"     # not rated BUY: no call to buy
                 elif verd == "WATCHLIST":
                     act = "MONITOR CLOSELY"
                 else:

@@ -346,6 +346,23 @@ def symbols_on_hold(conn) -> set:
     return {r[0] for r in conn.execute("SELECT symbol FROM corporate_action_log WHERE status='UNCONFIRMED'")}
 
 
+def share_factors(conn, since: str) -> dict:
+    """symbol -> new shares per old share from the splits and bonuses applied since
+    `since` (v17.26.1). Not the logged price factor: a rights issue also brings money
+    into the company and a demerger takes a business out, so there it is no share count."""
+    if not _cols(conn, "corporate_action_log"):
+        return {}
+    out = {}
+    for sym, detail in conn.execute("SELECT symbol, detail FROM corporate_action_log WHERE exchange='NSE' "
+                                    "AND status='APPLIED' AND ex_date>=?", (since,)):
+        f = 1.0
+        for part in str(detail or "").split(" + "):
+            f *= parse_factor(part) or 1.0
+        if f != 1.0:
+            out[sym] = out.get(sym, 1.0) * f
+    return out
+
+
 def factor_since(conn, symbol: str, day: str) -> float:
     """Product of the ratios applied after `day`: converts an old price note to today's unit."""
     if not _cols(conn, "corporate_action_log"):

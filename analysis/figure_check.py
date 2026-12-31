@@ -1,5 +1,5 @@
 """
-analysis/figure_check.py — v17.26 · units of the stored figures, and a daily
+analysis/figure_check.py — v17.26.1 · units of the stored figures, and a daily
 check that a stock's own figures agree with each other
 
 UNITS. backfill_history stores Yahoo's figures in fundamental_metrics in fixed
@@ -19,6 +19,8 @@ they catch a wrong unit or a wrong period, not a small difference in definition.
 Pure Python, no I/O.
 """
 from __future__ import annotations
+
+import math
 
 UNKNOWN = "—"
 NOT_COMPARED = "Nothing to compare"
@@ -78,6 +80,100 @@ def dividend_yield(price, paid, forward, payout=None, eps=None, fallback=0.0) ->
     return round(best / p * 100, 4)
 
 
+# ── after a split or bonus (v17.26.1) ─────────────────────────────────────────
+SPLIT_MIN = 1.4          # smaller changes in the number of shares are not looked at
+SPLIT_LOOKBACK = 400     # calendar days: a book value is at most a year old
+
+
+def _vote(value, factor, other):
+    """Which is right, `value` or value x factor? 1.0, factor, or None when `other`
+    (the same ratio from the company's totals) lies between the two."""
+    d = {f: abs(math.log(other / (value * f))) for f in (1.0, factor)}
+    best = min(d, key=d.get)
+    return best if d[best] <= 0.5 * max(d.values()) else None
+
+
+def price_to_book(pb, share_factor=1.0, roe=None, earn_yield=None, de=None, debt=None, mcap=None, equity=None):
+    """(P/B, what was done: "" / "split" / "unknown").
+
+    Yahoo divides today's price by a book value PER SHARE that can still count the old
+    number of shares (JSWDULUX after its 1:10 split of 22-Oct-2026: 0.48 instead of 4.8,
+    so a stock at a premium showed a margin of safety of +33 %). The company's totals do
+    not depend on the number of shares:  P/B = ROE / earnings yield
+    = market cap x D/E / debt = market cap / equity.
+      after a split  the totals decide between P/B and P/B x new shares per old share;
+                     when they do not, the P/B is unknown
+      otherwise      unknown when profit and totals agree with each other and both are
+                     more than 2 times away from it (JSL 13.4 on 20-Jul-2026, about 3.2)
+    roe and earn_yield in percent, de as a ratio, amounts in Rs crore."""
+    pb, f = num(pb), num(share_factor) or 1.0
+    if not pb or pb <= 0:
+        return pb, ""
+    pos = lambda *v: all(x is not None and x > 0 for x in v)
+    roe, ey, de, debt, mcap, eq = map(num, (roe, earn_yield, de, debt, mcap, equity))
+    profit = roe / ey if pos(roe, ey) else None
+    totals = ([mcap * de / debt] if pos(mcap, de, debt) and de > 0.01 else []) + ([mcap / eq] if pos(mcap, eq) else [])
+    if not 1 / SPLIT_MIN < f < SPLIT_MIN:
+        votes = {_vote(pb, f, x) for x in totals + ([profit] if profit else [])} - {None}
+        if len(votes) != 1:
+            return None, "unknown"
+        v = votes.pop()
+        return (pb, "") if v == 1.0 else (round(pb * v, 4), "split")
+    for t in totals if profit else []:
+        if max(t, profit) < 1.5 * min(t, profit) and (min(t, profit) > 2 * pb or max(t, profit) < pb / 2):
+            return None, "unknown"
+    return pb, ""
+
+
+def price_to_earnings(pe, share_factor=1.0, ps=None, net_margin=None):
+    """(P/E, "" / "split"). After a split the profit per share can lag in the same way;
+    price / sales / net margin is the same ratio from totals. Kept when that is not clear."""
+    pe, f, ps, nm = num(pe), num(share_factor) or 1.0, num(ps), num(net_margin)
+    if not pe or pe <= 0 or 1 / SPLIT_MIN < f < SPLIT_MIN or not ps or not nm or ps <= 0 or nm <= 0:
+        return pe, ""
+    v = _vote(pe, f, ps / nm * 100)
+    return (round(pe * v, 4), "split") if v not in (None, 1.0) else (pe, "")
+
+
+# ── technical figures that could not be computed (v17.26.1) ───────────────────
+def indicators(sma200, supertrend, adx, rsi, macd, stoch, mfi, obv, vwap, s1, s2, r1, r2, close=None) -> dict:
+    """The stored technical row as shown and scored. The database keeps 0 for "could not
+    be computed"; here it becomes "—", which every reader takes as neutral.
+      no 20-day low / high   the row holds no indicators at all (fewer than 20 trading
+                             days, RAJCC on 30-Dec-2026: RSI 0 was scored as very weak)
+      low = high             20 days without any move: RSI, Stochastic and MFI say nothing
+      ADX 0                  fewer than 28 trading days
+    RSI, Stochastic and MFI can really be 0 (falling every day) and then stay 0."""
+    r = lambda v: round(num(v) or 0, 2)
+    known = r(s1) > 0 and r(r1) > 0
+    moved = known and r(r1) > r(s1)
+    c = num(close) or 0
+    s2, r2 = r(s2), r(r2)
+    return {
+        "sma_200":     r(sma200) or UNKNOWN,
+        "supertrend":  (supertrend or "NEUTRAL") if known else UNKNOWN,
+        "adx":         r(adx) or UNKNOWN,
+        "rsi":         r(rsi) if moved else UNKNOWN,
+        "macd_signal": (macd or "NEUTRAL") if known else UNKNOWN,
+        "stoch_k":     r(stoch) if moved else UNKNOWN,
+        "mfi":         r(mfi) if moved else UNKNOWN,
+        "obv_signal":  (obv or UNKNOWN) if known else UNKNOWN,
+        "above_vwap":  (vwap or UNKNOWN) if known else UNKNOWN,
+        "support_1":   r(s1) if known else UNKNOWN,
+        "resist_1":    r(r1) if known else UNKNOWN,
+        # Prior 52-week low / high. Once the price is through, it is no support /
+        # resistance any more (v17.21: NTPC 315.55 against a price of 309).
+        "support_2":   s2 if s2 and not 0 < c < s2 else UNKNOWN,
+        "resist_2":    r2 if r2 and not c > r2 else UNKNOWN,
+    }
+
+
+def change_pct(closes, n):
+    """% change of the last close against the n-th last one; "—" with fewer closes."""
+    base = num(closes[-n]) if len(closes) >= n else None
+    return round((float(closes[-1]) - base) / base * 100, 2) if base and base > 0 else UNKNOWN
+
+
 def is_financial(sector) -> bool:
     """Banks, lenders, insurers. Debt is their raw material, so Altman Z,
     Beneish M, interest cover and net debt / EBITDA say nothing about them."""
@@ -95,6 +191,8 @@ def check_stock(st: dict, made: list | None = None) -> list:
     by "—", together with the number the score reads. `made` collects the
     comparisons that could be made at all."""
     out, made = [], [] if made is None else made
+    if st.get("pb_unknown"):            # price_to_book(): the totals contradict it
+        out.append("P/B")
     ey, pb = num(st.get("earnings_yield")), num(st.get("pb"))
 
     # ROE = earnings yield x P/B

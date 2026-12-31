@@ -28,7 +28,7 @@ class CommandParser:
             return self._format_summary(filtered, "EARLY MOVERS (Score >= 50)")
 
         if "momentum scan" in cmd:
-            filtered = self.df[(self.df['8w_chg'] > 15) & (self.df['composite_score'] > 65)]
+            filtered = self.df[(pd.to_numeric(self.df['8w_chg'], errors='coerce') > 15) & (self.df['composite_score'] > 65)]
             return self._format_summary(filtered, "MOMENTUM RADAR (8W > 15%)")
 
         if "deep value list" in cmd:
@@ -47,7 +47,8 @@ class CommandParser:
             sort_key = cmd.replace("sort by ", "")
             mapping = {"early": "early_entry_score", "score": "composite_score", "mos": "mos_pct", "8week": "8w_chg"}
             col = mapping.get(sort_key, "composite_score")
-            sorted_df = self.df.sort_values(by=col, ascending=False).head(10)
+            sorted_df = self.df.sort_values(
+                by=col, ascending=False, key=lambda s: pd.to_numeric(s, errors='coerce')).head(10)
             return self._format_summary(sorted_df, f"TOP 10 BY {sort_key.upper()}")
 
         return "⚠️ Command not recognized. Use 'help' to see Section 11 triggers."

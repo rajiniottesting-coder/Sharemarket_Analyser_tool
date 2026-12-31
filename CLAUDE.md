@@ -1,5 +1,5 @@
 # CLAUDE.md — NSE/BSE Stock Analyser Tool
-## AI Context File · v17.26 · December 2026
+## AI Context File · v17.26.1 · December 2026
 
 This file gives Claude (or any AI assistant) the project context needed to understand, debug or extend this codebase. **Read it first** before making any change.
 
@@ -45,7 +45,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above
 ├── reset_performance_tracking.py Guarded wipe of the 3 outcome tables (workflow manual-dispatch only;
 │                                 since v17.21 bump GOLD_RULE_VERSION instead for a rule change)
-├── test_v13_v14_consolidated.py  Regression suite — 135 guards, all green on Linux and in the Windows-like run (v17.26)
+├── test_v13_v14_consolidated.py  Regression suite — 138 guards, all green on Linux and in the Windows-like run (v17.26.1)
 │                                 (the deep ScoringEngine suite test_v11.0.2_full_withdummies.py lives in
 │                                  git history at 088cf23 — its stale repo copy was removed in v17.22.1; §20)
 ├── test_run.py · test_yfinance.py    Manual helpers (not part of the suite)
@@ -82,7 +82,8 @@ Sharemarket_Analyser_tool/
 │   ├── deep_value_probation.py   DEEP VALUE: label test, R, forward-test rule (v17.22); before/since v17.24 comparison
 │   ├── ownership_change.py       v17.24 — promoter / FII / pledge changes, one source each
 │   ├── performance_window.py     v17.25 — PERFORMANCE_SINCE, trading costs, Nifty over the same days
-│   ├── figure_check.py           v17.26 — units of the stored figures (percent; D/E in percent of equity) and the daily self-check
+│   ├── figure_check.py           v17.26 — units of the stored figures (percent; D/E in percent of equity) and the daily self-check;
+│   │                             v17.26.1 — P/B and P/E after a split, "not known" of the technical figures
 │   ├── rating_history.py         v17.26 — every rating kept; what followed 20 trading days later; yesterday's BUY stocks
 │   ├── risk_metrics.py           Sharpe / Sortino / Calmar (v16.0)
 │   ├── survivorship_audit.py     Open positions vs today's universe (v16.0)
@@ -246,6 +247,8 @@ Section 12    Email (Excel + Gold file + text report)
 Section 13    enforce_circular_queue (400 days); run_stats row
 On exception  error email (is_error=True)
 ```
+
+**v17.26.1:** `_fig.price_to_earnings()` / `price_to_book()` run at the top of the fundamentals block of Section 5, before ROE, ROCE, book value per share and the self-check read them; `_fig.indicators()` turns the stored technical row into what is shown and scored.
 
 **v17.26:** right after `latest_analysis_results` is saved, `rating_history` hands over yesterday's BUY stocks (`followup`, read BEFORE today is written) and stores today's ratings; `results()` runs once the Nifty changes are loaded, before the Excel is built.
 
@@ -424,6 +427,10 @@ Returns a dict merged onto the stock dict. All fields return `"—"` when inputs
 | `beneish_m` | Beneish M | Real 8-variable Beneish (1999) M-Score (v12.9), clamped [−10, 10]; falls back to the TATA accrual proxy when only one year of statements exists. Anti-trigger fires at M > −1.78 (v16.4) |
 | `pledge_direction` | Pledge Direction | Passthrough from master_funnel |
 
+### v17.26.1 — P/B and P/E after a split (`analysis/figure_check.py`)
+
+Yahoo's P/B divides today's price by a book value per share that can count the old shares for months after a split or bonus. The company's totals do not depend on the number of shares: P/B = ROE ÷ earnings yield = market cap × D/E ÷ debt = market cap ÷ equity (on 1,523 rows of 23 dashboards the first is within 0.9–1.3 of Yahoo's figure for 96 %). `share_factors()` (`database/corporate_actions.py`) gives the new shares per old share from the splits and bonuses APPLIED in the last 400 days (no rights issues, no demergers). With a factor ≥ 1.4 (or ≤ 1/1.4) the totals choose between P/B and P/B × factor; when they do not agree, or there are none, the P/B is "—" (no book-value model). Without a split it is left out only when profit and totals agree with each other within 1.5 times and both are more than 2 times away (JSL 13.4 on 20-Jul-2026, about 3.2; the only such row of the 1,523). P/E is corrected in the same way from P/S ÷ net margin, and kept when that is not clear. Log: `🔧 JSWDULUX: P/B 0.48 → 4.83 (split / bonus ×10)`.
+
 ### v17.26 — a year is a year
 
 `fetch_forensic_inputs()` reads the ANNUAL statements and used to store them under the quarterly names, so Altman Z divided one quarter's sales by the assets and a year's EBITDA could be multiplied by 4. Yearly figures are now `revenue_cr`, `ebitda_cr`, `net_income_annual`; `q_*` is the latest quarter only; `ebitda_ttm_cr` / `revenue_ttm_cr` are the last 12 months. `annual_sales()` is the one place that decides which yearly sales to use. Banks, lenders and insurers (`is_financial`) get "—" for Altman Z, Beneish M, ND/EBITDA and Int Coverage.
@@ -455,7 +462,7 @@ Same annualization applied to Capex/Rev (capex is annual; uses `revenue` first, 
 | 1 | 📊 Full Dashboard | Top-100 × **128 columns** in 18 bands: IDENTITY 7 · SCORES 5 · PRICE & MARKET 7 · WEEKLY CHANGE % 4 · FAIR VALUE 12 · VALUATION 7 · PROFITABILITY 10 · GROWTH 11 (v17.26: Latest Qtr Rev / PAT / EBITDA + Results Up To) · FIN HEALTH 10 · CAP ALLOC 3 · SHAREHOLDING 9 · QUALITY SCORES 5 (incl. Data Check, v17.26) · PIPELINE / OB 5 · EARLY DETECTION 3 · TECHNICAL 14 · BALANCE SHEET 2 · TRADE PLAN 7 (Entry · SL · Target · Horizon · Risk · Suggested Alloc % · Sizing Rationale) · NEWS & RISK 7 (Key Catalyst · News Sentiment · Primary Risk · SEBI Flags · Insider (news) · Bulk Deal · Reg Flag). No AI column since v17.18. Row 2: header-colour legend + `Pledge/Promoter data as of DD-Mon-YYYY HH:MM IST (Nd old)` |
 | 2 | ⭐ Gold – Early Movers | 41 columns in 11 bands (incl. the AI Analysis Summary). Row 2 lists the 15 criteria + count + bearish-regime notice. One 🧪 line below the picks names the stocks left out only for the DEEP VALUE label (v17.24). Below: **Bearish-Regime Standouts** (v17.5) or a greyed *Recent Resilience* strip on bullish days |
 | 3 | 📊 Trade Summary | Entry range · SL · Target · R:R · horizon · risk — one value per header (v17.21; T2/T3 values had shifted R:R, horizon and risk one-two columns right since v17.8.1). R:R colours (≥ 3 green, ≥ 2 amber, else red) predate the single target — with R:R ≈ 1.3–1.8 every row is red (open item) |
-| 4 | 🔔 Alert Log | Prev Score = the previous trading date (v17.21 — not an earlier run on the same date); Δ that rounds to 0 prints "0". Alert type: `⬇ SCORE DEGRADED` only on a real ≥ 3-pt drop (v17.2), `⚠ LOW SCORE` (< 30, no drop), `🔔 SPIKE FIRED`, `⭐ EARLY MOVER DETECTED`. Action: REVIEW FOR EXIT — SCORE FALLING · REVIEW FOR EXIT · CONSIDER ENTRY (BUY, MoS > 10, score ≥ 65) · MONITOR ONLY — DEEP VALUE (BUY with that label, v17.24) · MONITOR FOR ENTRY · STRONG STOCK — WAIT FOR PULLBACK (OVERVALUED) · SCORE IMPROVING / DECLINING (WATCHLIST ±3) · VOLUME ALERT · EARLY MOVER — ACCUMULATE · MONITOR CLOSELY |
+| 4 | 🔔 Alert Log | Prev Score = the previous trading date (v17.21 — not an earlier run on the same date); Δ that rounds to 0 prints "0". Alert type: `⬇ SCORE DEGRADED` only on a real ≥ 3-pt drop (v17.2), `⚠ LOW SCORE` (< 30, no drop), `🔔 SPIKE FIRED`, `⭐ EARLY MOVER DETECTED`. Action: REVIEW FOR EXIT — SCORE FALLING · REVIEW FOR EXIT · CONSIDER ENTRY (only stocks of today's `_get_gold()`, v17.26.1; before: any BUY with MoS > 10 and score ≥ 65) · MONITOR ONLY — DEEP VALUE (BUY with that label, v17.24) · MONITOR FOR ENTRY (rated BUY, no pick) · STRONG STOCK — WAIT FOR PULLBACK (OVERVALUED) · SCORE IMPROVING / DECLINING (WATCHLIST ±3) · VOLUME ALERT · EARLY MOVER — WATCH (not rated BUY; said ACCUMULATE before v17.26.1) · MONITOR CLOSELY |
 | 5 | 📱 Delivery Preview | WhatsApp / email text; count + top pick from the Gold picks; the email-subject line is `email_service.report_subject()`, the subject actually sent (v17.22.4 — it used to show an invented "… \| Top: SYM +X% Upside" subject) |
 | 6 | 🎯 Performance | See §9C |
 | 7 | 🔍 Rating Check | v17.26 — every earlier rating 20 trading days later: share higher, average change, against all rated stocks of the same day and the Nifty 50; "too few" below 30; before and since v17.26 apart |
@@ -831,7 +838,7 @@ TRAIL tiers              = peak ≥25% → +12% · ≥20% → +9% · ≥15% → 
 _TRAIL_BREAKEVEN_THRESHOLD = 12.0 · _TRAIL_MIN_HOLDING_DAYS = 10    # v17.0
 _SHADOW_N_BY_HORIZON     = {SHORT 2.5, POSITIONAL 3.0, LONG 3.5}; regime 1.20/0.80 → ×1.10/×0.90
 _SHADOW_ATR_LOOKBACK_DAYS = 60       # v17.21: pre-entry calendar days that seed the shadow ATR
-GOLD_RULE_VERSION        = "v17.26"  # v17.26 = corrected figures (units, latest quarter, yearly sales); v17.25 = 40 % fair-value limit; stamped on every logged pick; v17.24 = DEEP VALUE gate, ETF test by ISIN, ownership changes
+GOLD_RULE_VERSION        = "v17.26.1"  # v17.26.1 = P/B after splits, unknown indicators neutral; v17.26 = corrected figures (units, latest quarter, yearly sales); v17.25 = 40 % fair-value limit; stamped on every logged pick; v17.24 = DEEP VALUE gate, ETF test by ISIN, ownership changes
 
 # DEEP VALUE probation (analysis/deep_value_probation.py, v17.22)
 PROBATION_LABEL = "DEEP VALUE" · PROBATION_SINCE = "2026-11-23" · PROBATION_MIN_CLOSED = 30 · PROBATION_MIN_PER_GROUP = 5
@@ -878,6 +885,7 @@ Moved to **Part B** at the end of this file (newest first). `readme.md` carries 
 | Sector cap vs 1 % minimum | The 1 % minimum allocation is applied after the 30 % sector cap | A full sector still gets 1 % per new pick (by design; v17.21 makes same-day picks see each other) |
 | Earnings-week SL widening | No reliable free earnings calendar | Built in, never fires |
 | NIFTY 50 not in `daily_prices` | Index not ingested | Regime gate uses `get_nifty_20d_sma()` (DB first, yfinance `^NSEI` fallback); the text report's mood/VIX render `—` |
+| P/B after a demerger | Yahoo's book value still holds the business that left | Not corrected (v17.26.1 handles splits and bonuses); the 40 % limit keeps most such stocks out of Gold |
 | Self-check (v17.26) | Compares Yahoo with Yahoo | "OK" means the figures agree with each other, not that they are right |
 | Rating history | Only verdict, score, label, MoS, close | The parts of the score are not stored; ratings before v17.26 used wrong units |
 | Daily OHLC only | No intraday data | Same-bar SL+target ties resolve to SL |
@@ -1025,7 +1033,7 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 | DEEP VALUE gate + comparison group (v17.24) | `analysis/deep_value_probation.py` · `database/track_group.py` · `reporting/excel_generator.py` | `is_on_probation`, `r_multiple`, `forward_verdict`, `since_change`, `change_verdict`; `GOLD_MOS_MAX`, `fair_value_too_high`; `gold_only()`; `ExcelGeneratorV6._gold_control()`; comparison tables in `backtest/compare_periods.py` (v17.25) |
 | Splits / bonuses / results dates (v17.25) | `ingestion/nse_daily_reports.py` · `database/corporate_actions.py` | `refresh`, `parse_actions`, `parse_meetings`; `run_corporate_actions`, `parse_factor`, `parse_rights`, `rights_factor`, `announced`, `fits`, `symbols_on_hold`, `factor_since` |
 | Performance start, costs, Nifty (v17.25) | `analysis/performance_window.py` · `reporting/excel_generator.py` | `PERFORMANCE_SINCE`, `split_window`, `nifty_change`, `yardsticks`; `_yardstick_block()` |
-| Units + self-check (v17.26) | `analysis/figure_check.py` | `percent`, `debt_to_equity`, `is_financial`, `check_stock`, `check_all` |
+| Units + self-check (v17.26) | `analysis/figure_check.py` | `percent`, `debt_to_equity`, `is_financial`, `check_stock`, `check_all`; v17.26.1: `price_to_book`, `price_to_earnings`, `indicators`, `change_pct` |
 | Rating history (v17.26) | `analysis/rating_history.py` · `reporting/excel_generator.py` | `record`, `followup`, `results`, `one_line`; `_rating_check()`, `_trust_note()`, `gold_empty_text()` |
 | ETF test · ownership changes (v17.24) | `ingestion/instrument_type.py` · `analysis/ownership_change.py` | `instrument_type`; `apply_ownership_changes`, `promoter_change`, `level_change`, `pledge_direction` |
 | Held-stock levels / log-time sizing | `master_funnel.py` | `_apply_tracked_levels()` (after the tracker), `_note_closed_this_run()`, `_rec_key()`, `_alloc_for_log()`, `GOLD_RULE_VERSION` |
@@ -1095,11 +1103,14 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 40. **Never guess a unit from the size of a number.** Percent fields are stored in percent, `de_ratio` in percent of equity; read them through `analysis/figure_check.py` (G76). Unknown D/E is "—" with no `de_ratio_num`, never 0.
 41. **A yearly figure never goes under a `q_` name** (G78).
 42. **Report ratings as they turned out.** `rating_history` keeps every rating; do not drop bad days or change `HORIZON` to make them look better (G80).
+43. **A stored 0 of a technical figure means "not computed".** Read the row through `figure_check.indicators()`; "—" is neutral in every score and fires no spike (G85).
+44. **"Consider entry" is said of `_get_gold()` stocks only**, in every sheet and text (G86).
 
 ---
 
 ## 20. OPEN ITEMS / NEXT ACTIONS (December 2026)
 
+- [ ] **Book value after a demerger** stays Yahoo's until the next balance sheet; watch margins of safety of such stocks.
 - [x] **Rating study (v17.26), run 52696601366, 30-Dec-2026** (44,774 trades on 37 dates; 1,878 dashboard rows on 20 dates). Technical points: NO EVIDENCE (top against bottom third −0.039 R, t −1.79, then +0.054 R, t +1.37). Early Entry points: NO EVIDENCE (−0.022, t −1.20, then +0.096, t +6.59). 3-day move ≥ 0: NO EVIDENCE (−0.045, t −2.85, then +0.022, t +1.69). Storm ≥ 5: HURTS → left the Gold conditions. For information only, not a rule: stocks down more than 5 % in 3 days won 59.9 % and +0.319 R, the best group of all, on the same prices the study used, so it needs a test of its own on later data.
 - [ ] **Promoter 0 for ITC, HDFC Bank, L&T** needs one `fetch_nse_now.bat` with the v17.26 code (first `git pull`).
 - [ ] **Do the corrected figures rate better?** Rating Check shows it from about 28-Jan-2027 (20 trading days), with 30 ratings per verdict.
@@ -1160,12 +1171,12 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 git pull origin main --rebase      # keep-alive bot and the weekly NSE snapshot commit to main
 git checkout -b fix/vXX-description
 # replace files
-python test_v13_v14_consolidated.py     # expect ALL green (135/135 at v17.26)
+python test_v13_v14_consolidated.py     # expect ALL green (138/138 at v17.26.1)
 git add <files> && git commit -m "..." && git push -u origin fix/vXX-description
 # PR → green check → merge
 ```
 
-**Test suite.** `test_v13_v14_consolidated.py` — 135 guards in 6 groups (v13_R1, v13_R2, v13_REG, v13_R3, v14_0, v14_1); run from the repo root; ~15 s. Since v17.19 every test reads sources relative to the repo, and since v17.19.1 scratch DBs / workbooks go to the OS temp dir (`tempfile.gettempdir()`, unique names, best-effort deletes) instead of `/tmp`, so the suite runs the same on Windows and Linux and a failure is always real (before v17.19, 4–7 "expected" sandbox-path failures hid a genuine G9 regression from v17.7 to v17.18; before v17.19.1, 29 DB-backed tests failed on Windows). G45 rejects any `/tmp` or `/home/` string literal in the project's .py files. G46 (v17.20) checks every Gold gate on both sides of its threshold and that an empty Gold sheet is explained in the log. G47 (v17.20.1) checks that a partial NSE fetch keeps a usable previous snapshot (exit 3) and still writes over a stale or missing one. G48–G54 (v17.21): single Target + gap fills + restatement, shadow stop, Performance metrics, sizing + held levels, report display, rule_version, replay tool — each was mutation-checked (every reverted fix makes its guard fail; run mutants with bytecode caching off, since a same-size edit can survive in a stale .pyc). G55–G57 (v17.22): price bars under the trading date + one-time repair + outcome re-check (15 mutants), DEEP VALUE probation display-only + decision rule + forward test (12), replay one-position-per-stock + R + p + R4 n/a + R5 + workflow env inputs (10) — 37 mutants, all killed. G58 (v17.22.2) runs master_funnel's real Section 1.2–1.5 code with stubbed downloads (10 mutants); G59 checks the probation evidence keeps its decision-time line and adds the re-check on both sheets (5) — 15 mutants, all killed. G60 (v17.22.3) runs the real news enrichment and card code with only the HTTP layer stubbed and counts the calls that reach it: re-runs make none, a changed stock costs one, failures are not stored, the trading date and the workflow's run attempt are wired (18 mutants, all killed). G61 (v17.22.4) runs master_funnel's real snapshot → tracker → held-levels block on a temp DB with the real tracker (a position it closes keeps today's levels and the closed-in-this-run rationale; the old order reproduces the 25-Nov bug), and checks that the Delivery Preview shows the subject the real `send_analysis_email()` sets, in the India date (12 mutants incl. the old order and the old code, all killed). G62 (v17.22.5) runs the real news enrichment (HTTP stubbed), snapshot loader, `_compute_all_indicators` on a temp DB and Stage 3 (DB helpers stubbed): every not-informed reason listed and the counts add up, failed calls counted and named, ETF rows not sent, `quiet` silent, the stored-symbol count from the DB, no empty verdict count, and the workflow's `PYTHONUNBUFFERED` (12 mutants and the old code, all killed). Needs `pip install -r requirements.txt` (several tests import `pytz` / `yfinance`).
+**Test suite.** `test_v13_v14_consolidated.py` — 138 guards in 6 groups (v13_R1, v13_R2, v13_REG, v13_R3, v14_0, v14_1); run from the repo root; ~15 s. Since v17.19 every test reads sources relative to the repo, and since v17.19.1 scratch DBs / workbooks go to the OS temp dir (`tempfile.gettempdir()`, unique names, best-effort deletes) instead of `/tmp`, so the suite runs the same on Windows and Linux and a failure is always real (before v17.19, 4–7 "expected" sandbox-path failures hid a genuine G9 regression from v17.7 to v17.18; before v17.19.1, 29 DB-backed tests failed on Windows). G45 rejects any `/tmp` or `/home/` string literal in the project's .py files. G46 (v17.20) checks every Gold gate on both sides of its threshold and that an empty Gold sheet is explained in the log. G47 (v17.20.1) checks that a partial NSE fetch keeps a usable previous snapshot (exit 3) and still writes over a stale or missing one. G48–G54 (v17.21): single Target + gap fills + restatement, shadow stop, Performance metrics, sizing + held levels, report display, rule_version, replay tool — each was mutation-checked (every reverted fix makes its guard fail; run mutants with bytecode caching off, since a same-size edit can survive in a stale .pyc). G55–G57 (v17.22): price bars under the trading date + one-time repair + outcome re-check (15 mutants), DEEP VALUE probation display-only + decision rule + forward test (12), replay one-position-per-stock + R + p + R4 n/a + R5 + workflow env inputs (10) — 37 mutants, all killed. G58 (v17.22.2) runs master_funnel's real Section 1.2–1.5 code with stubbed downloads (10 mutants); G59 checks the probation evidence keeps its decision-time line and adds the re-check on both sheets (5) — 15 mutants, all killed. G60 (v17.22.3) runs the real news enrichment and card code with only the HTTP layer stubbed and counts the calls that reach it: re-runs make none, a changed stock costs one, failures are not stored, the trading date and the workflow's run attempt are wired (18 mutants, all killed). G61 (v17.22.4) runs master_funnel's real snapshot → tracker → held-levels block on a temp DB with the real tracker (a position it closes keeps today's levels and the closed-in-this-run rationale; the old order reproduces the 25-Nov bug), and checks that the Delivery Preview shows the subject the real `send_analysis_email()` sets, in the India date (12 mutants incl. the old order and the old code, all killed). G62 (v17.22.5) runs the real news enrichment (HTTP stubbed), snapshot loader, `_compute_all_indicators` on a temp DB and Stage 3 (DB helpers stubbed): every not-informed reason listed and the counts add up, failed calls counted and named, ETF rows not sent, `quiet` silent, the stored-symbol count from the DB, no empty verdict count, and the workflow's `PYTHONUNBUFFERED` (12 mutants and the old code, all killed). Needs `pip install -r requirements.txt` (several tests import `pytz` / `yfinance`).
 
 **Hard lessons — do not repeat.**
 1. **Tests must be bidirectional.** Reintroduce the bug, confirm the test fails, restore, confirm it passes (G35 once passed while the bug shipped; G40's first draft too).
@@ -1185,6 +1196,14 @@ git add <files> && git commit -m "..." && git push -u origin fix/vXX-description
 # PART B — VERSION HISTORY (newest first)
 
 Entries from v17.3 downwards are preserved as written at the time. Where they describe behaviour that later changed, Part A is authoritative.
+
+### v17.26.1 — Not known is not zero; a book value in today's shares · 31 Dec 2026
+
+**Why.** Checking the first production report of v17.26 (run 52893673374) found three older problems. (1) JSWDULUX, split 1:10 on 22-Oct-2026: Yahoo's P/B 0.48 instead of 4.83, so a margin of safety of +33 % where about −21 % is right; a recently split stock could have become a Gold pick by it. (2) RAJCC, few trading days: RSI, ADX, Stochastic, MFI, Support 1 and Resist 1 were 0 and scored as a very weak stock. (3) AUROPHARMA had CONSIDER ENTRY on a day without any pick and with a PEG of 15.8 against the limit of 8.
+
+**Change.** P/B and P/E: §8. Technical figures and weekly changes that could not be computed show "—", cost no points and fire no spike (an RSI of 0 counted as 50 there and could fire one). CONSIDER ENTRY only for stocks of the day's Gold sheet; EARLY MOVER — ACCUMULATE, given to stocks not rated BUY, is now EARLY MOVER — WATCH; Section B of the text report is headed TOP 5 RATED BUY and names the day's picks. Weights, thresholds and the 15 conditions are unchanged. `GOLD_RULE_VERSION = "v17.26.1"`, because corrected inputs can change who passes.
+
+**Verification.** G84–G86 on master_funnel's own lines, a real Alert Log and text report; 50 mutants, all killed. While writing them two mistakes of this change were found and fixed: on a weak market day `_get_gold()` has no columns, which would have stopped the run, and an unknown RSI still fired a spike. The rule for P/B was tried on 23 past dashboards first. Rehearsal on a copy of the live database: see the pull request.
 
 ### v17.26 — Correct figures, and a report that says what it knows · 30 Dec 2026
 
@@ -4535,4 +4554,4 @@ v17.3 does not improve returns and should not be read as if it does. What it cha
 
 ---
 
-*Last updated: 30 December 2026 · v17.26 · Maintained by: Rajkumar + Claude (Anthropic) working sessions*
+*Last updated: 31 December 2026 · v17.26.1 · Maintained by: Rajkumar + Claude (Anthropic) working sessions*
