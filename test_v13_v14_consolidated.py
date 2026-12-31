@@ -7445,8 +7445,27 @@ def test_g87_v17_26_2_one_trading_day_one_rating():
       C. older notes without the price; a P/E and a profit that do not belong together
       D. the morning of an ex-date: Yahoo in new shares, the close in old ones
       E. a split moves the noted price into the new unit, once
+      F. the market regime (the switch for Gold) and the Nifty's 3 days: closes up to the
+         trading day, not today's live bar
     """
     from analysis import figure_check as fc
+    import types, pandas as pd, yfinance as yf
+    import database.data_bridge as bridge
+    bars = pd.bdate_range(end="2026-12-31", periods=40, tz="Asia/Kolkata")
+    px = [25000.0] * 36 + [24800, 24600, 24000, 25500.0]           # 30-Dec closes at 24000; 31-Dec is live at 25500
+    keep, orig_db = yf.Ticker, _setup_temp_db('g87f')
+    yf.Ticker = lambda s: types.SimpleNamespace(history=lambda **k: pd.DataFrame({"Close": px}, index=bars))
+    try:
+        close, sma = bridge.get_nifty_20d_sma("2026-12-30")
+        assert close == 24000 and abs(sma - (17 * 25000 + 24800 + 24600 + 24000) / 20) < 1e-6 and close / sma < 0.98, f"F: {close}, {sma}"
+        assert bridge.get_nifty_3d_return("2026-12-30") == -4.0 and bridge.get_nifty_20d_sma()[0] == 25500, "F"
+        assert bridge.get_nifty_20d_sma("2026-11-10") == (0.0, 0.0), "F: too few days"
+    finally:
+        yf.Ticker = keep
+        _restore(orig_db[1], orig_db[0])
+    src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    assert 'get_nifty_20d_sma(target_date.strftime("%Y-%m-%d"))' in src and "get_nifty_3d_return(today_iso)" in src, "F: the trading day is passed on"
+
     F, d0, d1 = fc.price_factor, "2026-12-30", "2026-12-31"
     assert F(110, 100, fetched=d1, day=d0) == 1.1 and F(100, "100.0") == 1.0, "A"
     assert F(100, 10, fetched=d1, day=d0) is None and F(150, 100, fetched=d1, day=d0) is None and F(50, 100, fetched=d1, day=d0) is None, "A: no price does that overnight"
@@ -7523,7 +7542,7 @@ def test_g88_v17_26_2_a_day_counts_once_in_the_streak():
     from reporting.excel_generator import ExcelGeneratorV6
     db_path, orig = _setup_temp_db('g88')
     keep = db.get_nifty_3d_return
-    db.get_nifty_3d_return = lambda: -3.0
+    db.get_nifty_3d_return = lambda day="": -3.0
     try:
         c = sqlite3.connect("market_data.db"); db.initialize_v7_tables(c); db.initialize_v7_tables(c)
         for s_, first, last, hits in (("TWICE", "2026-12-30", "2026-12-30", 2), ("OLD", "2026-12-08", "2026-12-21", 5)):
@@ -7541,6 +7560,7 @@ def test_g88_v17_26_2_a_day_counts_once_in_the_streak():
             wb = openpyxl.Workbook(); wb.remove(wb.active); g._gold_sheet(wb)
             ws = wb.worksheets[0]
             return {str(ws.cell(r, 1).value): str(ws.cell(r, 8).value) for r in range(1, ws.max_row + 1) if " of " in str(ws.cell(r, 8).value)}
+        assert run("2026-12-29", regime="BULLISH") == {"TWICE": (0, 2), "OLD": (2, 2)}, "C: put right on a good day too, up to that day"
         first = run("2026-12-30", "TWICE", "A")
         assert first == {"TWICE": (1, 3), "OLD": (2, 3), "A": (1, 3)}, f"C: {first}"
         assert run("2026-12-30", "TWICE", "A") == first, "A: second run"

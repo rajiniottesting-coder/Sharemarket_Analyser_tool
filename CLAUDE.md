@@ -493,7 +493,7 @@ Same annualization applied to Capex/Rev (capex is annual; uses `revenue` first, 
 
 ## 9A. GOLD FILTER, MARKET-REGIME GATE & RESILIENCE WATCHLIST
 
-**Regime gate** (master_funnel Section 9/10, v17.0 + v17.5.1): `gap = (Nifty close − 20-day SMA) / SMA`. BEARISH only when `gap < −_REGIME_TOLERANCE_PCT` (2.0 %); otherwise BULLISH/neutral. SMA ≤ 0 (data missing) → BULLISH (never a silent blanket block). Log line: `📊 Market regime: … (Nifty X vs 20d-SMA Y, gap ±Z%, tolerance -2.0%)`. On BEARISH, `_get_gold()` returns empty and row 2 shows the suppression notice.
+**Regime gate** (master_funnel Section 9/10, v17.0 + v17.5.1): `gap = (Nifty close − 20-day SMA) / SMA`, both up to the trading day of the report (v17.26.2; before, a run during market hours took the live Nifty, so the switch for Gold could differ between two runs for one day). BEARISH only when `gap < −_REGIME_TOLERANCE_PCT` (2.0 %); otherwise BULLISH/neutral. SMA ≤ 0 (data missing) → BULLISH (never a silent blanket block). Log line: `📊 Market regime: … (Nifty X vs 20d-SMA Y, gap ±Z%, tolerance -2.0%)`. On BEARISH, `_get_gold()` returns empty and row 2 shows the suppression notice.
 
 **Gold filter** (`ExcelGeneratorV6._get_gold()`), ALL 15 must pass:
 
@@ -1115,7 +1115,7 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 42. **Report ratings as they turned out.** `rating_history` keeps every rating; do not drop bad days or change `HORIZON` to make them look better (G80).
 43. **A stored 0 of a technical figure means "not computed".** Read the row through `figure_check.indicators()`; "—" is neutral in every score and fires no spike (G85).
 44. **"Consider entry" is said of `_get_gold()` stocks only**, in every sheet and text (G86).
-45. **Every price-based figure stands at the close of the trading day** (`price_factor` / `at_close`, G87). A new figure from Yahoo: check on two reports of one day whether it follows the price before restating it.
+45. **Every price-based figure stands at the close of the trading day**, the Nifty of the regime gate too (`price_factor` / `at_close` / `_closes_until`, G87). A new figure from Yahoo: check on two reports of one day whether it follows the price before restating it.
 46. **Count days, not runs** (G88). A counter must give the same result after a second run for the same trading day.
 
 ---
@@ -1214,9 +1214,9 @@ Entries from v17.3 downwards are preserved as written at the time. Where they de
 
 **Why.** The owner ran v17.26.1 a second time for the trading day 30-Dec (runs 52893673374 at 09:02 IST and 52905718590 at 10:38). The three fixes of v17.26.1 were there, and comparing the two reports cell by cell showed three faults. (1) PLAZACABLE went from 72 BUY to 68 WATCHLIST because Yahoo's ratios use the live price (+3.9 %) while the report uses the close. Older than v17.26. (2) v17.26.1 itself left out the right P/B of ORIENTCABL. (3) Bearish-Regime Standouts showed "2 of 2" bearish days for five stocks; it was one day, run twice, and a missed day had never been counted since v17.5.
 
-**Change.** (1) and (2): §8. (3): §9A, table `bearish_days`, column `hit_dates`; rows from before keep the days that are known (first and last). The FCF yield is stored with 4 decimals. (4) Found in the audit: a 52-week range left out by the self-check made the spike score of that stock fail, so its other spikes were lost; they count now. Gates, weights and thresholds are unchanged; `GOLD_RULE_VERSION = "v17.26.2"`, because a figure at the close can change who passes.
+**Change.** (1) and (2): §8. (3): §9A, table `bearish_days`, column `hit_dates`; rows from before keep the days that are known (first and last). The FCF yield is stored with 4 decimals. (4) Found in the audit: a 52-week range left out by the self-check made the spike score of that stock fail, so its other spikes were lost; they count now. (5) Also found in the audit, and the most important one: the market regime, which switches Gold picks on or off, and the Nifty's 3-day return used Yahoo's last daily bar, which is the live price during market hours; since v17.0 every run after 09:15 IST was affected. Both stop at the trading day now. Gates, weights and thresholds are unchanged; `GOLD_RULE_VERSION = "v17.26.2"`, because a figure at the close can change who passes.
 
-**Verification.** G84 extended, G87 (from Yahoo's answer through the stored note to the figures: any price at the fetch, one result), G88 (the real refresh over nine days), G85 extended; 55 mutants, all killed. The pairs of reports for one day in the archive (23-Sep, 24-Sep, 30-Dec-2026): P/E, P/B and P/S differed by more than 0.5 % on 14 to 18 stocks per pair before, on none after (JSWDULUX aside, corrected in between). The same test showed that EV/EBITDA must not be restated; the first draft did. The rehearsal now compares its two runs stock by stock and turns red when a rating differs.
+**Verification.** G84 extended, G87 (from Yahoo's answer through the stored note to the figures: any price at the fetch, one result), G88 (the real refresh over nine days), G85 extended; 66 mutants, all killed. The pairs of reports for one day in the archive (23-Sep, 24-Sep, 30-Dec-2026): P/E, P/B and P/S differed by more than 0.5 % on 14 to 18 stocks per pair before, on none after (JSWDULUX aside, corrected in between). The same test showed that EV/EBITDA must not be restated; the first draft did. The rehearsal now compares its two runs stock by stock and turns red when a rating differs.
 
 ### v17.26.1 — Not known is not zero; a book value in today's shares · 31 Dec 2026
 

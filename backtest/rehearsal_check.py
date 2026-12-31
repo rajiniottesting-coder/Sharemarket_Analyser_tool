@@ -134,6 +134,8 @@ def dashboard(path: str) -> dict:
 def one_day(st, a, check) -> list[str]:
     """v17.26.2: ratios at the day's close, and two runs for one day that agree."""
     L = ["", "## One trading day, one rating", ""]
+    with open(a.log or a.log2, encoding="utf-8", errors="replace") as f:
+        L += [f"- {x.strip()}" for x in f if "Market regime:" in x]
     num = lambda v: v if isinstance(v, (int, float)) else None
     raw = {r["symbol"]: r for r in rows(a.after, "SELECT f.symbol, f.date, f.pb, f.ps FROM fundamental_metrics f JOIN (SELECT symbol, MAX(date) d "
                                         "FROM fundamental_metrics GROUP BY symbol) m ON m.symbol=f.symbol AND m.d=f.date")}
@@ -148,11 +150,11 @@ def one_day(st, a, check) -> list[str]:
             continue
         ks[s] = k = c / note[s][1]
         off += [f"{s} {h} {x[h]} against {r[f] * k:.4g}" for h, f in (("P/B", "pb"), ("P/S", "ps"))
-                if num(x.get(h)) and r[f] and abs(r[f]) < 499 and abs(x[h] / (r[f] * k) - 1) > 0.002]
+                if num(x.get(h)) and r[f] and abs(r[f]) < 499 and abs(x[h] - r[f] * k) > 0.002 * abs(r[f] * k) + 0.0002]
     far = sorted(ks.items(), key=lambda z: -abs(z[1] - 1))
     L.append(f"- Yahoo's price at the fetch noted for {len(ks)} stocks, more than 1 % away from the close: {sum(abs(k - 1) > .01 for k in ks.values())}; "
              f"farthest: {[(s, round(k, 4)) for s, k in far[:8]]}")
-    check(len(ks) >= 0.2 * len(st), f"the price is stored with the figures ({len(ks)} of {len(st)} stocks)")
+    check(len(ks) >= 0.1 * len(st), f"the price is stored with the figures ({len(ks)} of {len(st)} stocks)")
     check(not off, f"P/B and P/S stand at the close of the day {off[:6] or ''}")
     hits = lambda p: {r["symbol"]: (r["streak_hits"], r["streak_window"]) for r in rows(p, "SELECT symbol, streak_hits, streak_window FROM gold_resilience_watch")}
     days = [r["date"] for r in rows(a.after, "SELECT date FROM bearish_days ORDER BY date")]

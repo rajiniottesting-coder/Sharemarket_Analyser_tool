@@ -1189,8 +1189,17 @@ def get_nifty_200_sma() -> float:
         conn.close()
 
 
-def get_nifty_20d_sma() -> tuple:
-    """Nifty 50 latest close + 20-day SMA for the v17.0 market-regime gate.
+def _closes_until(hist, day: str):
+    """v17.26.2: daily closes of an index up to and including the trading day of the
+    report. During market hours Yahoo's last bar is today's live price."""
+    closes = hist["Close"].dropna()
+    return closes[[d.strftime("%Y-%m-%d") <= day for d in closes.index]] if day else closes
+
+
+def get_nifty_20d_sma(day: str = "") -> tuple:
+    """Nifty 50 close of `day` (the trading day of the report) + 20-day SMA for the
+    v17.0 market-regime gate. Until v17.26.2 a run during market hours took the live
+    Nifty, so the switch for Gold picks could differ between two runs for one day.
 
     Returns (nifty_close, nifty_20d_sma) as floats.
     Returns (0.0, 0.0) when Nifty data cannot be obtained — the caller
@@ -1231,7 +1240,7 @@ def get_nifty_20d_sma() -> tuple:
         import yfinance as yf
         hist = yf.Ticker("^NSEI").history(period="2mo", interval="1d")
         if hist is not None and not hist.empty and len(hist) >= 15:
-            closes = hist["Close"].dropna()
+            closes = _closes_until(hist, day)
             if len(closes) >= 15:
                 nifty_close = float(closes.iloc[-1])
                 nifty_20d   = float(closes.tail(20).mean())
@@ -2501,8 +2510,8 @@ def get_continuation_stats() -> pd.DataFrame:
 #      A watchlist failure must never abort the daily pipeline.
 # ═════════════════════════════════════════════════════════════════════════════
 
-def get_nifty_3d_return() -> float:
-    """v17.5: Nifty 50 trailing 3-trading-day % return.
+def get_nifty_3d_return(day: str = "") -> float:
+    """v17.5: Nifty 50 trailing 3-trading-day % return up to `day` (v17.26.2).
 
     Mirrors the per-stock 3d_roc (_chg(4) in master_funnel = close now vs
     close 3 trading days back). Same DB-first, yfinance-'^NSEI'-fallback
@@ -2528,7 +2537,7 @@ def get_nifty_3d_return() -> float:
     try:
         import yfinance as yf
         hist = yf.Ticker("^NSEI").history(period="1mo", interval="1d")
-        closes = hist["Close"].dropna() if hist is not None else []
+        closes = _closes_until(hist, day) if hist is not None else []
         if len(closes) >= 4:
             now = float(closes.iloc[-1]); prior = float(closes.iloc[-4])
             if prior > 0:
@@ -2597,14 +2606,15 @@ def upsert_resilience_watch(row: dict) -> bool:
         return False
 
 
-def count_resilience_streaks(today_iso: str, window: int) -> None:
+def count_resilience_streaks(today_iso: str, window: int, bearish: bool = True) -> None:
     """v17.26.2: "N of WINDOW" for every stock on the list, from the stored days: on how
     many of the last `window` bearish trading days it qualified. A day on which it did not
-    (or was not among the analysed stocks) counts as a miss."""
+    (or was not among the analysed stocks) counts as a miss. On other days (`bearish`
+    False) the day itself is not added."""
     conn = sqlite3.connect("market_data.db")
     try:
         rows = conn.execute("SELECT symbol, hit_dates, first_added, last_qualified FROM gold_resilience_watch").fetchall()
-        known = {today_iso} | {d for r in rows for x in r[1:] for d in str(x or "").split(",") if d}
+        known = ({today_iso} if bearish else set()) | {d for r in rows for x in r[1:] for d in str(x or "").split(",") if d}
         conn.executemany("INSERT OR IGNORE INTO bearish_days VALUES (?)", [(d,) for d in known])
         days = [r[0] for r in conn.execute(
             "SELECT date FROM bearish_days WHERE date<=? ORDER BY date DESC LIMIT ?", (today_iso, window))]
