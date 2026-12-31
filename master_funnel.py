@@ -84,11 +84,12 @@ def _refresh_resilience_watch(stocks, market_regime, today_iso):
     _pruned = prune_resilience_watch(today_iso)
 
     if market_regime != "BEARISH":
+        count_resilience_streaks(today_iso, _RW_STREAK_WINDOW, bearish=False)
         if _pruned:
             print(f"   🔶 Resilience watch: pruned {_pruned} expired (bullish day)")
         return
 
-    _nifty_3d = get_nifty_3d_return()
+    _nifty_3d = get_nifty_3d_return(today_iso)
     try:
         _exp = (_dt.datetime.strptime(today_iso, "%Y-%m-%d").date()
                 + _dt.timedelta(days=_RW_RETENTION_DAYS)).strftime("%Y-%m-%d")
@@ -3852,7 +3853,7 @@ def run_master_pipeline():
         # v17.0: market-regime gate — Nifty50 vs 20-day SMA
         # Falls through to BULLISH when Nifty data is unavailable (returns 0.0)
         # so new installations without Nifty price history are not silently broken.
-        _nifty_close, _nifty_20d_sma = get_nifty_20d_sma()
+        _nifty_close, _nifty_20d_sma = get_nifty_20d_sma(target_date.strftime("%Y-%m-%d"))
         market_stats["nifty_close"]   = _nifty_close or market_stats.get("nifty_close", 0)
         market_stats["nifty_20d_sma"] = _nifty_20d_sma
         # ── v17.5.1: TOLERANCE-BAND regime gate ──────────────────────────────
