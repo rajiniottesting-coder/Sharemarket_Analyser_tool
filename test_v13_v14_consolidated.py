@@ -6781,7 +6781,7 @@ def test_g76_v17_26_units_are_never_guessed():
         import builtins
         ns = {k: v for k, v in names.items() if not hasattr(builtins, k)}
         ns.update(_fig=fc, _fvn=_fvn, _fv=_fv, _sf=lambda v, d=0: fc.num(v) or d, _share_f={}, sym="X",
-                  stock={"mcap_cr": 1000}, **kw)
+                  stock={"mcap_cr": 1000}, history=[0] * 250, _ext=(), **kw)
         exec(compile(block, "units", "exec"), ns)
         return ns["stock"]
     s = run(roe=1.74, roa=0.9, de=1.97, td=20, cash_v=300, gm=1.5, em=1.2, nm=0.8, ey=2, pb=3, cr=1.4, pe=20)
@@ -7177,7 +7177,7 @@ def test_g83_v17_26_storm_score_is_no_gold_condition():
     gen = xg.ExcelGeneratorV6(st, "20261230", run_time="10:00 IST", market_stats={"market_regime": "BULLISH"})
     assert set(gen._get_gold()["symbol"]) == {"LOW", "NONE", "HIGH"} and set(gen._gold_control()["symbol"]) == {"DV"}, "A"
     assert any(k == "storm_score" for *_x, k in xg.FULL_COLS) and any(k == "storm_score" for *_x, k in xg.GOLD_COLS), "A: column"
-    assert mf.GOLD_RULE_VERSION == "v17.26.1" and "HURTS → leaves" in rs.__doc__, "B"
+    assert mf.GOLD_RULE_VERSION == "v17.26.2" and "HURTS → leaves" in rs.__doc__, "B"
 
     gates = [label for _k, label, _m in gen._gold_gates()]
     assert len(gates) == 15 and gates[-1] == "not plain DEEP VALUE" and not any("torm" in g for g in gates), gates
@@ -7209,7 +7209,8 @@ def _run_units_block(stock, share_f, fields):
         f = _fvn(v); return round(f, 4) if f else "—"
     ns = {n: 0 for n in re.findall(r"[A-Za-z_]\w*", block) if not hasattr(builtins, n)}
     ns.update(_fig=fc, _fvn=_fvn, _fv=_fv, _sf=lambda v, d=0: d if fc.num(v) is None else fc.num(v), _share_f=share_f,
-              sym=stock["symbol"], stock=stock, **fields)
+              sym=stock["symbol"], stock=stock,
+              **{"history": [0] * 250, "_ext": (), "_px_k": 1.0, "_px_day": "", "_eps_at": 0.0, **fields})
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         exec(compile(block, "units", "exec"), ns)
@@ -7226,6 +7227,8 @@ def test_g84_v17_26_1_book_value_after_a_split():
       C. price_to_earnings in the same way, but kept when it is not clear
       D. master_funnel's own lines on the real JSWDULUX row: P/B, ROE worked out from it,
          log line, and the margin of safety that follows; an unknown P/B is named
+      E. v17.26.2, on the real ORIENTCABL row (listed a few months): a balance sheet from
+         before the share sale is no witness; nor is the ROE of a new listing after a split
     """
     from analysis import figure_check as fc
     from analysis.fair_value_engine import FairValueEngine
@@ -7250,18 +7253,17 @@ def test_g84_v17_26_1_book_value_after_a_split():
         _restore(orig, db_path)
 
     P = fc.price_to_book
-    assert P(0.4834, 10, None, 3.04, 0.02, 47.4, 11450, None) == (4.834, "split"), "B: market cap x D/E / debt"
+    assert P(0.4834, 10, None, 3.04, 0.02, 47.4, 11450) == (4.834, "split"), "B: market cap x D/E / debt"
     assert P(0.4834, 10, 14.7, 3.04) == (4.834, "split") and P(4.9, 10, 14.7, 3.04) == (4.9, ""), "B: Yahoo is up to date again"
-    assert P(0.4834, 10, mcap=11450, equity=2370) == (4.834, "split"), "B: balance sheet"
     assert P(6.0, 0.1, 1.8, 3.0) == (0.6, "split"), "B: shares combined"
     assert P(0.4834, 10) == (None, "unknown"), "B: nothing to decide with"
     assert P(2.0, 1.5, 7.35, 3.0) == (None, "unknown"), "B: between the two"
-    assert P(0.4834, 10, 14.7, 3.04, mcap=1145, equity=2370) == (None, "unknown"), "B: the sources disagree"
+    assert P(0.4834, 10, 14.7, 3.04, 0.02, 47.4, 1145) == (None, "unknown"), "B: the sources disagree"
     assert P(13.38, 1, 17.4, 5.3, 0.23, 6000, 78800) == (None, "unknown"), "B: JSL"
     assert P(13.38, 1, 17.4, 5.3) == (13.38, "") and P(13.38, 1, None, 5.3, 0.23, 6000, 78800) == (13.38, ""), "B: one witness is not enough"
     assert P(13.38, 1, 17.4, 5.3, 0.90, 6000, 78800)[1] == "", "B: the witnesses disagree"
     assert P(3.3, 1, 17.4, 5.3, 0.23, 6000, 78800) == (3.3, "") and P(6.2, 1, 17.4, 5.3, 0.23, 6000, 78800) == (6.2, ""), "B: within 2 times"
-    assert P(2.0, 1, 17.4, 5.3, 0.23, 6000, 78800) == (2.0, "") and P(1.0, 1, 30, 3, mcap=300, equity=100) == (1.0, ""), "B: 1.6 times; 10 against 3"
+    assert P(2.0, 1, 17.4, 5.3, 0.23, 6000, 78800) == (2.0, "") and P(1.0, 1, 30, 3, 0.5, 100, 600) == (1.0, ""), "B: 1.6 times; 10 against 3"
     assert P(0.4834, 10, None, 3.04, 0.01, 47.4, 11450) == (None, "unknown"), "B: a D/E of 0.01 is too coarse"
     assert P(1.0, 1.2, 9, 3)[1] == "" and P(-7.9, 10, 9, 3) == (-7.9, "") and P("—", 10) == (None, ""), "B"
 
@@ -7285,6 +7287,16 @@ def test_g84_v17_26_1_book_value_after_a_split():
     assert (ns["pe"], ns["ey"], ns["stock"]["eps"], ns["pb"]) == (32.93, 3.0367, 7.4901, 4.834), "D: profit per share in the old shares too"
     ns, log = _run_units_block(dict(base, total_assets_cr=9000, total_liab_cr=0), {"JSWDULUX": 10.0}, dict(row, td=0, de=0))
     assert ns["pb"] == 0 and "P/B 0.48 → —" in log, f"D: {log}"
+    orient = {"symbol": "ORIENTCABL", "mcap_cr": 3652, "close": 316.9, "eps": 4.49, "total_assets_cr": 900, "total_liab_cr": 700}
+    o_row = dict(pe=70.5, pb=5.3467, ey=1.42, roe=25.73, roa=10.48, de=47.6, td=287.27, cash_v=50, gm=20, em=8, nm=4.59, ps_v=3.11)
+    for n_ in (120, 250):
+        o_ns, o_log = _run_units_block(dict(orient), {}, dict(o_row, history=[0] * n_))
+        assert o_ns["pb"] == 5.3467 and "🔧" not in o_log and not o_ns["stock"].get("pb_unknown"), f"E: {o_log}"
+    o_row.update(de=0, td=0)
+    o_ns, o_log = _run_units_block(dict(orient), {"ORIENTCABL": 2.0}, dict(o_row, history=[0] * 239))
+    assert o_ns["pb"] == 0 and "P/B 5.35 → —" in o_log, f"E: new listing, no debt: nothing decides {o_log}"
+    o_ns, _ = _run_units_block(dict(orient), {"ORIENTCABL": 2.0}, dict(o_row, roe=7.6, history=[0] * 240))
+    assert o_ns["pb"] == 5.3467, "E: listed long enough, ROE decides"
     assert fc.check_stock(ns["stock"]) == ["P/B"], "D: named in Data Check"
     full = open(_src_path('master_funnel.py'), encoding='utf-8').read()
     assert full.index("_fig.price_to_book(") < full.index('stock.setdefault("pb", _pb_raw') < full.index("_fig.check_all(") < full.index("fv_engine.calculate_all_models(")
@@ -7390,6 +7402,159 @@ def test_g86_v17_26_1_only_gold_picks_are_called_an_entry():
         assert ns["market_stats"]["gold_symbols"] == want, f"C: {regime}"
     assert mf.index('market_stats["gold_symbols"] = ') < mf.index("report_txt = DailyReportGenerator("), "C: known before the report"
     return "✅ CONSIDER ENTRY = a Gold pick, nothing else"
+
+
+def _fetched(info, close, bars=250, day="2026-12-30", fetched="2026-12-31", fm_day=None, share_f=None):
+    """One stock from Yahoo's answer to the stored note and on through master_funnel's own
+    lines (note + figures). Returns the names those lines leave behind, and the log."""
+    import contextlib, io, types
+    import datetime as _dtm
+    import backfill_history as bfh, yfinance as yf
+    from analysis import figure_check as fc
+    keep = yf.Ticker
+    yf.Ticker = lambda s: types.SimpleNamespace(info=info)
+    try:
+        d = bfh._fetch_yfinance_data(["AAA"])["AAA"]
+    finally:
+        yf.Ticker = keep
+    src = open(_src_path("backfill_history.py"), encoding="utf-8").read()
+    tag = next(x for x in src.splitlines() if "(today_str2 + f" in x).strip().rstrip(",")
+    note = eval(tag, {"today_str2": fetched, "eps": d["eps"], "mcap": d["mcap_cr"], "pe": d["pe"], "sym": "AAA", "d": d})[0]
+    stock = {"symbol": "AAA", "close": close}
+    ns = {"_sm_map": {"AAA": ("A", "Energy", "SMALL", note)}, "sym": "AAA", "stock": stock, "_fig": fc,
+          "target_date": _dtm.datetime.strptime(day, "%Y-%m-%d")}
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        exec(compile(_mf_block("# v17.26.2: Yahoo's price at the fetch", "# v15.8: POST-ENRICHMENT ETF/MF FILTER"), "note", "exec"), ns)
+    fields = dict(pe=d["pe"], pb=d["pb"], ps_v=d["ps"], ey=99, dy=d["div_yield"], fcfy_v=round(d["fcf"] / d["mcap_cr"] * 100, 4),
+                  roe=d["roe"], de=d["debt_equity"], td=d["total_debt"], cash_v=1, nm=d["net_margin"], history=[0] * bars,
+                  _ext=(0,) * 16 + (fm_day or fetched,), **{k: ns[k] for k in ("_px_k", "_px_day", "_eps_at")})
+    ns, log = _run_units_block(stock, share_f or {}, fields)
+    return ns, out.getvalue() + log
+
+
+def test_g87_v17_26_2_one_trading_day_one_rating():
+    """v17.26.2. Two runs for 30-Dec-2026, at 09:02 and 10:38 the next day: PLAZACABLE was
+    rated 72 BUY, then 68 WATCHLIST, because Yahoo's ratios use its price at the fetch.
+      A. price_factor and at_close
+      B. from Yahoo's answer to the figures: any price at the fetch, one result; also for a
+         company with a loss; a row from another fetch is not touched
+      C. older notes without the price; a P/E and a profit that do not belong together
+      D. the morning of an ex-date: Yahoo in new shares, the close in old ones
+      E. a split moves the noted price into the new unit, once
+    """
+    from analysis import figure_check as fc
+    F, d0, d1 = fc.price_factor, "2026-12-30", "2026-12-31"
+    assert F(110, 100, fetched=d1, day=d0) == 1.1 and F(100, "100.0") == 1.0, "A"
+    assert F(100, 10, fetched=d1, day=d0) is None and F(150, 100, fetched=d1, day=d0) is None and F(50, 100, fetched=d1, day=d0) is None, "A: no price does that overnight"
+    assert F(160, 100, fetched=d0, day=d0) == 1.6 and F(200, 100, fetched=d0, day=d0) is None, "A: a week can, but not twice"
+    assert F(110, None, 20, 5) == F(110, 0, 20, 5) == 1.1 and F(110, 110, 20, 5) == 1.0, "C"
+    assert F(600, None, 500, 1) == F(110, None, 5000, 0.02) == F(110, None, 200, 0.5) == F(110, None, 0, -3) == F(None, 100) == F(100) == 1.0, "C: nothing to go by"
+    assert F(1886.3, None, 71.9, 16.79, "2026-09-24", "2026-09-23") == F(1886.3, None, 71.9, 16.79, "2026-09-20", "2026-09-23") == 1.0, "C: POLICYBZR"
+    assert fc.at_close(1.1, 20, 2.0, 500, 4.4, "—") == (22.0, 2.2, 500, 4.0, "—") and fc.at_close(1.1, -10, None, 0, -4.4, 0) == (-11.0, None, 0, -4.0, 0), "A"
+    assert fc.at_close(1.0, 20.123456, 2, 3, 4, 5) == (20.123456, 2, 3, 4, 5), "A: untouched"
+
+    def yahoo(px, eps=3.53, bvps=31.66, shares=4.375e7, **kw):
+        return {"currentPrice": px, "trailingEps": eps, "trailingPE": px / eps if eps > 0 else None, "priceToBook": px / bvps,
+                "priceToSalesTrailing12Months": px / 88.0, "marketCap": px * shares, "totalDebt": 0.177 * bvps * shares,
+                "debtToEquity": 17.7, "returnOnEquity": abs(eps) / bvps, "profitMargins": eps / 88.0, "freeCashflow": 6.54e7,
+                "dividendRate": 0.5, "trailingAnnualDividendRate": 0.5, "longName": "A", "sector": "Industrials", **kw}
+    def figures(ns):
+        s = ns["stock"]
+        return [s.get("pe"), *(ns[k] for k in ("pe", "pb", "ps_v", "ey", "dy", "fcfy_v")), s["mcap_cr"]]
+    near = lambda a, b, tol=5e-4: all(x == y or abs(x / y - 1) < tol for x, y in zip(a, b))
+    want = figures(_fetched(yahoo(39.8), 39.8)[0])
+    assert abs(want[2] - 39.8 / 31.66) < 1e-3 and want[0] == want[1] and want[4] == round(3.53 / 39.8 * 100, 2), f"B: {want}"
+    for px in (41.37, 36.0, 39.8):
+        ns, log = _fetched(yahoo(px), 39.8)
+        assert near(figures(ns), want) and "🔧" not in log, f"B: Yahoo's price {px}: {figures(ns)} against {want}"
+    assert near(figures(_fetched(yahoo(30.0), 39.8, day="2026-12-30", fetched="2026-12-28")[0]), want), "B: a note of the week before"
+    loss = [figures(_fetched(yahoo(px, eps=-2.0), 39.8)[0]) for px in (39.8, 42.0)]
+    assert near(loss[0], loss[1]) and loss[0][2] > 1.2 and loss[0][4] == 99, f"B: a loss {loss}"
+    other = _fetched(yahoo(42.0), 39.8, fm_day="2026-12-24")[0]
+    assert abs(other["pb"] - 42.0 / 31.66) < 1e-3 and other["ey"] == 99, "B: the row is from another fetch"
+
+    ns, log = _fetched(yahoo(3.98, shares=4.375e8), 39.8)
+    st = ns["stock"]
+    from analysis.fair_value_engine import FairValueEngine
+    fv = {k: v for k, v in FairValueEngine().calculate_all_models(dict(st, pb=ns["pb"], pe=ns["pe"], div_yield="—"), 1.0, 20.0).items() if k[0] == "M"}
+    assert not any(k in st for k in ("eps", "pe", "mcap_cr")) and ns["pb"] == ns["pe"] == ns["ey"] == ns["dy"] == 0, f"D: {st}"
+    assert not any(fv.values()) and fc.check_stock(st) == ["P/B"] and "not in the same share unit" in log, f"D: {fv} {log}"
+
+    from database import corporate_actions as ca
+    db_path, orig = _setup_temp_db('g87')
+    try:
+        c = sqlite3.connect("market_data.db")
+        c.execute("CREATE TABLE symbol_master (symbol TEXT, updated_on TEXT)")
+        def note(day, px, old_close=300.0):
+            c.execute("DELETE FROM symbol_master")
+            c.execute("INSERT INTO symbol_master VALUES ('A', ?)", (f"{day}|eps=30.0|mcap=5000.0|pe=10.0{px}",))
+            ca._eps_unit(c, "A", "2026-12-24", 3.0, old_close)
+            return c.execute("SELECT updated_on FROM symbol_master").fetchone()[0].split("|", 1)[1]
+        new = "eps=10.0000|mcap=5000.0|pe=10.0|px=100.0000"
+        assert note("2026-12-22", "|px=300.0") == new and note("2026-12-24", "|px=295.0") == new.replace("px=100.0000", "px=98.3333"), "E: old shares"
+        assert note("2026-12-24", "|px=101.0") == "eps=30.0|mcap=5000.0|pe=10.0|px=101.0" and note("2026-12-28", "|px=300.0").startswith("eps=30.0|"), "E: new shares"
+        assert note("2026-12-22", "") == "eps=10.0000|mcap=5000.0|pe=10.0" and note("2026-12-24", "") == "eps=30.0|mcap=5000.0|pe=10.0", "E: older notes"
+        c.close()
+    finally:
+        _restore(orig, db_path)
+    csrc = open(_src_path("database/corporate_actions.py"), encoding="utf-8").read()
+    assert "_eps_unit(conn, symbol, ex_bar, factor, old_close and old_close[0])" in csrc, "E: the last close before the ex-date is passed on"
+    mf = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    assert "COALESCE(fm.q_end,               ''), fm.date\n" in mf, "B: the day of the row"
+    assert mf.index("_fig.at_close(") < mf.index("_fig.price_to_earnings(") < mf.index('stock.setdefault("pe", _pe_raw'), "B: before anything is worked out"
+    return "✅ price-based figures stand at the close of the trading day, whenever the run is made"
+
+
+def test_g88_v17_26_2_a_day_counts_once_in_the_streak():
+    """v17.26.2. The Gold sheet of 31-Dec-2026 showed five stocks with "2 of 2" bearish days;
+    both were 30-Dec, run twice.
+      A. a second run on one day changes nothing; a bearish day without the stock is a miss
+      B. the last 5 bearish days only; a good market day counts for nobody
+      C. rows from before: the days that are known, not the old number
+      D. the sheet shows a stock from two different days on
+    """
+    import openpyxl, contextlib, io
+    import master_funnel as mf
+    import database.data_bridge as db
+    from reporting.excel_generator import ExcelGeneratorV6
+    db_path, orig = _setup_temp_db('g88')
+    keep = db.get_nifty_3d_return
+    db.get_nifty_3d_return = lambda: -3.0
+    try:
+        c = sqlite3.connect("market_data.db"); db.initialize_v7_tables(c); db.initialize_v7_tables(c)
+        for s_, first, last, hits in (("TWICE", "2026-12-30", "2026-12-30", 2), ("OLD", "2026-12-08", "2026-12-21", 5)):
+            c.execute("INSERT INTO gold_resilience_watch (symbol, first_added, last_qualified, expiry_date, last_stock_3d, streak_hits, "
+                      "streak_window, bearish_days_seen) VALUES (?,?,?,'2027-02-01',9,?,?,?)", (s_, first, last, hits, hits, hits))
+        c.commit()
+        def run(day, *up, regime="BEARISH"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                mf._refresh_resilience_watch([{"symbol": s_, "3d_roc": 9.0} for s_ in up] + [{"symbol": "WEAK", "3d_roc": 1.0}, {"symbol": "NEW", "3d_roc": "—"}],
+                                             regime, day)
+            return {s_: (h, w) for s_, h, w in c.execute("SELECT symbol, streak_hits, streak_window FROM gold_resilience_watch")}
+        def shown():
+            g = ExcelGeneratorV6([{"symbol": "X", "company_name": "X", "sector": "IT", "verdict": "WATCHLIST", "composite_score": 50, "mos_pct": 5,
+                                   "rsi": 50, "close": 100}], "20261231", market_stats={"market_regime": "BEARISH"})
+            wb = openpyxl.Workbook(); wb.remove(wb.active); g._gold_sheet(wb)
+            ws = wb.worksheets[0]
+            return {str(ws.cell(r, 1).value): str(ws.cell(r, 8).value) for r in range(1, ws.max_row + 1) if " of " in str(ws.cell(r, 8).value)}
+        first = run("2026-12-30", "TWICE", "A")
+        assert first == {"TWICE": (1, 3), "OLD": (2, 3), "A": (1, 3)}, f"C: {first}"
+        assert run("2026-12-30", "TWICE", "A") == first, "A: second run"
+        assert set(shown()) == {"OLD"}, f"D: {shown()}"
+        assert run("2026-12-31", "A") == {"TWICE": (1, 4), "OLD": (2, 4), "A": (2, 4)}, "A: a miss"
+        assert run("2027-01-01", "A", regime="BULLISH") == {"TWICE": (1, 4), "OLD": (2, 4), "A": (2, 4)}, "B: not a bearish day"
+        assert shown()["A"].startswith("2 of 4") and "TWICE" not in shown(), f"D: {shown()}"
+        for d_ in ("2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"):
+            got = run(d_, "A")
+        assert got == {"TWICE": (0, 5), "OLD": (0, 5), "A": (5, 5)}, f"B: {got}"
+        assert run("2027-01-08") == {"TWICE": (0, 5), "OLD": (0, 5), "A": (4, 5)}, "B: no stock at all qualifies"
+        assert c.execute("SELECT first_added, last_qualified FROM gold_resilience_watch WHERE symbol='A'").fetchone() == ("2026-12-30", "2027-01-07"), "A"
+        c.close()
+    finally:
+        db.get_nifty_3d_return = keep
+        _restore(orig, db_path)
+    return "✅ the streak counts trading days, not runs"
 
 
 def test_g75_v17_25_1_one_refused_machine_does_not_cost_the_day():
@@ -8499,7 +8664,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.26.1"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.26.2"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -10153,6 +10318,8 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g84_v17_26_1_book_value_after_a_split))
     v14_1_results.append(_run_one_test(test_g85_v17_26_1_not_known_is_not_zero))
     v14_1_results.append(_run_one_test(test_g86_v17_26_1_only_gold_picks_are_called_an_entry))
+    v14_1_results.append(_run_one_test(test_g87_v17_26_2_one_trading_day_one_rating))
+    v14_1_results.append(_run_one_test(test_g88_v17_26_2_a_day_counts_once_in_the_streak))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))

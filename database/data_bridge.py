@@ -466,6 +466,12 @@ def initialize_v7_tables(conn):
             last_checked_date   TEXT DEFAULT ''
         )
     """)
+    # v17.26.2: the days themselves, so that the streak can be counted again
+    c.execute("CREATE TABLE IF NOT EXISTS bearish_days (date TEXT PRIMARY KEY)")
+    try:
+        c.execute("ALTER TABLE gold_resilience_watch ADD COLUMN hit_dates TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass  # column already exists — fine
     conn.commit()
 
 
@@ -2490,7 +2496,7 @@ def get_continuation_stats() -> pd.DataFrame:
 # SAFETY CONTRACT
 #   1. gold_recommendations and gold_outcomes are NEVER written here. This is
 #      a reference log; nothing in it is a tracked position. G38 asserts it.
-#   2. All writes go to gold_resilience_watch only.
+#   2. All writes go to gold_resilience_watch and bearish_days only.
 #   3. Every function swallows its own exceptions and returns an empty result.
 #      A watchlist failure must never abort the daily pipeline.
 # ═════════════════════════════════════════════════════════════════════════════
@@ -2549,8 +2555,8 @@ def upsert_resilience_watch(row: dict) -> bool:
                     first_added, last_qualified, expiry_date,
                     last_stock_3d, last_nifty_3d, last_rel_strength,
                     last_vol_ratio, streak_hits, streak_window,
-                    bearish_days_seen, last_checked_date
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    bearish_days_seen, last_checked_date, hit_dates
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(symbol) DO UPDATE SET
                     company_name      = excluded.company_name,
                     sector            = excluded.sector,
@@ -2566,7 +2572,8 @@ def upsert_resilience_watch(row: dict) -> bool:
                     streak_hits       = excluded.streak_hits,
                     streak_window     = excluded.streak_window,
                     bearish_days_seen = excluded.bearish_days_seen,
-                    last_checked_date = excluded.last_checked_date
+                    last_checked_date = excluded.last_checked_date,
+                    hit_dates         = excluded.hit_dates
             """, (
                 row.get("symbol",""), row.get("company_name",""),
                 row.get("sector",""), float(row.get("composite_score",0) or 0),
@@ -2579,7 +2586,7 @@ def upsert_resilience_watch(row: dict) -> bool:
                 int(row.get("streak_hits",0) or 0),
                 int(row.get("streak_window",0) or 0),
                 int(row.get("bearish_days_seen",0) or 0),
-                row.get("last_checked_date",""),
+                row.get("last_checked_date",""), row.get("hit_dates",""),
             ))
             conn.commit()
             return True
@@ -2588,6 +2595,26 @@ def upsert_resilience_watch(row: dict) -> bool:
     except Exception as e:
         print(f"   ⚠️  upsert_resilience_watch({row.get('symbol','?')}): {e}")
         return False
+
+
+def count_resilience_streaks(today_iso: str, window: int) -> None:
+    """v17.26.2: "N of WINDOW" for every stock on the list, from the stored days: on how
+    many of the last `window` bearish trading days it qualified. A day on which it did not
+    (or was not among the analysed stocks) counts as a miss."""
+    conn = sqlite3.connect("market_data.db")
+    try:
+        rows = conn.execute("SELECT symbol, hit_dates, first_added, last_qualified FROM gold_resilience_watch").fetchall()
+        known = {today_iso} | {d for r in rows for x in r[1:] for d in str(x or "").split(",") if d}
+        conn.executemany("INSERT OR IGNORE INTO bearish_days VALUES (?)", [(d,) for d in known])
+        days = [r[0] for r in conn.execute(
+            "SELECT date FROM bearish_days WHERE date<=? ORDER BY date DESC LIMIT ?", (today_iso, window))]
+        for sym, hits, first, last in rows:
+            hits = set(str(hits or f"{first},{last}").split(","))
+            conn.execute("UPDATE gold_resilience_watch SET streak_hits=?, streak_window=?, bearish_days_seen=? WHERE symbol=?",
+                         (len(hits & set(days)), len(days), len(days), sym))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def get_resilience_watch_record(symbol: str) -> dict:

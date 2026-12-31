@@ -69,11 +69,13 @@ def _refresh_resilience_watch(stocks, market_regime, today_iso):
       · streak = qualifying bearish days within the last _RW_STREAK_WINDOW
         bearish days seen. A one-day pop (streak < _RW_STREAK_MIN) is NOT
         surfaced, but it still seeds a record so a genuine streak can build.
+        Counted from the stored trading days (v17.26.2): a second run on one day
+        used to add a day, and a bearish day without the stock was never counted.
       · Writes ONLY to gold_resilience_watch. Never touches gold_recommendations
         or gold_outcomes — this is a watchlist, not a position.
     """
     from database.data_bridge import (
-        get_nifty_3d_return, get_resilience_watch_record,
+        get_nifty_3d_return, get_resilience_watch_record, count_resilience_streaks,
         upsert_resilience_watch, prune_resilience_watch,
     )
     import datetime as _dt
@@ -113,11 +115,9 @@ def _refresh_resilience_watch(stocks, market_regime, today_iso):
             continue
 
         _prior = get_resilience_watch_record(_sym)
-        _seen = int(_prior.get("bearish_days_seen", 0) or 0) + 1
-        _hits = int(_prior.get("streak_hits", 0) or 0) + 1
-        _window = min(_seen, _RW_STREAK_WINDOW)
-        # Cap streak_hits at the window so it reads as "N of WINDOW".
-        _hits = min(_hits, _RW_STREAK_WINDOW)
+        # The days before hit_dates existed: only the first and the last are known.
+        _days = set((_prior.get("hit_dates") or ",".join(
+            str(_prior.get(k) or "") for k in ("first_added", "last_qualified"))).split(","))
 
         upsert_resilience_watch({
             "symbol": _sym,
@@ -131,15 +131,14 @@ def _refresh_resilience_watch(stocks, market_regime, today_iso):
             "last_nifty_3d": _nifty_3d,
             "last_rel_strength": _rel,
             "last_vol_ratio": float(st.get("vol_ratio", 0) or 0),
-            "streak_hits": _hits,
-            "streak_window": _window,
-            "bearish_days_seen": _seen,
+            "hit_dates": ",".join(sorted((_days | {today_iso}) - {""})[-_RW_STREAK_WINDOW:]),
             "last_checked_date": today_iso,
         })
         if _prior:
             _updated += 1
         else:
             _added += 1
+    count_resilience_streaks(today_iso, _RW_STREAK_WINDOW)
 
     print(f"   🔶 Resilience watch: +{_added} new · {_updated} refreshed · "
           f"{_pruned} pruned · Nifty 3d {_nifty_3d:+.1f}%")
@@ -581,7 +580,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.26.1"
+GOLD_RULE_VERSION = "v17.26.2"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -1744,7 +1743,7 @@ def run_master_pipeline():
                         COALESCE(fm.payable_days,         0),
                         COALESCE(fm.ebitda_ttm_cr,        0),
                         COALESCE(fm.revenue_ttm_cr,       0),
-                        COALESCE(fm.q_end,               '')
+                        COALESCE(fm.q_end,               ''), fm.date
                         FROM fundamental_metrics fm
                         INNER JOIN (
                             SELECT symbol, MAX(date) as md FROM fundamental_metrics
@@ -1929,6 +1928,8 @@ def run_master_pipeline():
                     print(f"   ⚠️  beta not read for {sym}: {_bte}")
                 stock["beta"] = _beta_v if _beta_v is not None else "—"
 
+            # v17.26.2: Yahoo's price at the fetch → the close of this trading day
+            _px_k, _px_day, _eps_at = 1.0, "", 0.0
             # Enrich from symbol_master (+ parse EPS/mcap from updated_on tag)
             if sym in _sm_map:
                 _sm_vals = _sm_map[sym]
@@ -1958,12 +1959,23 @@ def run_master_pipeline():
                     _eps_m  = _re.search(r"eps=(-?[0-9.]+)", str(upd))
                     _mcap_m = _re.search(r"mcap=([0-9.]+)",  str(upd))
                     _pe_m   = _re.search(r"pe=(-?[0-9.]+)",  str(upd))
+                    _px_m   = _re.search(r"px=([0-9.]+)",    str(upd))
+                    _px_day, _eps_at = str(upd)[:10], float(_eps_m.group(1)) if _eps_m else 0.0
+                    _px_k = _fig.price_factor(
+                        stock.get("close"), _px_m and _px_m.group(1), _pe_m and _pe_m.group(1), _eps_at,
+                        _px_day, target_date.strftime("%Y-%m-%d"))
+                    if _px_k is None:
+                        print(f"   🔧 {sym}: Yahoo's price {_px_m.group(1)} and the close {stock.get('close')} are not in the same "
+                              "share unit (split) — P/E, P/B and fair value left out in this run")
+                        _eps_m = _mcap_m = _pe_m = None
                     if _eps_m  and not stock.get("eps"):
                         stock["eps"]     = float(_eps_m.group(1))
                     if _mcap_m and not stock.get("mcap_cr"):
-                        stock["mcap_cr"] = float(_mcap_m.group(1))
+                        stock["mcap_cr"] = float(_mcap_m.group(1)) * _px_k     # at the close (v17.26.2)
                     if _pe_m   and not stock.get("pe"):
                         _pe_sm = float(_pe_m.group(1))
+                        if abs(_pe_sm) < 500:                    # 500 = held at the cap
+                            _pe_sm = round(_pe_sm * _px_k, 4)    # at the close (v17.26.2)
                         if abs(_pe_sm) < 500:
                             stock["pe"]  = _pe_sm
                         else:
@@ -2192,6 +2204,16 @@ def run_master_pipeline():
                 # Converted by analysis/figure_check.py; never guessed from the size
                 # of the number ("below 2 is a fraction" showed a ROE of 1.74 % as 174 %).
                 _pct = _fig.percent
+                # v17.26.2: every price-based figure at the close of the trading day, not at
+                # Yahoo's price when they were fetched. Only for the row of that fetch.
+                if _px_day and str(_ext[16] if len(_ext) > 16 else "") == _px_day:
+                    if _px_k is None:
+                        pe = pb = ps_v = fcfy_v = dy = ey = 0
+                        stock["pb_unknown"] = True
+                    else:
+                        pe, pb, ps_v, fcfy_v, dy = _fig.at_close(_px_k, pe, pb, ps_v, fcfy_v, dy)
+                        if _eps_at > 0 and _sf(stock.get("close"), 0) > 0:
+                            ey = round(_eps_at / _sf(stock.get("close"), 0) * 100, 2)
                 _de_now = _fig.debt_to_equity(de, td, cash_v)     # None = not known
 
                 # v17.26.1: P/E and P/B before anything is worked out from them. After a
@@ -2205,9 +2227,8 @@ def run_master_pipeline():
                     if _sf(stock.get("close"), 0) > 0:
                         stock["eps"] = round(_sf(stock.get("close"), 0) / _pe_new, 4)
                 _pb_new, _pb_how = _fig.price_to_book(
-                    pb, _f_shares, roe, ey, _de_now, td, stock.get("mcap_cr"),
-                    _fvn(stock.get("total_assets_cr")) - _fvn(stock.get("total_liab_cr"))
-                    if _fvn(stock.get("total_liab_cr")) > 0 else None)
+                    pb, _f_shares, roe if len(history) >= _fig.LISTED_LONG else None,
+                    ey, _de_now, td, stock.get("mcap_cr"))
                 if _pb_how:
                     print(f"   🔧 {sym}: P/B {_fvn(pb):.2f} → "
                           + (f"{_pb_new:.2f} (split / bonus ×{_f_shares:g})" if _pb_new else "— (contradicted by the company's totals)"))

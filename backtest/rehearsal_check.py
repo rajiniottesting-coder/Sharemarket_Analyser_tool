@@ -3,7 +3,7 @@
 without e-mail and LLM keys (workflow "Rehearsal"). Compares the copy before and
 after, reads the workbook it produced, and lists every warning in its log.
 
-Usage: python3 backtest/rehearsal_check.py --before a.db --after b.db --log run.txt [--log2 run2.txt] --out rehearsal.md
+Usage: python3 backtest/rehearsal_check.py --before a.db --after b.db --log run.txt [--log2 run2.txt --xlsx1 first.xlsx] --out rehearsal.md
 """
 from __future__ import annotations
 
@@ -123,9 +123,59 @@ def figures(wb, fd, a, check) -> list[str]:
     return L
 
 
+def dashboard(path: str) -> dict:
+    import openpyxl
+    wb = openpyxl.load_workbook(path, data_only=True)
+    fd = next(wb[n] for n in wb.sheetnames if "Full Dash" in n)
+    head = [str(c.value or "").replace(" ⓘ", "").strip() for c in fd[4]]
+    return {r[0]: dict(zip(head, r)) for r in fd.iter_rows(min_row=5, values_only=True) if r[0]}
+
+
+def one_day(st, a, check) -> list[str]:
+    """v17.26.2: ratios at the day's close, and two runs for one day that agree."""
+    L = ["", "## One trading day, one rating", ""]
+    num = lambda v: v if isinstance(v, (int, float)) else None
+    raw = {r["symbol"]: r for r in rows(a.after, "SELECT f.symbol, f.date, f.pb, f.ps FROM fundamental_metrics f JOIN (SELECT symbol, MAX(date) d "
+                                        "FROM fundamental_metrics GROUP BY symbol) m ON m.symbol=f.symbol AND m.d=f.date")}
+    note = {r["symbol"]: (r["u"][:10], float(m[1])) for r in rows(a.after, "SELECT symbol, updated_on u FROM symbol_master")
+            if (m := re.search(r"px=([0-9.]+)", str(r["u"]))) and float(m[1]) > 0}
+    with open(a.log or a.log2, encoding="utf-8", errors="replace") as f:
+        touched = set(re.findall(r"🔧 ([^:]+):", f.read()))
+    off, ks = [], {}
+    for s, x in st.items():
+        c, r = num(x.get("CMP (₹)")), raw.get(s)
+        if not c or not r or s not in note or note[s][0] != r["date"] or s in touched:
+            continue
+        ks[s] = k = c / note[s][1]
+        off += [f"{s} {h} {x[h]} against {r[f] * k:.4g}" for h, f in (("P/B", "pb"), ("P/S", "ps"))
+                if num(x.get(h)) and r[f] and abs(r[f]) < 499 and abs(x[h] / (r[f] * k) - 1) > 0.002]
+    far = sorted(ks.items(), key=lambda z: -abs(z[1] - 1))
+    L.append(f"- Yahoo's price at the fetch noted for {len(ks)} stocks, more than 1 % away from the close: {sum(abs(k - 1) > .01 for k in ks.values())}; "
+             f"farthest: {[(s, round(k, 4)) for s, k in far[:8]]}")
+    check(len(ks) >= 0.2 * len(st), f"the price is stored with the figures ({len(ks)} of {len(st)} stocks)")
+    check(not off, f"P/B and P/S stand at the close of the day {off[:6] or ''}")
+    hits = lambda p: {r["symbol"]: (r["streak_hits"], r["streak_window"]) for r in rows(p, "SELECT symbol, streak_hits, streak_window FROM gold_resilience_watch")}
+    days = [r["date"] for r in rows(a.after, "SELECT date FROM bearish_days ORDER BY date")]
+    now = hits(a.after)
+    L.append(f"- Bearish days stored: {days}; streaks: {now}")
+    check(all(h <= w <= 5 and w <= len(days) for h, w in now.values()), "no streak is longer than the bearish days")
+    if a.xlsx1:
+        check(hits(a.before) == now, "a second run adds nothing to the streaks")
+        one = dashboard(a.xlsx1)
+        cols = [h for h in next(iter(st.values())) if h]
+        ch = [(s, h, one[s].get(h), x.get(h)) for s, x in st.items() if s in one for h in cols if one[s].get(h) != x.get(h)]
+        big = [c for c in ch if c[1] in ("Verdict", "Verdict /", "Score /100") or (num(c[2]) and num(c[3]) and abs(c[3] / c[2] - 1) > 0.01)]
+        L += [f"- Cells that differ between the two runs: {len(ch)} on {len({c[0] for c in ch})} stocks; more than 1 %, or score / verdict: {len(big)}"]
+        L += [f"  - {c}" for c in big[:25]]
+        check(set(one) == set(st), f"the same stocks {sorted(set(one) ^ set(st))[:6] or ''}")
+        moved = [c for c in ch if c[1] == "Verdict" and str(c[2]).split(" ●")[0].split(" ○")[0] != str(c[3]).split(" ●")[0].split(" ○")[0]]
+        check(not moved, f"no rating differs between the two runs {moved or ''}")
+    return L
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    for k in ("before", "after", "log", "log2", "out"):
+    for k in ("before", "after", "log", "log2", "xlsx1", "out"):
         ap.add_argument(f"--{k}", default="")
     a = ap.parse_args(argv)
     L, bad = ["# Rehearsal of the daily pipeline on a copy of the live database", ""], []
@@ -190,6 +240,7 @@ def main(argv=None) -> int:
         L += ["- Gold sheet:"] + [f"  - {' | '.join(str(c.value) for c in row[:9] if c.value is not None)[:330]}" for row in gd.iter_rows(min_row=1, max_row=12) if row[0].value]
 
         L += figures(wb, fd, a, check)
+        L += one_day(dashboard(files[-1]), a, check)
 
     for name in ("log", "log2"):
         f = getattr(a, name)
