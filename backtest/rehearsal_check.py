@@ -94,6 +94,24 @@ def figures(wb, fd, a, check) -> list[str]:
     gold = {str(gs.cell(r, 1).value) for r in range(6, gs.max_row + 1)} & set(st)
     entry = {str(al.cell(r, 3).value) for r in range(3, al.max_row + 1) if al.cell(r, 9).value == "CONSIDER ENTRY"}
     check(entry <= gold, f"CONSIDER ENTRY only for Gold picks (Gold {sorted(gold)}, entry {sorted(entry)})")
+    # Splits and bonuses of the last 400 days, by the price factor in the log: the P/B on the
+    # sheet against market cap x D/E / debt, which does not depend on the number of shares.
+    splits = {r["symbol"]: r["f"] for r in rows(a.after, "SELECT symbol, MAX(factor) f FROM corporate_action_log WHERE exchange='NSE' AND "
+                                                "status='APPLIED' AND ex_date>=date('now', '-400 days') GROUP BY symbol HAVING f>=1.4")}
+    cap = {r["symbol"]: float(m[1]) for r in rows(a.after, "SELECT symbol, updated_on u FROM symbol_master")
+           if (m := re.search(r"mcap=([0-9.]+)", str(r["u"])))}
+    L += ["", "| After a split / bonus | Factor | P/B at Yahoo | P/B shown | From the totals | MoS % |", "|---|---|---|---|---|---|"]
+    off, ncmp = [], 0
+    for s in sorted(set(splits) & set(st)):
+        x, r = st[s], raw.get(s, {})
+        de, debt, pb = (r.get("de_ratio") or 0) / 100, r.get("total_debt_cr") or 0, num(x.get("P/B"))
+        want = cap[s] * de / debt if cap.get(s) and de > 0.01 and debt > 0 else None
+        L.append(f"| {s} | {splits[s]:g} | {r.get('pb')} | {x.get('P/B')} | {want and round(want, 2)} | {x.get('MoS %')} |")
+        if want and pb:
+            ncmp += 1
+            if not 0.5 < pb / want < 2:
+                off.append(f"{s} {pb} against {want:.2f}")
+    check(not off, f"P/B after a split agrees with the company's totals ({ncmp} of {len(set(splits) & set(st))} compared) {off or ''}")
     with open(a.log or a.log2, encoding="utf-8", errors="replace") as f:
         fixed = [x.strip() for x in f if "🔧" in x]
     L += [f"- P/B or P/E put right or left out: {len(fixed)}"] + [f"  - {x}" for x in fixed]
