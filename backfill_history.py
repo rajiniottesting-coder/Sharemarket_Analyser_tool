@@ -1856,6 +1856,7 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
                 "pb":            _yf_ratio("priceToBook"),
                 "beta":          _yf("beta", d=1.0) or 1.0,
                 "mcap_cr":       round(mcap_inr / 1e7, 2),
+                "price":         round(float(_price), 4),     # v17.26.2: what the ratios are based on
                 "sector":        str(info.get("sector") or ""),
                 "company_name":  str(info.get("longName") or ""),
                 # Stored in PERCENT, from Rs per share / price (v17.26: of Yahoo's two
@@ -2278,7 +2279,7 @@ def fetch_nse_fundamentals(conn, symbols: list, max_symbols: int = 500):
             conn.execute("UPDATE symbol_master SET sector=? WHERE symbol=?", (sec, sym))
         conn.execute(
             "UPDATE symbol_master SET updated_on=? WHERE symbol=?",
-            (today_str2 + f"|eps={eps}|mcap={mcap}|pe={pe}", sym)
+            (today_str2 + f"|eps={eps}|mcap={mcap}|pe={pe}|px={d.get('price', 0)}", sym)
         )
 
         # v12.7 (#9 FIX): filter exchange='NSE'. Pre-fix, for dual-listed
@@ -2311,7 +2312,7 @@ def fetch_nse_fundamentals(conn, symbols: list, max_symbols: int = 500):
             "total_debt_cr":d.get("total_debt", 0),
             "cash_cr":      d.get("total_cash", 0),
             "fcf_cr":       d.get("fcf", 0),
-            "fcf_yield":    round(d.get("fcf",0)/d.get("mcap_cr",1)*100,2) if d.get("mcap_cr",0)>0 else 0,
+            "fcf_yield":    round(d.get("fcf",0)/d.get("mcap_cr",1)*100,4) if d.get("mcap_cr",0)>0 else 0,
             "ps":           d.get("ps", 0),
             "ev_ebitda":    d.get("ev_ebitda", 0),
             "peg":          d.get("peg", 0),

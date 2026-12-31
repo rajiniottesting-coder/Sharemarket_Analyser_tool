@@ -176,13 +176,21 @@ def _scale(conn, table: str, cols, factor: float, where: str, args, up=()) -> in
     return conn.execute(f"UPDATE {table} SET {', '.join(sets)} WHERE {where}", {"f": factor, **args}).rowcount
 
 
-def _eps_unit(conn, symbol: str, ex_bar: str, factor: float) -> None:
-    """Earnings per share fetched before the ex-date (kept up to 7 days in symbol_master:
-    'date|eps=…|mcap=…|pe=…'): left in the old unit they would triple the fair value."""
+def _eps_unit(conn, symbol: str, ex_bar: str, factor: float, old_close=None) -> None:
+    """Earnings and price per share fetched before the ex-date (kept up to 7 days in
+    symbol_master: 'date|eps=…|mcap=…|pe=…|px=…'): left in the old unit they would triple
+    the fair value. Fetched on the ex-date itself, before the opening, they can still be in
+    old shares; the price tells (v17.26.2)."""
     row = conn.execute("SELECT updated_on FROM symbol_master WHERE symbol=?", (symbol,)).fetchone() if _cols(conn, "symbol_master") else None
     m = re.match(r"(\d{4}-\d\d-\d\d)(.*\|eps=)(-?[\d.]+)(.*)$", str(row[0] or "")) if row else None
-    if m and m[1] < ex_bar:
-        conn.execute("UPDATE symbol_master SET updated_on=? WHERE symbol=?", (f"{m[1]}{m[2]}{float(m[3]) / factor:.4f}{m[4]}", symbol))
+    if not m:
+        return
+    px = re.search(r"\|px=([\d.]+)", m[4])
+    px = float(px[1]) if px else 0
+    old_unit = px > 0 and (old_close or 0) > 0 and abs(math.log(px / old_close)) < abs(math.log(px * factor / old_close))
+    if m[1] < ex_bar or (m[1] == ex_bar and old_unit):
+        rest = re.sub(r"\|px=[\d.]+", f"|px={px / factor:.4f}", m[4])
+        conn.execute("UPDATE symbol_master SET updated_on=? WHERE symbol=?", (f"{m[1]}{m[2]}{float(m[3]) / factor:.4f}{rest}", symbol))
 
 
 def _fix_prev_close(conn, symbol, exchange, ex_bar, old, new) -> None:
@@ -204,7 +212,7 @@ def _restate(conn, symbol: str, exchange: str, ex_bar: str, factor: float) -> tu
         _fix_prev_close(conn, symbol, exchange, ex_bar, old_close[0], old_close[0] / factor)
     if exchange != "NSE":
         return bars, 0
-    _eps_unit(conn, symbol, ex_bar, factor)
+    _eps_unit(conn, symbol, ex_bar, factor, old_close and old_close[0])
     _scale(conn, "technical_indicators", ("sma_20", "sma_50", "sma_200", "ema_12", "ema_26", "macd", "macd_signal",
            "macd_hist", "atr_14", "vwap", "bb_upper", "bb_lower", "support1", "support2", "resist1", "resist2"),
            factor, "symbol=:s AND date<:d", a)

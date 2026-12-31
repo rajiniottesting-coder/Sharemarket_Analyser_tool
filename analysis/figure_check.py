@@ -1,5 +1,5 @@
 """
-analysis/figure_check.py — v17.26.1 · units of the stored figures, and a daily
+analysis/figure_check.py — v17.26.2 · units of the stored figures, and a daily
 check that a stock's own figures agree with each other
 
 UNITS. backfill_history stores Yahoo's figures in fundamental_metrics in fixed
@@ -82,6 +82,7 @@ def dividend_yield(price, paid, forward, payout=None, eps=None, fallback=0.0) ->
 
 # ── after a split or bonus (v17.26.1) ─────────────────────────────────────────
 SPLIT_MIN = 1.4          # smaller changes in the number of shares are not looked at
+LISTED_LONG = 240        # trading days: before that, the yearly ROE is from before the share sale
 SPLIT_LOOKBACK = 400     # calendar days: a book value is at most a year old
 
 
@@ -93,35 +94,37 @@ def _vote(value, factor, other):
     return best if d[best] <= 0.5 * max(d.values()) else None
 
 
-def price_to_book(pb, share_factor=1.0, roe=None, earn_yield=None, de=None, debt=None, mcap=None, equity=None):
+def price_to_book(pb, share_factor=1.0, roe=None, earn_yield=None, de=None, debt=None, mcap=None):
     """(P/B, what was done: "" / "split" / "unknown").
 
     Yahoo divides today's price by a book value PER SHARE that can still count the old
     number of shares (JSWDULUX after its 1:10 split of 22-Oct-2026: 0.48 instead of 4.8,
     so a stock at a premium showed a margin of safety of +33 %). The company's totals do
     not depend on the number of shares:  P/B = ROE / earnings yield
-    = market cap x D/E / debt = market cap / equity.
+    = market cap x D/E / debt.
       after a split  the totals decide between P/B and P/B x new shares per old share;
                      when they do not, the P/B is unknown
       otherwise      unknown when profit and totals agree with each other and both are
                      more than 2 times away from it (JSL 13.4 on 20-Jul-2026, about 3.2)
+    Not from the yearly balance sheet (v17.26.2): after a share sale its equity is the old
+    one. v17.26.1 used it and left out the right P/B of ORIENTCABL, listed a few months.
     roe and earn_yield in percent, de as a ratio, amounts in Rs crore."""
     pb, f = num(pb), num(share_factor) or 1.0
     if not pb or pb <= 0:
         return pb, ""
     pos = lambda *v: all(x is not None and x > 0 for x in v)
-    roe, ey, de, debt, mcap, eq = map(num, (roe, earn_yield, de, debt, mcap, equity))
+    roe, ey, de, debt, mcap = map(num, (roe, earn_yield, de, debt, mcap))
     profit = roe / ey if pos(roe, ey) else None
-    totals = ([mcap * de / debt] if pos(mcap, de, debt) and de > 0.01 else []) + ([mcap / eq] if pos(mcap, eq) else [])
+    total = mcap * de / debt if pos(mcap, de, debt) and de > 0.01 else None
     if not 1 / SPLIT_MIN < f < SPLIT_MIN:
-        votes = {_vote(pb, f, x) for x in totals + ([profit] if profit else [])} - {None}
+        votes = {_vote(pb, f, x) for x in (total, profit) if x} - {None}
         if len(votes) != 1:
             return None, "unknown"
         v = votes.pop()
         return (pb, "") if v == 1.0 else (round(pb * v, 4), "split")
-    for t in totals if profit else []:
-        if max(t, profit) < 1.5 * min(t, profit) and (min(t, profit) > 2 * pb or max(t, profit) < pb / 2):
-            return None, "unknown"
+    if total and profit and max(total, profit) < 1.5 * min(total, profit) and (
+            min(total, profit) > 2 * pb or max(total, profit) < pb / 2):
+        return None, "unknown"
     return pb, ""
 
 
@@ -133,6 +136,43 @@ def price_to_earnings(pe, share_factor=1.0, ps=None, net_margin=None):
         return pe, ""
     v = _vote(pe, f, ps / nm * 100)
     return (round(pe * v, 4), "split") if v not in (None, 1.0) else (pe, "")
+
+
+# ── one trading day, one rating (v17.26.2) ────────────────────────────────────
+STALE_MAX = 1.8          # a price note up to a week old: a larger change is a new share unit
+
+
+def price_factor(close, price=None, pe=None, eps=None, fetched="", day=""):
+    """close / Yahoo's price at the fetch; None when the two are not in the same share unit.
+
+    Yahoo's P/E, P/B, P/S, market cap and yields use the price of the moment
+    they are fetched: a live price in a run during market hours, or one up to 7 days old.
+    The report is about the close of its trading day. On 31-Dec-2026 two runs for the same
+    day differed only by that: PLAZACABLE 72 and BUY, then 68 and WATCHLIST.
+    `price` is stored with the figures; for older notes it is P/E x profit per share.
+    A change that no price can make (a fresh note more than 1.4 times away) is the morning
+    of a split: Yahoo in new shares, the close in old ones, and nothing says which of
+    Yahoo's figures have been changed over. Then none of them is used in that run."""
+    c, p, pe, eps = num(close), num(price), num(pe), num(eps)
+    noted = bool(p and p > 0)
+    if not noted and pe and eps and abs(pe) < 500 and abs(eps) >= 1:     # below Rs 1 the rounding counts
+        p = pe * eps
+    if not c or not p or c <= 0 or p <= 0:
+        return 1.0
+    k = c / p
+    if not noted:       # P/E and profit can be from two moments (POLICYBZR, 23-Sep-2026: 1.56)
+        return k if 1 / SPLIT_MIN < k < SPLIT_MIN else 1.0
+    most = SPLIT_MIN if str(fetched) > str(day) else STALE_MAX
+    return k if 1 / most < k < most else None
+
+
+def at_close(k, pe, pb, ps, fcf_yield, div_yield) -> tuple:
+    """Yahoo's price-based figures at the day's close. A ratio held at its cap (500) says
+    "not meaningful" and stays there. EV/EBITDA and PEG are not among them: on five days
+    with two reports each (Aug-Dec 2026) Yahoo's figures for them did not follow the price,
+    while all of these did."""
+    x = lambda v, f, cap=500: v if k == 1.0 or not num(v) or abs(num(v)) >= cap else round(num(v) * f, 4)
+    return x(pe, k), x(pb, k), x(ps, k), x(fcf_yield, 1 / k, 1e9), x(div_yield, 1 / k, 1e9)
 
 
 # ── technical figures that could not be computed (v17.26.1) ───────────────────

@@ -66,8 +66,8 @@ jobs:
         run: |
           cp market_data.db /tmp/after1.db
           python master_funnel.py 2>&1 | tee /tmp/run2.txt | tail -5 || true
-          python3 backtest/rehearsal_check.py --before /tmp/after1.db --after market_data.db --log2 /tmp/run2.txt --out rehearsal_2.md || touch /tmp/failed
-          mkdir -p out2 && cp rehearsal_2.md /tmp/run2.txt out2/
+          python3 backtest/rehearsal_check.py --before /tmp/after1.db --after market_data.db --log2 /tmp/run2.txt --xlsx1 "$(ls out1/*Full_Dashboard*.xlsx | head -1)" --out rehearsal_2.md || touch /tmp/failed
+          mkdir -p out2 && cp rehearsal_2.md /tmp/run2.txt *Full_Dashboard*.xlsx out2/ || true
       - name: Report
         if: always()
         run: cat suite.txt rehearsal_1.md rehearsal_2.md out1/period_comparison.md >> "$GITHUB_STEP_SUMMARY" || true
