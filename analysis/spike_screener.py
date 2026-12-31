@@ -48,13 +48,13 @@ class SpikeScreener:
         T6: Momentum Surge     — 2-week momentum > 3% and accelerating vs 4-week
         """
         triggers = []
-        vol  = float(data.get('vol_spike_50d', data.get('vol_ratio', 0)) or 0)
-        deliv= float(data.get('delivery_pct', 0) or 0)
+        vol  = _num(data.get('vol_spike_50d', data.get('vol_ratio')))
+        deliv= _num(data.get('delivery_pct'))
 
         # TRIGGER 1: 52W High Breakout
         # CMP within 3% of 52W High + volume surge → stock breaking out of resistance
-        _cmp   = float(data.get('close',  data.get('cmp', 0)) or 0)
-        _high  = float(data.get('high_52w', data.get('52w_high', 0)) or 0)
+        _cmp   = _num(data.get('close',  data.get('cmp')))
+        _high  = _num(data.get('high_52w', data.get('52w_high')))
         if _high > 0 and _cmp > 0:
             _dist_from_high = (_high - _cmp) / _high * 100
             if _dist_from_high <= 3.0 and vol > 2.0:

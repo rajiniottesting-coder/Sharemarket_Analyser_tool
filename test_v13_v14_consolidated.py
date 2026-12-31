@@ -7346,6 +7346,9 @@ def test_g85_v17_26_1_not_known_is_not_zero():
     assert S(**{"2w_chg": "—", "4w_chg": "—"}) == [], "D: unknown fires nothing"
     assert S(rsi=0) == [] and S(rsi=55) == ["RSI ACCUMULATION"] and S(adx=30) == ["STRONG TREND"], "D"
     assert S(**{"2w_chg": 5, "4w_chg": "—"}) == ["MOMENTUM SURGE"], "D"
+    # v17.26.2: a 52-week range left out by the self-check took all other spikes of the stock with it
+    assert S(high_52w="—", rsi=55) == ["RSI ACCUMULATION"] and S(vol_ratio="—", delivery_pct=None, high_52w=101, rsi=55) == [], "D"
+    assert S(high_52w=101) == ["52W BREAKOUT"], "D"
     from reporting.command_parser import CommandParser
     p = CommandParser([{"symbol": s, "8w_chg": v, "composite_score": 80, "verdict": "BUY", "mos_pct": 1, "early_entry_score": 1, "close": 1}
                        for s, v in (("NEW", "—"), ("UP", 20.0), ("LOW", 1.0))])
