@@ -223,7 +223,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
             "<0.8: +2 Storm, +5 Safety | >1.5: −5 Safety. Sets the DCF rate (6 % + beta × 5.5 %).\n"
             "'—' = under 60 usable days; scored as 1.0."),
     "Chg% [2-Weekly]": ("2-week return | >3% strong momentum",
-                        ">2%: EE Momentum signal fires. 2W>4W = accelerating (bullish)."),
+                        ">2%: EE Momentum signal fires. 2W>4W = accelerating (bullish).\n"
+                        "'—' = the stock has not traded that long (also 4 / 6 / 8 weeks)."),
     "Chg% [4-Weekly]": ("4-week return | 2W>4W = acceleration",
                         "2W>4W = accelerating | 2W<4W = decelerating"),
     "Chg% [6-Weekly]": ("6-week trend",
@@ -397,7 +398,9 @@ TIPS: Dict[str, Tuple[str, str]] = {
             "Display: '—' when value ≥ 50 (near-zero growth → arithmetic noise)."),
     "P/B": ("<2 value | >5 expensive",
             "<1: Below asset value | >5: Only justified by very high ROE.\n"
-            "Source: yfinance .info['priceToBook'].\n"
+            "Source: yfinance .info['priceToBook'], checked against the company's totals:\n"
+            "after a split or bonus it is put on the new number of shares; when the\n"
+            "totals contradict it, it shows '—' (v17.26.1).\n"
             "Display: v10.16 shows '—' when raw value ≥ 500 — tiny book-value\n"
             "denominators produce mathematical P/B in the thousands that\n"
             "carry no real 'overvalued' signal."),
@@ -742,6 +745,7 @@ TIPS: Dict[str, Tuple[str, str]] = {
                    "BUY: Price > SMA20 + 0.5×ATR14 | SELL: Price < SMA20 − 0.5×ATR14"),
     "ADX": (">25 strong trend | <20 weak / sideways",
             "Measures TREND STRENGTH (not direction).\n"
+            "'—' = fewer than 28 trading days, not scored.\n"
             "Technical score impact:\n"
             "  >30: Established trend → +7\n"
             "  25–30: Strong → +5\n"
@@ -753,17 +757,18 @@ TIPS: Dict[str, Tuple[str, str]] = {
                  ">70 Overbought → +8 (rewarded but capped).\n"
                  "50–60 Mildly bullish → +4.\n"
                  "40–50 Mildly bearish → −4. <40 Bearish → −8.\n"
-                 "45–65 is also the entry zone for spike trigger T4."),
+                 "45–65 is also the entry zone for spike trigger T4.\n"
+                 "'—' = fewer than 20 trading days or no price movement: not scored."),
     "MACD Signal": ("BUY = bullish crossover | SELL = bearish",
                     "BUY: +6 Technical | SELL: −6 Technical"),
     "Stoch %K": ("20–40 accumulation zone | >80 overbought",
-                 "20–40: Accum zone (+5) | >80: Overbought (−3)"),
+                 "20–40: Accum zone (+5) | >80: Overbought (−3) | '—': not known, not scored"),
     "MFI": (">60 money inflow | <30 outflow",
-            ">60: +4 Technical | <30: −3 Technical"),
+            ">60: +4 Technical | <30: −3 Technical | '—': not known, not scored"),
     "OBV Signal": ("RISING = accumulation | FALLING = distribution",
                    "RISING: +4 Technical | FALLING: −4 Technical"),
     "Above VWAP": ("YES = institutional support | NO = weak",
-                   "YES: +4 Technical | NO: −2 Technical"),
+                   "YES: +4 Technical | NO: −2 Technical | '—': not known, not scored"),
     "Chart Pattern": ("Today's candle pattern from OHLC",
                       "Detected from OHLC + previous close. Possible values:\n"
                       "BULLISH / BEARISH CANDLE (close vs open vs prev close).\n"
@@ -957,13 +962,13 @@ TIPS: Dict[str, Tuple[str, str]] = {
     "Score Δ": ("Score change vs yesterday | +ve = improving",
                 "+ve: Getting stronger | −ve: Getting weaker."),
     "Action Required": ("What to do with this stock today",
-                        "CONSIDER ENTRY: BUY + MoS>10% + Score≥65.\n"
-                        "MONITOR FOR ENTRY: BUY, weaker conviction.\n"
+                        "CONSIDER ENTRY: only for stocks on today's Gold sheet (v17.26.1).\n"
+                        "MONITOR FOR ENTRY: rated BUY, but not a Gold pick today.\n"
                         "MONITOR ONLY — DEEP VALUE: BUY with that label; not recommended (v17.24).\n"
                         "MONITOR ONLY — FAIR VALUE TOO HIGH: BUY with MoS above 40% (v17.25).\n"
                         "STRONG STOCK — WAIT FOR PULLBACK: OVERVALUED verdict.\n"
                         "VOLUME ALERT — INVESTIGATE: vol spike ≥ 3× avg.\n"
-                        "EARLY MOVER — ACCUMULATE: early_entry ≥ 70.\n"
+                        "EARLY MOVER — WATCH: early_entry ≥ 70, not rated BUY.\n"
                         "SCORE IMPROVING — WATCH (Δ ≥ +3) /\n"
                         "SCORE DECLINING — CAUTION (Δ ≤ −3).\n"
                         "REVIEW FOR EXIT: Score < 30.\n"

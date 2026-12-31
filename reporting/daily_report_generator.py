@@ -88,7 +88,7 @@ class DailyReportGenerator:
         report.append("SECTION A — EARLY MOVERS TODAY")
         report.append(self._format_list(early_movers, ['symbol', 'early_entry_score', 'sector']))
 
-        # SECTION B: TOP 5 BUY CANDIDATES
+        # SECTION B: TOP 5 RATED BUY
         # v13.x fix: previously this sort returned the global top-5 by spike
         # count regardless of verdict, so OVERVALUED / NEUTRAL stocks could
         # appear in a section labelled "BUY". Filter to BUY first, then sort.
@@ -103,7 +103,13 @@ class DailyReportGenerator:
         _buy_only = _buy_only[~_buy_only['mos_pct'].apply(fair_value_too_high).astype(bool)]
         top_buys = _buy_only.sort_values(
             by=['spike_count', 'mos_pct'], ascending=[False, False]).head(5)
-        report.append("SECTION B — TOP 5 BUY CANDIDATES")
+        # v17.26.1: say which of them are picks; the list alone read as advice to buy
+        # on days without any pick.
+        report.append("SECTION B — TOP 5 RATED BUY")
+        picks = self.mkt.get("gold_symbols")
+        if picks is not None:
+            report.append("Gold picks today: " + (", ".join(picks) if picks else
+                          "none. The stocks below are rated BUY but do not meet every condition of a pick."))
         report.append(self._format_list(top_buys, ['symbol', 'verdict', 'mos_pct']))
 
         # SECTION C: SPIKE ALERTS

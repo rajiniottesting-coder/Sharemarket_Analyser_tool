@@ -78,12 +78,26 @@ def figures(wb, fd, a, check) -> list[str]:
               f"BUY {sum(b[3] == 'BUY' for b in both)} → {sum(b[4] == 'BUY' for b in both)}", f"- Largest changes: {d[:15]}"]
     h = rows(a.after, "SELECT made_with, COUNT(*) n, COUNT(DISTINCT date) days, MAX(date) last FROM rating_history GROUP BY made_with")
     L.append(f"- Rating history: {h}")
-    check(len(h) == 2 and any(r["n"] >= 95 for r in h), "past and today's ratings are stored")
+    check(len(h) >= 2 and any(r["n"] >= 95 for r in h), "past and today's ratings are stored")
     rc = next((wb[n] for n in wb.sheetnames if "Rating Check" in n), None)
     check(rc is not None, "sheet Rating Check written")
     if rc is not None:
         L += [f"  - {' | '.join(str(c.value) for c in r if c.value is not None)[:200]}" for r in rc.iter_rows(max_row=14) if r[0].value]
     al = next(wb[n] for n in wb.sheetnames if "Alert" in n)
+    # v17.26.1
+    TI = ("RSI (14)", "ADX", "Stoch %K", "MFI", "Support 1 (₹)", "Resist 1 (₹)", "SMA 200")
+    zero = [f"{s} {h}" for s, x in st.items() for h in TI if h not in ("Stoch %K", "MFI") and x.get(h) == 0]
+    check(not zero, f"no technical figure is a 0 that means not known {zero[:6] or ''}")
+    blank = [s for s, x in st.items() if x.get("RSI (14)") == "—"]
+    check(len(blank) <= 0.1 * len(st), f"technical figures known for {len(st) - len(blank)} of {len(st)} stocks; not for {blank}")
+    gs = wb[next(n for n in wb.sheetnames if "Gold" in n)]
+    gold = {str(gs.cell(r, 1).value) for r in range(6, gs.max_row + 1)} & set(st)
+    entry = {str(al.cell(r, 3).value) for r in range(3, al.max_row + 1) if al.cell(r, 9).value == "CONSIDER ENTRY"}
+    check(entry <= gold, f"CONSIDER ENTRY only for Gold picks (Gold {sorted(gold)}, entry {sorted(entry)})")
+    with open(a.log or a.log2, encoding="utf-8", errors="replace") as f:
+        fixed = [x.strip() for x in f if "🔧" in x]
+    L += [f"- P/B or P/E put right or left out: {len(fixed)}"] + [f"  - {x}" for x in fixed]
+    check(len(fixed) <= 0.1 * len(st), f"P/B and P/E touched on {len(fixed)} stocks only")
     L += ["- Alert Log, first lines:"] + [f"  - {' | '.join(str(c.value) for c in r[2:9])[:200]}" for r in al.iter_rows(min_row=3, max_row=12) if r[0].value]
     return L
 
