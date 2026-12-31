@@ -345,7 +345,7 @@ GLOSSARY_DATA = [
     ("VALUATION","P/E TTM","Price-to-Earnings trailing 12 months","All sheets"),
     ("VALUATION","Earn Yield %","EPS/CMP×100. >6% = beats 10Y GSec risk-free rate","All sheets"),
     ("VALUATION","P/E TTM",
-     "Price ÷ EPS (trailing 12 months). How much you pay per ₹1 of earnings. "
+     "Price ÷ EPS (trailing 12 months), at the close of the trading day like every price-based figure (v17.26.2). How much you pay per ₹1 of earnings. "
      "< 10 = Very cheap (PSUs, cyclicals) | "
      "10–20 = Fair value for slow-growth / value stocks | "
      "20–35 = Growth premium (acceptable if ROE>20% and growth>15%) | "

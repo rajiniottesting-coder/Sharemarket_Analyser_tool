@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Pipeline](https://img.shields.io/badge/pipeline-daily%20cron-orange)](./.github/workflows/market_run.yml)
-[![Version](https://img.shields.io/badge/version-v17.26.1-informational)](#version-history)
+[![Version](https://img.shields.io/badge/version-v17.26.2-informational)](#version-history)
 
 > **Fully automated · Daily pre-market intelligence for Indian equities**
 > ~5,200 NSE/BSE stocks → scored Excel dashboard with regime-gated Gold picks → your inbox every trading morning.
@@ -64,7 +64,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (the only way it runs; no schedule)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (138 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (140 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -376,7 +376,7 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 8. **📖 Glossary** — column definitions.
 9. **📖 Tooltip Reference** — every header tooltip in one place.
 
-Since v17.26 the figures of each stock are checked against each other every day; one that does not fit shows "—", is not scored, and is named in the *Data Check* column. Technical figures of a stock with too few trading days show "—" and do not count, and a P/B is put on the new number of shares after a split or bonus (v17.26.1). An empty Gold sheet says which condition emptied it and which stocks came closest. The Alert Log starts with yesterday's BUY stocks that left the report or lost the rating.
+Since v17.26 the figures of each stock are checked against each other every day; one that does not fit shows "—", is not scored, and is named in the *Data Check* column. Technical figures of a stock with too few trading days show "—" and do not count, and a P/B is put on the new number of shares after a split or bonus (v17.26.1). P/E, P/B, P/S, market cap and yields stand at the close of the trading day, so a second run for the same day gives the same rating unless the company figures at Yahoo or the news changed (v17.26.2). An empty Gold sheet says which condition emptied it and which stocks came closest. The Alert Log starts with yesterday's BUY stocks that left the report or lost the rating.
 
 ---
 
@@ -417,6 +417,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.26.2** | **One trading day, one rating.** Yahoo's P/E, P/B, P/S and yields use the price of the moment they are fetched; they are now put at the close of the trading day, as the rest of the report. Before, a run at 09:02 rated PLAZACABLE BUY and one at 10:38 WATCHLIST, for the same day. Also corrected: the P/B of a newly listed company was left out wrongly (from v17.26.1), and the streak in Bearish-Regime Standouts counted runs instead of days. Weights and conditions unchanged. |
 | **v17.26.1** | **Not known is not zero; a book value in today's shares.** After a split or bonus Yahoo's P/B can count the old shares for months (JSWDULUX: a margin of safety of +33 % where about −21 % is right); it is now corrected from the company's totals, or left out. RSI, ADX and the like of a stock with too few trading days show "—" and are neutral in the score instead of 0. The Alert Log says CONSIDER ENTRY only for the day's Gold picks. Weights and conditions unchanged. |
 | **v17.26** | **Correct figures, and a report that says what it knows.** An audit of 22 past dashboards found wrong units (D/E about 100 times too high for 88 stocks, small ROE values ×100), an old quarter under the heading "latest", a distress score built on one quarter's sales and applied to banks, and a fair-value range that was always ± 15 %. All corrected, and a daily self-check now leaves out figures that contradict each other. New: the 🔍 Rating Check sheet with the results of all earlier ratings, a follow-up of yesterday's BUY stocks, the reason for an empty Gold sheet, and a "not investment advice" notice everywhere. A test on past prices, with its rules fixed beforehand, removed Storm Score ≥ 5 from the Gold conditions (now 15); weights are unchanged. |
 | **v17.25.1** | **One refused machine does not cost the day.** NSE sometimes refuses one GitHub machine and serves the next (24-Nov and 29-Dec-2026). The file check now looks three times, and if NSE still refuses, a new run starts by itself on another machine, at most two. A run without a report is red instead of green. A run whose mail could not be sent is red too. The 2027 holidays are loaded from `data/market_holidays.json` until NSE's own list arrives, and a missing calendar no longer stops trading days. |

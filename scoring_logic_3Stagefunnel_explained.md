@@ -824,4 +824,6 @@ A user hovering over the **Score /100** or **Verdict** column headers sees exact
 
 **v17.26 (December 2026):** weights and thresholds unchanged; the inputs were corrected (units of D/E, ROE and margins, latest quarter, yearly sales, dividend yield). A figure that contradicts the stock's other figures is left out and not scored; an unknown D/E scores nothing, a real 0 scores as "no debt".
 
+**v17.26.2 (December 2026):** weights and thresholds unchanged. P/E, P/B, P/S, market cap and yields are put at the close of the trading day instead of Yahoo's price at the moment of the fetch, so two runs for one day score alike.
+
 **v17.26.1 (December 2026):** weights and thresholds unchanged. A technical figure that could not be computed (too few trading days) counts as neutral instead of 0, and P/B is put on the new number of shares after a split or bonus.

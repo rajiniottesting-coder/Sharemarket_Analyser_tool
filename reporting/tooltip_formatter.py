@@ -363,7 +363,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
     # ── Ratios ──────────────────────────────────────────────────────────────
     "P/E TTM": ("<20 cheap | 20–40 fair | >40 expensive",
                 "Score: ≤20 = +12 | ≤40 = +7 | 41–60 = 0 | >60 = −8 | ≥500 = 0 (neutral).\n"
-                "Source: yfinance .info['trailingPE'].\n"
+                "Source: yfinance .info['trailingPE'], put at the close of the trading\n"
+                "day (v17.26.2; the same for P/B, P/S, FCF and dividend yield).\n"
                 "Display: v10.16 shows '—' when raw value ≥ 500 — stocks\n"
                 "with near-zero earnings produce mathematical PE ratios in\n"
                 "the thousands (AMAGI hit 1,981 pre-fix). These aren't real\n"
@@ -1497,7 +1498,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
     "Streak": ("Qualifying bearish days in the last 5 seen",
                "How many of the recent bearish days the stock beat the\n"
                "Nifty. Persistence is the signal — 5 of 5 is real\n"
-               "accumulation, 2 of 5 is a one-off pop.\n"
+               "accumulation, 2 of 5 is a one-off pop. A day the stock was\n"
+               "not among the analysed ones counts as a miss (v17.26.2).\n"
                "Resets nothing: it just counts. When the regime flips,\n"
                "the high-streak names are your priority-watch queue."),
     "First Added": ("First day this stock ever entered the watchlist",
