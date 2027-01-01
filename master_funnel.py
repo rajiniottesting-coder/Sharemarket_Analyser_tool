@@ -1315,7 +1315,7 @@ def run_master_pipeline():
 
         stage1_candidates = stage_1_filter(all_stocks.to_dict("records"))
         stage2_qualified  = stage_2_fundamental_scorer(pd.DataFrame(stage1_candidates))
-        final_100_df      = get_top_candidates(stage2_qualified)
+        final_100_df      = get_top_candidates(stage2_qualified, run_date=target_date.strftime("%Y-%m-%d"))
         final_100_list    = final_100_df.to_dict("records")
 
         print(f"   Universe: {len(all_stocks)} → Stage1: {len(stage1_candidates)} "

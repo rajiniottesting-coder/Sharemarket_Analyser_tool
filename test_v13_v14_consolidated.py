@@ -7538,6 +7538,8 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
          "—" in the news columns, no "AI part incomplete" and the score of a stock without news
       D. the order (fair value, news, score), and no limit of 100 left in the Yahoo fetch
       E. the Alert Log names the real number of stocks
+      F. a second run for the day takes the same stocks (first trial run, 1-Jan-2027: it did
+         not, the re-check rule O5 counted from the first run)
     """
     import contextlib, io, random
     import pandas as pd
@@ -7560,7 +7562,7 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
                            "cap_category": r.choices(["LARGE CAP", "MID CAP", "SMALL CAP", "MICRO CAP"], [1, 1, 5, 9], k=n),
                            "watchlist_override": [r.random() < .01 for _ in range(n)], "announcement_today": [r.random() < .08 for _ in range(n)]})
         avg = {s: v / r.uniform(.5, 2.5) for s, v in zip(df.symbol, df.volume)}
-        pr.get_20d_avg_vol_batch, pr.get_prior_analysis_map = lambda s: avg, lambda: {}
+        pr.get_20d_avg_vol_batch, pr.get_prior_analysis_map = lambda s: avg, lambda **k: {}
         with quiet():
             a, b, small = pr.get_top_candidates(df, 100), pr.get_top_candidates(df), pr.get_top_candidates(df.head(150))
         assert pr.ANALYSE_N == len(b) == b.symbol.nunique() == 300 and len(a) == 100 and len(small) == 150, (len(a), len(b), len(small))
@@ -7655,6 +7657,38 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
     gen._alert_log(wb)
     text = " ".join(str(c.value) for r in wb[next(x for x in wb.sheetnames if "Alert" in x)].iter_rows() for c in r if c.value)
     assert "not among today's 7 stocks" in text, text[:300]
+
+    # ── F ──
+    import database.data_bridge as db, sqlite3
+    db_path, orig = _setup_temp_db('g89')
+    saved = pr.get_20d_avg_vol_batch
+    try:
+        pr.get_20d_avg_vol_batch = lambda s: avg
+        conn = db.sqlite3.connect("market_data.db")
+        db.initialize_v7_tables(conn)
+        cols = [c[1] for c in conn.execute("PRAGMA table_info(latest_analysis_results)")]
+        assert {"prev_date", "prev_composite_score", "prev_verdict", "consecutive_avoid_quarters"} <= set(cols), cols
+        for k, s in enumerate(df.symbol[:900]):
+            conn.execute("INSERT INTO latest_analysis_results (symbol, date, composite_score, verdict, consecutive_avoid_quarters, consecutive_recovery_quarters) "
+                         "VALUES (?,?,?,?,?,0)", (s, "2026-12-18" if k % 3 else "2026-12-30", 50.0 + k % 40, "AVOID" if k % 7 == 0 else "BUY", 2 if k % 7 == 0 else 0))
+        conn.commit()
+        day = "2026-12-31"
+        plain = df.assign(watchlist_override=False, announcement_today=False)
+        pick = lambda: pr.get_top_candidates(plain, run_date=day)
+        with quiet():
+            one = pick()
+        assert ((one.days_since_analysis >= 7) & (one.days_since_analysis < 99)).sum() >= 60 and set(one.days_since_analysis) <= {1, 13, 99}, "F: re-checks, counted from the trading day"
+        db.roll_previous_day_state(day)
+        for s in one.symbol:                                  # what the first run saves
+            conn.execute("INSERT INTO latest_analysis_results (symbol, date, composite_score, verdict, consecutive_avoid_quarters) VALUES (?,?,20,'AVOID',3) "
+                         "ON CONFLICT(symbol) DO UPDATE SET date=excluded.date, composite_score=20, verdict='AVOID', consecutive_avoid_quarters=3", (s, day))
+        conn.commit(); conn.close()
+        with quiet():
+            assert list(pick().symbol) == list(one.symbol), "F: the second run takes other stocks"
+    finally:
+        pr.get_20d_avg_vol_batch = saved
+        _restore(orig, db_path)
+    assert 'get_top_candidates(stage2_qualified, run_date=target_date' in src, "F: wired"
     return "✅ 300 stocks analysed, the old 100 first; the same conditions; news only where it can matter"
 
 

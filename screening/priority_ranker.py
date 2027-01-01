@@ -141,7 +141,7 @@ def _select(df: pd.DataFrame, overrides: list, n: int) -> list:
     return (forced + sure + fill)[:n]
 
 
-def get_top_candidates(df: pd.DataFrame, n: int = ANALYSE_N) -> pd.DataFrame:
+def get_top_candidates(df: pd.DataFrame, n: int = ANALYSE_N, run_date: str | None = None) -> pd.DataFrame:
     """
     SECTION 0C: Sort by Priority Score and select the n stocks to analyse.
     Applies all 5 override rules BEFORE ranking cut.
@@ -172,7 +172,10 @@ def get_top_candidates(df: pd.DataFrame, n: int = ANALYSE_N) -> pd.DataFrame:
     # v11.0.2: also surfaces consecutive_avoid_quarters and
     # consecutive_recovery_quarters used by feature B (chronic-AVOID demotion)
     # and feature C (turnaround flag).
-    _prior_map = get_prior_analysis_map()
+    # v17.27: as it stood before this trading day. With room for 60 overrides O5 gets
+    # places; a second run for the day saw the stocks of the first as "just analysed"
+    # and took others instead.
+    _prior_map = get_prior_analysis_map(run_date=run_date)
     if _prior_map:
         def _prior_col(col_name, default):
             return df["symbol"].astype(str).map(
