@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Do the rating's points and two Gold conditions say anything about what follows?
+"""Do the rating's points and three Gold conditions say anything about what follows?
 Read-only, on past prices. (v17.26)
 
 FIXED BEFORE THE FIRST RUN (30-Dec-2026), so the result is a test, not a search:
@@ -16,9 +16,13 @@ FIXED BEFORE THE FIRST RUN (30-Dec-2026), so the result is a test, not a search:
   D  Storm Score >= 5         Gold condition 4, on 20 past dashboards: points from the
                               corrected figures, beta from the prices before each day;
                               without holdings changes, which were not known then
+  E  RSI <= 70                Gold condition 4 (added 1-Jan-2027, before its first run).
+                              Why: on 20 past dashboards the 118 stocks above 70 did better
+                              (+0.06 R) than the others (-0.27 R). That is where the idea is
+                              from, so it is no proof; the universe decides, with the same marks.
 
   A, B: mean over the dates of (average R of the third with most points - of the third
-        with fewest).  C, D: (average R of the stocks that meet it - of the others).
+        with fewest).  C, D, E: (average R of the stocks that meet it - of the others).
   Tried on 24 sets of random prices first: a rank correlation with R came out at -0.05
   on pure chance (stopped trades are all near -1 R, and the order among them follows
   the width of the stop), so it is not used.
@@ -148,8 +152,8 @@ def universe(px: Prices, atr, uni, dual: set, step=STEP) -> pd.DataFrame:
             o, h, l, c, d, pos, v, dl = px.get(cols[j])
             st = stock_at(o, h, l, c, v, dl, pos[t], cols[j] in dual)
             tech, early = points(st)
-            rows.append((idx[t], t, cols[j], z[0], z[1], tech, early, st["3d_roc"]))
-    return pd.DataFrame(rows, columns=["date", "t", "symbol", "r", "pnl", "technical", "early", "move3"])
+            rows.append((idx[t], t, cols[j], z[0], z[1], tech, early, st["3d_roc"], st["rsi"]))
+    return pd.DataFrame(rows, columns=["date", "t", "symbol", "r", "pnl", "technical", "early", "move3", "rsi"])
 
 
 def storm_rows(px: Prices, atr, path, market) -> pd.DataFrame:
@@ -220,6 +224,7 @@ def main(argv=None) -> int:
     tests = [("A  Technical points", per_date(obs, "technical"), False, "R"),
              ("B  Early Entry points (price part)", per_date(obs, "early"), False, "R"),
              ("C  3-day price move ≥ 0", per_date(obs, "move3", 0), False, "R"),
+             ("E  RSI ≤ 70", per_date(obs.assign(calm=-obs.rsi)[obs.rsi.notna()], "calm", -70), False, "R"),
              ("D  Storm Score ≥ 5", per_date(st, "storm", STORM_MIN), True, "R")]
     f = lambda x, s: "—" if x != x else format(x, s)
     out = ["# Rating study", "", "Rules, pass marks and consequences are fixed in the script's header.", "",
@@ -235,6 +240,8 @@ def main(argv=None) -> int:
     groups = [("Technical points", obs, pd.cut(obs.technical, [-1, 40, 50, 60, 70, 80, 100])),
               ("Early Entry points", obs, pd.cut(obs.early, [-1, 0, 10, 20, 35, 50, 100])),
               ("3-day price move, %", obs, pd.cut(obs.move3, [-100, -5, -2, 0, 2, 5, 1000], right=False)),
+              ("RSI", obs, pd.cut(obs.rsi, [-1, 30, 50, 60, 70, 80, 101])),
+              ("RSI, only stocks with 70 or more technical points", obs[obs.technical >= 70], pd.cut(obs[obs.technical >= 70].rsi, [-1, 50, 60, 70, 80, 101])),
               ("Storm Score, corrected", st, st.storm)]
     for title, src, by in groups:
         q = src.groupby(by, observed=True).agg(n=("r", "size"), win=("pnl", lambda y: (y > 0).mean() * 100), r=("r", "mean"))

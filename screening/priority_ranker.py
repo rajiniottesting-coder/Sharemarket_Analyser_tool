@@ -12,6 +12,12 @@ v10.13 changes:
 - Prior-analysis enrichment: populates last_claude_score + days_since_analysis
   from the latest_analysis_results table, which activates override rules O4
   (score deterioration) and O5 (7+ day expiry re-check) that were dormant.
+
+v17.27: ANALYSE_N = 300 stocks are analysed a day (100 before). The Gold conditions
+are unchanged; on 20 past reports only 8 had a stock that met them, and the ranking
+below goes by volume, delivery and turnover, not by quality. The shares for large /
+mid / small caps and for the overrides grow with the number. `in_core` marks the
+stocks the old list of 100 would have held; they come first.
 """
 
 import pandas as pd
@@ -20,6 +26,11 @@ from database.data_bridge import (
     get_20d_avg_vol_batch,     # v10.13: batch lookup
     get_prior_analysis_map,    # v10.13: O4/O5 activation
 )
+
+
+ANALYSE_N = 300        # stocks analysed per day
+CORE_N = 100           # the first ones: news is read for all of them (see master_funnel 5A.6)
+SHARE_LARGE, SHARE_MID, SHARE_SMALL_MICRO, SHARE_OVERRIDES = 0.20, 0.15, 0.65, 0.20   # at least / at least / at most / at most
 
 
 def calculate_priority_score(row: dict, avg_vol_cache: dict = None) -> float:
@@ -100,12 +111,42 @@ def calculate_priority_score(row: dict, avg_vol_cache: dict = None) -> float:
     return round(total, 2)
 
 
-def get_top_100_candidates(df: pd.DataFrame) -> pd.DataFrame:
+def _cap_tier(c) -> str:
+    c = str(c or "").upper()
+    return "LARGE" if "LARGE" in c else "MID" if "MID" in c else "SMALL" if "SMALL" in c else "MICRO"
+
+
+def _select(df: pd.DataFrame, overrides: list, n: int) -> list:
+    """Index labels of the n stocks to analyse, in order: overrides (at most
+    SHARE_OVERRIDES), the best large and mid caps, then by priority score with at
+    most SHARE_SMALL_MICRO small and micro caps."""
+    forced = overrides[:int(n * SHARE_OVERRIDES)]
+    ranked = df.drop(index=forced).sort_values("priority_score", ascending=False, kind="stable")
+    room = n - len(forced)
+    if "cap_category" not in df.columns:              # not known yet: by priority only
+        return forced + list(ranked.index[:room])
+    tier = ranked["cap_category"].map(_cap_tier)
+    sure = list(ranked.index[tier == "LARGE"][:int(n * SHARE_LARGE)]) + list(ranked.index[tier == "MID"][:int(n * SHARE_MID)])
+    fill, small, taken = [], 0, set(sure)
+    for i, t in tier.items():
+        if len(fill) >= room - len(sure):
+            break
+        if i in taken:
+            continue
+        if t in ("SMALL", "MICRO"):
+            if small >= int(n * SHARE_SMALL_MICRO):
+                continue
+            small += 1
+        fill.append(i)
+    return (forced + sure + fill)[:n]
+
+
+def get_top_candidates(df: pd.DataFrame, n: int = ANALYSE_N) -> pd.DataFrame:
     """
-    SECTION 0C: Sort by Priority Score and select top 100.
+    SECTION 0C: Sort by Priority Score and select the n stocks to analyse.
     Applies all 5 override rules BEFORE ranking cut.
 
-    Override rules (force into top 100):
+    Override rules (force into the list, at most SHARE_OVERRIDES of it):
     O1 — Personal watchlist stocks
     O2 — BSE/NSE announcement today
     O3 — Spike pre-trigger conditions met (vol > 3×, delivery > 60%)
@@ -149,6 +190,9 @@ def get_top_100_candidates(df: pd.DataFrame) -> pd.DataFrame:
         lambda row: calculate_priority_score(row.to_dict(), avg_vol_cache=_avg_vol_cache),
         axis=1,
     )
+    # One row per symbol (the better one), and index labels that stand for one row each.
+    df = (df.reset_index(drop=True).sort_values("priority_score", ascending=False, kind="stable")
+            .drop_duplicates(subset=["symbol"]).sort_index())
 
     # ── Identify override stocks ──────────────────────────────────────────────
     def _get_vol_ratio(row):
@@ -205,86 +249,25 @@ def get_top_100_candidates(df: pd.DataFrame) -> pd.DataFrame:
     else:
         o5_mask = pd.Series([False] * len(df), index=df.index)
 
-    override_mask = o1_mask | o2_mask | o3_mask | o4_mask | o5_mask
-    override_df   = df[override_mask].copy()
-    non_override  = df[~override_mask].copy()
+    # Overrides, deduplicated in priority order: O1 > O2 > O3 > O4 > O5
+    ordered_overrides = list(dict.fromkeys(
+        idx for mask in (o1_mask, o2_mask, o3_mask, o4_mask, o5_mask) for idx in df[mask].index))
 
-    # ── Assemble top 100 ──────────────────────────────────────────────────────
-    # Collect overrides deduplicated in priority order: O1 > O2 > O3 > O4 > O5
-    seen = set()
-    ordered_overrides = []
-    for mask in [o1_mask, o2_mask, o3_mask, o4_mask, o5_mask]:
-        for idx in df[mask].index:
-            if idx not in seen:
-                seen.add(idx)
-                ordered_overrides.append(idx)
-
-    override_final = df.loc[ordered_overrides].copy()
-
-    # Cap overrides at 20
-    MAX_OVERRIDES = 20
-    if len(override_final) > MAX_OVERRIDES:
-        override_final = override_final.head(MAX_OVERRIDES)
-
-    # Build full ranked pool (all non-override stocks by priority score)
-    remaining_slots = max(0, 100 - len(override_final))
-    all_ranked = pd.concat(
-        [non_override, df[override_mask & ~df.index.isin(override_final.index)]]
-    ).sort_values("priority_score", ascending=False) if not non_override.empty else         df.sort_values("priority_score", ascending=False)
-
-    # ── Cap-tier diversification ─────────────────────────────────────────────
-    # Guarantee: LARGE≥20, MID≥15, SMALL+MICRO≤65
-    # Prevents ETFs (sc_group=EF already filtered) and micro junk flooding list
-    MIN_LARGE, MIN_MID, MAX_SMALL_MICRO = 20, 15, 65
-
-    def _cap_tier(row_dict):
-        c = str(row_dict.get("cap_category","") or "").upper()
-        if "LARGE" in c: return "LARGE"
-        if "MID"   in c: return "MID"
-        if "SMALL" in c: return "SMALL"
-        return "MICRO"
-
-    if "cap_category" in all_ranked.columns:
-        all_ranked = all_ranked.copy()
-        all_ranked["_tier"] = all_ranked.apply(
-            lambda r: _cap_tier(r.to_dict()), axis=1)
-
-        large_pool = all_ranked[all_ranked["_tier"] == "LARGE"]
-        mid_pool   = all_ranked[all_ranked["_tier"] == "MID"]
-        sm_pool    = all_ranked[all_ranked["_tier"].isin(["SMALL","MICRO"])]
-
-        large_picks = large_pool.head(MIN_LARGE)
-        mid_picks   = mid_pool.head(MIN_MID)
-        guaranteed  = pd.concat([large_picks, mid_picks])
-        used_idx    = set(guaranteed.index) | set(override_final.index)
-
-        # Fill remaining from ranked pool, capping small+micro
-        sm_count = len(guaranteed[guaranteed["_tier"].isin(["SMALL","MICRO"])])
-        filler_rows = []
-        for _, row in all_ranked[~all_ranked.index.isin(used_idx)].iterrows():
-            needed = remaining_slots - len(guaranteed)
-            if len(filler_rows) >= needed: break
-            if row["_tier"] in ("SMALL","MICRO"):
-                if sm_count >= MAX_SMALL_MICRO: continue
-                sm_count += 1
-            filler_rows.append(row)
-
-        filler_df = pd.DataFrame(filler_rows)
-        top_100 = pd.concat(
-            [override_final, guaranteed, filler_df], ignore_index=True
-        ).drop_duplicates(subset=["symbol"]).head(100)
-        n_large = len([r for _,r in top_100.iterrows() if "LARGE" in str(r.get("cap_category",""))])
-        n_mid   = len([r for _,r in top_100.iterrows() if "MID"   in str(r.get("cap_category",""))])
-        print(f"   Cap mix: LARGE={n_large}, MID={n_mid}, SMALL/MICRO={100-n_large-n_mid}")
-    else:
-        # Fallback if no cap_category yet (pre-enrichment)
-        top_100 = pd.concat(
-            [override_final, all_ranked.head(remaining_slots)],
-            ignore_index=True,
-        ).head(100)
+    # ── Assemble the list ─────────────────────────────────────────────────────
+    # The stocks a list of CORE_N would hold come first (if Yahoo slows a long run
+    # down, they already have their figures), then the rest.
+    core = _select(df, ordered_overrides, min(CORE_N, n))
+    _in = set(core)
+    top = df.loc[core + [i for i in _select(df, ordered_overrides, n) if i not in _in][:n - len(core)]].reset_index(drop=True)
+    top["in_core"] = [k < len(core) for k in range(len(top))]
+    n_over = min(len(ordered_overrides), int(n * SHARE_OVERRIDES))
+    if "cap_category" in top.columns:
+        _t = top["cap_category"].map(_cap_tier)
+        n_large, n_mid = int((_t == "LARGE").sum()), int((_t == "MID").sum())
+        print(f"   Cap mix: LARGE={n_large}, MID={n_mid}, SMALL/MICRO={len(top) - n_large - n_mid}")
 
     # Add stage 3 rank column
-    top_100["stage3_rank"] = range(1, len(top_100) + 1)
+    top["stage3_rank"] = range(1, len(top) + 1)
 
     # Generate a human-readable selection reason for each stock
     # This feeds directly into the AI analyst prompt for Block H rationale
@@ -315,7 +298,7 @@ def get_top_100_candidates(df: pd.DataFrame) -> pd.DataFrame:
 
         return "; ".join(parts) if parts else "Passed all quality filters"
 
-    top_100["selection_reason"] = top_100.apply(
+    top["selection_reason"] = top.apply(
         lambda r: _reason(r.to_dict()), axis=1)
 
     # ── Verdict-priority sort ─────────────────────────────────────────────────
@@ -324,30 +307,30 @@ def get_top_100_candidates(df: pd.DataFrame) -> pd.DataFrame:
     # This ensures the user sees the best BUY stocks at the top
     VERDICT_ORDER = {"BUY": 0, "OVERVALUED": 1, "WATCHLIST": 2,
                      "NEUTRAL": 3, "AVOID": 4}
-    if "verdict" in top_100.columns:
-        top_100 = top_100.copy()
-        top_100["_vord"] = top_100["verdict"].apply(
+    if "verdict" in top.columns:
+        top = top.copy()
+        top["_vord"] = top["verdict"].apply(
             lambda v: VERDICT_ORDER.get(str(v), 2))
-        top_100 = top_100.sort_values(
+        top = top.sort_values(
             ["_vord", "priority_score"], ascending=[True, False]
         ).reset_index(drop=True)
-        top_100.drop(columns=["_vord"], inplace=True, errors="ignore")
+        top.drop(columns=["_vord"], inplace=True, errors="ignore")
         # Re-assign rank after sort
-        top_100["stage3_rank"] = range(1, len(top_100) + 1)
+        top["stage3_rank"] = range(1, len(top) + 1)
 
     # Summary log
-    v_counts  = dict(top_100["verdict"].value_counts()) if "verdict" in top_100.columns else {}
+    v_counts  = dict(top["verdict"].value_counts()) if "verdict" in top.columns else {}
     cap_short = {}
-    if "cap_category" in top_100.columns:
-        for c in top_100["cap_category"].fillna("?"):
+    if "cap_category" in top.columns:
+        for c in top["cap_category"].fillna("?"):
             k = str(c).split()[0]; cap_short[k] = cap_short.get(k, 0) + 1
 
     # v17.22.5: verdicts are set later (Section 6 scoring), so at Stage 3 the
     # column is normally absent and the log printed "Verdicts: {}" every run.
     _v_txt = f"Verdicts: {v_counts} | " if v_counts else ""
     print(
-        f"✅ Stage 3 Complete: {len(top_100)} stocks selected "
-        f"(overrides={len(override_final)}, ranked={remaining_slots}) | "
+        f"✅ Stage 3 Complete: {len(top)} stocks selected "
+        f"(overrides={n_over}, ranked={len(top) - n_over}) | "
         f"{_v_txt}Caps: {cap_short}"
     )
-    return top_100
+    return top

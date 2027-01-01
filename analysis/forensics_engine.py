@@ -13,7 +13,7 @@ v10.4 key change (vs v10.3):
   revenue_cr, net_income_annual, operating_cf_cr; the quarterly q_* figures
   come from the DB and are only a last resort).
 - This removes the dependency on backfill_history.py's 4th pass being run
-  first. master_funnel can call this inline for the top-100 stocks.
+  first. master_funnel can call this inline for the selected stocks.
 - Robust keyword matching: tries multiple row-name variants that yfinance
   uses across versions (Retained Earnings / RetainedEarnings, Total Assets /
   TotalAssets, EBIT / OperatingIncome, InterestExpense / InterestPaid, etc.).

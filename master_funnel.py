@@ -39,7 +39,7 @@ from database.data_bridge import (
 
 # Section 0 & 3: Screening & Analytics
 from screening.pre_screener import stage_1_filter, stage_2_fundamental_scorer
-from screening.priority_ranker import get_top_100_candidates
+from screening.priority_ranker import get_top_candidates
 from analysis import figure_check as _fig
 from analysis.deep_value_probation import GOLD_MOS_MAX
 from analysis.v7_analysis_engine import V7AnalysisEngine
@@ -581,7 +581,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.26.2"
+GOLD_RULE_VERSION = "v17.27"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -1315,7 +1315,7 @@ def run_master_pipeline():
 
         stage1_candidates = stage_1_filter(all_stocks.to_dict("records"))
         stage2_qualified  = stage_2_fundamental_scorer(pd.DataFrame(stage1_candidates))
-        final_100_df      = get_top_100_candidates(stage2_qualified)
+        final_100_df      = get_top_candidates(stage2_qualified)
         final_100_list    = final_100_df.to_dict("records")
 
         print(f"   Universe: {len(all_stocks)} → Stage1: {len(stage1_candidates)} "
@@ -1366,7 +1366,7 @@ def run_master_pipeline():
                     final_100_list.append(_row)
                     _held_monitor_syms.append(_sym)
             if _held_monitor_syms:
-                print(f"   👁  Held positions added for full analysis (not in top 100): "
+                print(f"   👁  Held positions added for full analysis (not among today's stocks): "
                       f"{', '.join(_held_monitor_syms)}")
         except Exception as _hme:
             print(f"   ⚠️  held-position monitoring skipped (non-fatal): {_hme}")
@@ -1442,7 +1442,7 @@ def run_master_pipeline():
 
             # v10.4: Inline forensic-input fetch — pulls ticker.balance_sheet,
             # ticker.cashflow, ticker.income_stmt directly from yfinance for
-            # THIS symbol (~2s per stock, ~3-4 min total for top-100). Populates
+            # THIS symbol (~2s per stock). Populates
             # the absolute ₹Cr values (ebit_cr, int_expense_cr, total_assets_cr,
             # retained_earnings_cr, working_cap_cr, capex_cr, inventory_days,
             # receivable_days, payable_days) that Altman Z / Beneish M / CCC /
@@ -1575,10 +1575,10 @@ def run_master_pipeline():
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 4B: NSE FUNDAMENTALS REFRESH (before DB enrichment reads)
         # Fetch PE, EPS, sector, company_name, promoter%, FII%, DII%
-        # for today's top-100 NSE stocks via free NSE API (~2 min)
+        # for today's stocks (v17.27: up to 300, before 100)
         # Must run BEFORE Section 5 so DB is populated when we read it
         # ─────────────────────────────────────────────────────────────────────
-        print("\n🏦 [Section 4B] Refreshing NSE fundamentals for top-100 stocks...")
+        print("\n🏦 [Section 4B] Refreshing fundamentals of the selected stocks...")
         try:
             from backfill_history import fetch_nse_fundamentals, init_all_tables
             import sqlite3 as _sq_pre
@@ -1609,7 +1609,7 @@ def run_master_pipeline():
             _nse_syms = [s.get("symbol","") for s in final_100_list
                         if s.get("exchange_tag","") not in ("BSE_SME","BSE_ONLY")
                         and s.get("symbol","")]
-            fetch_nse_fundamentals(_conn_pre, _nse_syms, max_symbols=100)
+            fetch_nse_fundamentals(_conn_pre, _nse_syms, max_symbols=len(_nse_syms))
             _conn_pre.close()
             print(f"   ✅ NSE fundamentals refreshed for {len(_nse_syms)} stocks")
         except Exception as _epre:
@@ -2743,21 +2743,6 @@ def run_master_pipeline():
         print(f"   ✅ Forensics populated for {_forensics_populated}/{len(final_100_list)} stocks")
 
         # ─────────────────────────────────────────────────────────────────────
-        # SECTION 5A.6 (v17.9): NEWS / CATALYST SENTIMENT
-        # Fills the previously-empty news_sentiment input on every quality
-        # stock BEFORE composite scoring runs (Section 5D). When a stock gets an
-        # informed POSITIVE/NEGATIVE signal, scoring_engine uses the CANONICAL
-        # 10% sentiment weight; stocks with no news keep today's redistribution.
-        # Fully fail-safe: any error leaves scores exactly as they were.
-        # Set NEWS_SENTIMENT_SHADOW=1 to compute+log without touching scores.
-        # ─────────────────────────────────────────────────────────────────────
-        try:
-            from analysis.news_sentiment import enrich_stocks_with_news
-            enrich_stocks_with_news(final_100_list)
-        except Exception as _nse:
-            print(f"   ⚠️  News sentiment enrichment skipped (non-fatal): {_nse}")
-
-        # ─────────────────────────────────────────────────────────────────────
         # SECTION 5B: FAIR VALUE ENGINE
         # ─────────────────────────────────────────────────────────────────────
         from analysis.fair_value_engine import FairValueEngine
@@ -2787,6 +2772,33 @@ def run_master_pipeline():
             )
             stock.update(models)
             stock.update(fv_result)
+
+        # ─────────────────────────────────────────────────────────────────────
+        # SECTION 5A.6 (v17.9): NEWS / CATALYST SENTIMENT
+        # Fills the news_sentiment input BEFORE the scoring loop (Section 6). An
+        # informed POSITIVE/NEGATIVE signal makes scoring_engine use the canonical
+        # 10% sentiment weight; stocks with no news keep the redistribution.
+        # Fully fail-safe: any error leaves scores exactly as they were.
+        # Set NEWS_SENTIMENT_SHADOW=1 to compute+log without touching scores.
+        # v17.27: after the fair value, because each judged stock costs an LLM call:
+        # the first 100 stocks and held positions as before, of the others only
+        # those that meet every Gold condition that does not wait for the score.
+        # ─────────────────────────────────────────────────────────────────────
+        try:
+            from analysis.news_sentiment import enrich_stocks_with_news, mark_not_read
+            from reporting.excel_generator import can_still_be_gold
+            _extra = [s for s in final_100_list if not s.get("in_core") and not s.get("_held_monitor")]
+            for stock in _extra:
+                _refresh_risk_guard(stock)
+            _near = can_still_be_gold(_extra)
+            _rest = [s for s in _extra if s.get("symbol") not in _near]
+            print(f"   📰 News scope: {len(final_100_list) - len(_extra)} stocks as before + {len(_near)} of "
+                  f"{len(_extra)} others that can still become a Gold pick" + (f": {', '.join(sorted(_near))}" if _near else ""))
+            mark_not_read(_rest)
+            _skip = {id(s) for s in _rest}
+            enrich_stocks_with_news([s for s in final_100_list if id(s) not in _skip])
+        except Exception as _nse:
+            print(f"   ⚠️  News sentiment enrichment skipped (non-fatal): {_nse}")
 
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 6: SCORING + KEY FIXES + PRICE TARGETS
@@ -4227,6 +4239,11 @@ def run_master_pipeline():
                 _msg += f", {_skipped_err} error"
             _msg += ")"
             print(_msg)
+            if len(_gold_df):       # v17.27: what the longer list adds
+                _from = [bool(_x) for _x in _gold_df.get("in_core", [])]
+                print(f"   🥇 Gold today: {len(_gold_df)} of {len(final_100_list)} stocks — {sum(_from)} from the first "
+                      f"{sum(bool(_s.get('in_core')) for _s in final_100_list)}, {len(_gold_df) - sum(_from)} from the others: "
+                      + ", ".join(str(x) for x in _gold_df["symbol"]))
             if len(_ctrl_df):
                 print(f"   🧪 Left out only by the DEEP VALUE label or the {GOLD_MOS_MAX}% fair-value limit: "
                       f"{len(_ctrl_df)} stock(s) — not Gold picks, tracked as the comparison group "
@@ -4445,7 +4462,7 @@ def run_master_pipeline():
         _ai_input_stocks.extend(_held_extra)
 
         print(f"   🎯 Card scope: {len(_ai_input_stocks)} stock(s) "
-              f"(Gold + held; {len(_held_extra)} held not in top-100) · "
+              f"(Gold + held; {len(_held_extra)} held not among today's stocks) · "
               f"{len(_scope_indices)} out of scope · {len(_avoid_indices)} AVOID")
 
         if _ai_input_stocks:

@@ -7177,7 +7177,7 @@ def test_g83_v17_26_storm_score_is_no_gold_condition():
     gen = xg.ExcelGeneratorV6(st, "20261230", run_time="10:00 IST", market_stats={"market_regime": "BULLISH"})
     assert set(gen._get_gold()["symbol"]) == {"LOW", "NONE", "HIGH"} and set(gen._gold_control()["symbol"]) == {"DV"}, "A"
     assert any(k == "storm_score" for *_x, k in xg.FULL_COLS) and any(k == "storm_score" for *_x, k in xg.GOLD_COLS), "A: column"
-    assert mf.GOLD_RULE_VERSION == "v17.26.2" and "HURTS → leaves" in rs.__doc__, "B"
+    assert mf.GOLD_RULE_VERSION == "v17.27" and "HURTS → leaves" in rs.__doc__, "B"
 
     gates = [label for _k, label, _m in gen._gold_gates()]
     assert len(gates) == 15 and gates[-1] == "not plain DEEP VALUE" and not any("torm" in g for g in gates), gates
@@ -7526,6 +7526,117 @@ def test_g87_v17_26_2_one_trading_day_one_rating():
     assert "COALESCE(fm.q_end,               ''), fm.date\n" in mf, "B: the day of the row"
     assert mf.index("_fig.at_close(") < mf.index("_fig.price_to_earnings(") < mf.index('stock.setdefault("pe", _pe_raw'), "B: before anything is worked out"
     return "✅ price-based figures stand at the close of the trading day, whenever the run is made"
+
+
+def test_g89_v17_27_three_hundred_stocks_same_conditions():
+    """v17.27. 300 stocks a day instead of 100; the Gold conditions stay as they are.
+      A. the selection: the old 100 come first, in the same order; 300 in all; the shares
+         for large, mid, small caps and overrides grow along; fewer stocks than that: all
+      B. can_still_be_gold: exactly the conditions settled before the score, each alone
+      C. master_funnel's own news step: an LLM call for the first 100, held positions and
+         the others that can still become Gold; for the rest neither headlines nor a call,
+         "—" in the news columns, no "AI part incomplete" and the score of a stock without news
+      D. the order (fair value, news, score), and no limit of 100 left in the Yahoo fetch
+      E. the Alert Log names the real number of stocks
+    """
+    import contextlib, io, random
+    import pandas as pd
+    import master_funnel as mf
+    import screening.priority_ranker as pr
+    from ai.llm_errors import missing_ai_note
+    from analysis import news_sentiment as ns
+    from analysis.scoring_engine import ScoringEngine
+    from reporting import excel_generator as xg
+    quiet = lambda: contextlib.redirect_stdout(io.StringIO())
+
+    # ── A ──
+    saved = (pr.get_20d_avg_vol_batch, pr.get_prior_analysis_map)
+    try:
+        r = random.Random(5)
+        n = 1600
+        df = pd.DataFrame({"symbol": [f"S{i:04d}" for i in range(n)], "volume": [r.randint(10**3, 10**7) for _ in range(n)],
+                           "delivery_pct": [r.uniform(40, 100) for _ in range(n)], "stage2_score": [r.choice([15, 20, 25, 30]) for _ in range(n)],
+                           "turnover": [10 ** r.uniform(5, 10) for _ in range(n)],
+                           "cap_category": r.choices(["LARGE CAP", "MID CAP", "SMALL CAP", "MICRO CAP"], [1, 1, 5, 9], k=n),
+                           "watchlist_override": [r.random() < .01 for _ in range(n)], "announcement_today": [r.random() < .08 for _ in range(n)]})
+        avg = {s: v / r.uniform(.5, 2.5) for s, v in zip(df.symbol, df.volume)}
+        pr.get_20d_avg_vol_batch, pr.get_prior_analysis_map = lambda s: avg, lambda: {}
+        with quiet():
+            a, b, small = pr.get_top_candidates(df, 100), pr.get_top_candidates(df), pr.get_top_candidates(df.head(150))
+        assert pr.ANALYSE_N == len(b) == b.symbol.nunique() == 300 and len(a) == 100 and len(small) == 150, (len(a), len(b), len(small))
+        assert list(b.symbol[:100]) == list(a.symbol) and list(b.in_core) == [True] * 100 + [False] * 200, "A: the old 100 first"
+        for top, k in ((a, 1), (b, 3)):
+            forced = top.symbol.isin(df.symbol[df.watchlist_override | df.announcement_today])
+            tier = top[~forced].cap_category
+            assert 20 * k <= forced.sum() and (top.cap_category == "LARGE CAP").sum() >= 20 * k and (top.cap_category == "MID CAP").sum() >= 15 * k, (k, forced.sum())
+            assert tier.isin(["SMALL CAP", "MICRO CAP"]).sum() <= 65 * k, k
+        assert set(df.symbol[df.watchlist_override]) <= set(b.symbol), "A: the watchlist comes first among the overrides"
+        few = df[df.cap_category.isin(["SMALL CAP", "MICRO CAP"]) & ~df.watchlist_override & ~df.announcement_today].head(900)
+        with quiet():
+            assert len(pr.get_top_candidates(pd.concat([few, df[df.cap_category == "MID CAP"].head(10)]))) == 195 + 10, "A: at most 65 % small and micro caps"
+        twice = pd.concat([df, df.head(50)])
+        with quiet():
+            assert pr.get_top_candidates(twice).symbol.nunique() == 300, "A: a symbol listed twice"
+            assert len(pr.get_top_candidates(df.drop(columns="cap_category"))) == 300, "A: caps not known"
+    finally:
+        pr.get_20d_avg_vol_batch, pr.get_prior_analysis_map = saved
+
+    # ── B ──
+    good = {"symbol": "OK", "close": 100.0, "sector": "Healthcare", "mos_pct": 30.0, "rsi": 55.0, "bs_status": "HEALTHY", "pledge_pct": "—",
+            "spike_suppressed": False, "altman_z": 4.0, "beneish_m": -2.5, "earnings_quality": "HIGH", "int_coverage": 9.0, "roe": 18.0, "peg": 1.1, "3d_roc": 1.0, "4w_chg": 2.0}
+    out = {"mos": dict(mos_pct=14.9), "mos2": dict(mos_pct=40.1), "rsi": dict(rsi=70.1), "pledge": dict(pledge_pct=10.5), "spike": dict(spike_suppressed=True),
+           "altman": dict(altman_z=1.7), "eq": dict(earnings_quality="LOW"), "intcov": dict(int_coverage=1.4), "roe": dict(roe=9.9), "peg": dict(peg=8.1),
+           "roc3d": dict([("3d_roc", -0.1)]), "sector": dict([("sector", "Technology"), ("4w_chg", -1.0)])}
+    assert {k.rstrip("2") for k in out} == set(xg.BEFORE_SCORE), "B: every condition tried"
+    keys = [k for k, _l, _m in xg.ExcelGeneratorV6([dict(good, verdict="BUY", composite_score=80)], "20261231", market_stats={})._gold_gates()]
+    assert set(keys) - set(xg.BEFORE_SCORE) == {"buy", "score", "bs", "notdv"}, keys
+    got = xg.can_still_be_gold([good] + [dict(good, symbol=k, **v) for k, v in out.items()] + [dict(good, symbol="WEAK", verdict="AVOID", composite_score=12, label="DEEP VALUE")])
+    assert got == {"OK", "WEAK"} and xg.can_still_be_gold([]) == set(), got
+
+    # ── C ──
+    asked, calls = [], []
+    saved = (ns.NEWS_AVAILABLE, ns.fetch_headlines, ns.get_news_sentiment, ns._SHADOW)
+    def fake(sym, name="", stop=""):
+        ns.fetch_headlines(sym); calls.append(sym)
+        return dict(ns._neutral("ok", ["h"]), news_llm_source="llm")
+    try:
+        ns.NEWS_AVAILABLE, ns._SHADOW = True, False
+        ns.fetch_headlines, ns.get_news_sentiment = lambda s, *a, **k: asked.append(s) or [], fake
+        rows = ([dict(good, symbol=f"C{i}", mos_pct=-50.0, in_core=True) for i in range(5)] + [dict(good, symbol="NEAR", in_core=False)]
+                + [dict(good, symbol=f"X{i}", mos_pct=-20.0, in_core=False) for i in range(6)]
+                + [dict(good, symbol="RISK", in_core=False, beneish_m=-1.0)]            # the guard of Section 3 had not seen it yet
+                + [dict(good, symbol="HELD", mos_pct=90.0, in_core=0, _held_monitor=True)])
+        block = _mf_block("# SECTION 5A.6 (v17.9)", "# ─────────────────────────────────────────────────────────────────────\n        # SECTION 6: SCORING")
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            exec(compile(block, "news", "exec"), {"final_100_list": rows, "_refresh_risk_guard": mf._refresh_risk_guard})
+        assert calls == asked == ["C0", "C1", "C2", "C3", "C4", "NEAR", "HELD"], calls
+        assert "6 stocks as before + 1 of 8 others" in log.getvalue() and "NEAR" in log.getvalue(), log.getvalue()
+        by = {x["symbol"]: x for x in rows}
+        assert all(by[s][k] == "—" for s in ("X0", "RISK") for k in ("news_sentiment", "news_insider", "news_bulk_deal", "regulatory_flag")), "C: not read is not NEUTRAL"
+        assert by["NEAR"]["news_sentiment"] == by["C0"]["news_sentiment"] == "NEUTRAL" and missing_ai_note(rows, {}) == "", "C"
+        pts = {"fundamental_score": 70, "technical_score": 60, "sentiment_score": 50, "safety_score": 60, "early_entry_score": 20, "cap_category": "MID CAP"}
+        sc = lambda v: ScoringEngine().calculate_composite_score(dict(good, **pts, news_sentiment=v))["composite_score"]
+        assert sc("—") == sc("NEUTRAL") != sc("POSITIVE"), "C: scored like a stock without news"
+    finally:
+        ns.NEWS_AVAILABLE, ns.fetch_headlines, ns.get_news_sentiment, ns._SHADOW = saved
+
+    # ── D ──
+    src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
+    at = [src.index(x) for x in ("# SECTION 5A.5: FORENSICS RE-RUN", "stock.update(fv_result)", "enrich_stocks_with_news([", "# SECTION 6: SCORING", "calculate_composite_score(")]
+    assert at == sorted(at), "D: forensics, fair value, news, score"
+    bf = open(_src_path("backfill_history.py"), encoding="utf-8").read()
+    assert "max_symbols=len(_nse_syms)" in src and "missing_cr[:CR_SECOND_PASS_CAP]" in bf and "CR_SECOND_PASS_CAP = 300" in bf, "D"
+
+    # ── E ──
+    import openpyxl
+    wb = openpyxl.Workbook()
+    gen = xg.ExcelGeneratorV6([dict(good, symbol=f"S{i}", verdict="NEUTRAL", composite_score=50.0) for i in range(7)], "20261231",
+                              market_stats={"buy_followup": [{"symbol": "GONE", "date": "2026-12-30", "score": 88, "verdict_now": None}]})
+    gen._alert_log(wb)
+    text = " ".join(str(c.value) for r in wb[next(x for x in wb.sheetnames if "Alert" in x)].iter_rows() for c in r if c.value)
+    assert "not among today's 7 stocks" in text, text[:300]
+    return "✅ 300 stocks analysed, the old 100 first; the same conditions; news only where it can matter"
 
 
 def test_g88_v17_26_2_a_day_counts_once_in_the_streak():
@@ -8687,7 +8798,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.26.2"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.27"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -9487,7 +9598,7 @@ def test_g60_v17_22_3_llm_replies_are_never_paid_for_twice():
         mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
         assert re.search(r"get_ai_analysis\(pd\.DataFrame\(_ai_input_stocks\),\s*trade_date=target_date\)", mf), \
             "C: master_funnel must pass the trading date to the card cache"
-        assert "enrich_stocks_with_news(final_100_list)" in mf, "C: Section 5A.6 must use the cached enrichment"
+        assert "enrich_stocks_with_news([s for s in final_100_list" in mf, "C: Section 5A.6 must use the cached enrichment"
         # Read as text: PyYAML is not in requirements.txt, so it is missing on Actions (29-Dec-2026).
         step = next(x for x in re.split(r"\n      - ", open(_src_path('.github/workflows/market_run.yml'), encoding='utf-8').read())
                     if re.search(r"^\s*uses: actions/cache@", x, re.M))
@@ -9816,7 +9927,7 @@ def test_g62_v17_22_5_run_log_lines_tell_the_truth():
             df = pd.DataFrame([dict(r, **({"verdict": "BUY"} if with_verdict else {})) for r in base])
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                top = pr.get_top_100_candidates(df)
+                top = pr.get_top_candidates(df, 100)
             line = [l for l in out.getvalue().splitlines() if "Stage 3 Complete" in l]
             assert len(top) == 100 and line, f"D: Stage 3 must still pick 100: {len(top)}"
             assert ("Verdicts:" in line[0]) == with_verdict and "Caps: {" in line[0], \
@@ -10343,6 +10454,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g86_v17_26_1_only_gold_picks_are_called_an_entry))
     v14_1_results.append(_run_one_test(test_g87_v17_26_2_one_trading_day_one_rating))
     v14_1_results.append(_run_one_test(test_g88_v17_26_2_a_day_counts_once_in_the_streak))
+    v14_1_results.append(_run_one_test(test_g89_v17_27_three_hundred_stocks_same_conditions))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))
