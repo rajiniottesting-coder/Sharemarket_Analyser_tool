@@ -58,7 +58,9 @@ def figures(wb, fd, a, check) -> list[str]:
     for x in st.values():
         q[x.get("Results Up To")] = q.get(x.get("Results Up To"), 0) + 1
     L.append(f"- Results up to: {dict(sorted(q.items(), key=lambda k: -k[1])[:6])}")
-    check(sum(v for k, v in q.items() if k not in (None, "—", "")) >= 0.7 * len(st), "the latest quarter is known for most stocks")
+    for h in ("Results Up To", "Rev CAGR 1Y %"):       # the first rehearsals with 300 stocks lacked them from the 151st on
+        gap = [s for s, x in st.items() if x.get(h) in (None, "—", "")]
+        check(len(gap) <= 0.05 * len(st), f"{h} known for {len(st) - len(gap)} of {len(st)} stocks; not for {gap[:12]}")
     out = {s: x["Data Check"] for s, x in st.items() if x.get("Data Check") != "OK"}
     L.append(f"- Self-check: {len(st) - len(out)} of {len(st)} OK; others: {out}")
     with open(a.log or a.log2, encoding="utf-8", errors="replace") as f:     # the second run comes as --log2

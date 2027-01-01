@@ -6919,7 +6919,7 @@ def test_g78_v17_26_latest_quarter_and_full_years():
 
     with open(_src_path('backfill_history.py'), encoding='utf-8') as fh:
         src = fh.read()
-    assert "AND q_end IS NOT NULL" in src and '"q_end":            d.get("q_end",    "")' in src, "E"
+    assert "AND q_end > ''" in src and '"q_end":            d.get("q_end",    "")' in src, "E"
     return "✅ latest quarter, yearly sales, 12-month EBITDA, no distress score for banks, honest range"
 
 
@@ -7646,8 +7646,7 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
     src = open(_src_path("master_funnel.py"), encoding="utf-8").read()
     at = [src.index(x) for x in ("# SECTION 5A.5: FORENSICS RE-RUN", "stock.update(fv_result)", "enrich_stocks_with_news([", "# SECTION 6: SCORING", "calculate_composite_score(")]
     assert at == sorted(at), "D: forensics, fair value, news, score"
-    bf = open(_src_path("backfill_history.py"), encoding="utf-8").read()
-    assert "max_symbols=len(_nse_syms)" in src and "missing_cr[:CR_SECOND_PASS_CAP]" in bf and "CR_SECOND_PASS_CAP = 300" in bf, "D"
+    assert "max_symbols=len(_nse_syms)" in src, "D"
 
     # ── E ──
     import openpyxl
@@ -7690,6 +7689,70 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
         _restore(orig, db_path)
     assert 'get_top_candidates(stage2_qualified, run_date=target_date' in src, "F: wired"
     return "✅ 300 stocks analysed, the old 100 first; the same conditions; news only where it can matter"
+
+
+def test_g90_v17_27_every_stock_of_the_list_gets_every_figure():
+    """The real Yahoo fetch for more stocks than any old limit (100 / 150 / 200), and again on the
+    same day. In the first rehearsals 60 of 210 stocks had no quarter and no growth, which moved
+    ratings (MODIS: OVERVALUED, then BUY), and the blank quarter counted as complete for a week."""
+    import contextlib, io, types
+    import pandas as pd
+    import backfill_history as bf
+    syms, asked, late = [f"S{i:03d}" for i in range(330)], [], {"S200", "S329"}
+    q = pd.DataFrame({pd.Timestamp(d): [r, p, e] for d, r, p, e in (
+        ("2026-09-30", 12e9, 24e8, 3e9), ("2026-06-30", 11e9, 2e9, 28e8), ("2026-03-31", 1e10, 15e8, 25e8),
+        ("2025-12-31", 9e9, 1e9, 2e9))}, index=["Total Revenue", "Net Income", "EBITDA"])
+    y = pd.DataFrame({pd.Timestamp(f"{2026 - i}-03-31"): [4e10 / 1.25 ** i, 8e9 / 1.25 ** i, 1e10 / 1.25 ** i] for i in range(4)},
+                     index=["Total Revenue", "Net Income", "EBITDA"])
+    bs = pd.DataFrame({pd.Timestamp("2026-03-31"): [3e10, 1e10, 5e9]}, index=["Current Assets", "Current Liabilities", "Inventory"])
+    none = pd.DataFrame()
+
+    def ticker(s):
+        n = s.split(".")[0]
+        gone = n in late                # Yahoo has no quarter for these two in the first run
+        return types.SimpleNamespace(
+            info=(asked.append(n), {"currentPrice": 100.0, "trailingPE": 20.0, "trailingEps": 5.0, "marketCap": 1e12, "longName": n + " Ltd",
+                                    "trailingAnnualDividendRate": 2.0, "priceToBook": 2.0, "heldPercentInsiders": 0.5})[1],
+            balance_sheet=bs, quarterly_balance_sheet=none, income_stmt=y, financials=none,
+            quarterly_income_stmt=none if gone else q, quarterly_financials=none)
+
+    import yfinance as yf
+    keep = {k: getattr(bf, k) for k in ("_fetch_equity_master", "_fetch_nse_index_sectors", "_make_nse_session", "_nse_shareholding")}
+    tick, nap, (db, orig) = yf.Ticker, bf.time.sleep, _setup_temp_db("g90")
+    conn = None
+    try:
+        import ingestion.nse_pledge as np_
+        pledge, np_.fetch_bulk_pledge_data = np_.fetch_bulk_pledge_data, lambda s: {}
+        yf.Ticker, bf.time.sleep = ticker, lambda s: None
+        bf._fetch_equity_master = bf._fetch_nse_index_sectors = dict
+        bf._make_nse_session, bf._nse_shareholding = lambda: (None, "test"), lambda s, x: {}
+        conn = bf.sqlite3.connect("market_data.db")
+        with contextlib.redirect_stdout(io.StringIO()):
+            bf.init_all_tables(conn)
+            conn.executemany("INSERT OR IGNORE INTO symbol_master (symbol) VALUES (?)", [(s,) for s in syms])
+            conn.commit()
+            bf.fetch_nse_fundamentals(conn, syms, max_symbols=len(syms))
+        got = lambda: {r[0]: r[1:] for r in conn.execute("SELECT symbol, pe_ttm, current_ratio, q_end, q_rev_cr, rev_cagr_1y, rev_cagr_3y, npm_q1 FROM fundamental_metrics")}
+        one = got()
+        full = (20.0, 3.0, "2026-09-30", 1200.0, 25.0, 25.0, 20.0)
+        short = {s: one.get(s) for s in syms if s not in late and one.get(s) != full}
+        assert not short, f"A: {len(short)} stocks without all figures, e.g. {list(short.items())[:3]}"
+        assert all(one[s][2] == "" and one[s][4] == 25.0 for s in late), {s: one[s] for s in late}
+
+        # again on the same day: only the two incomplete stocks are asked again, and healed
+        asked.clear(); missing = set(late); late.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            bf.fetch_nse_fundamentals(conn, syms, max_symbols=len(syms))
+        assert set(asked) == missing, f"B: asked again: {sorted(set(asked))[:5]}"
+        assert all(v == full for v in got().values()) and len(got()) == len(syms), "B: healed"
+    finally:
+        yf.Ticker, bf.time.sleep = tick, nap
+        np_.fetch_bulk_pledge_data = pledge
+        for k, v in keep.items():
+            setattr(bf, k, v)
+        if conn is not None:
+            conn.close()
+        _restore(orig, db)
 
 
 def test_g88_v17_26_2_a_day_counts_once_in_the_streak():
@@ -10508,6 +10571,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g87_v17_26_2_one_trading_day_one_rating))
     v14_1_results.append(_run_one_test(test_g88_v17_26_2_a_day_counts_once_in_the_streak))
     v14_1_results.append(_run_one_test(test_g89_v17_27_three_hundred_stocks_same_conditions))
+    v14_1_results.append(_run_one_test(test_g90_v17_27_every_stock_of_the_list_gets_every_figure))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))

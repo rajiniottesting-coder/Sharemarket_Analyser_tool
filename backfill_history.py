@@ -1780,7 +1780,9 @@ def _record_yf_404(conn, symbol: str, suffix: str):
         pass
 
 
-CR_SECOND_PASS_CAP = 300      # v17.27: one per analysed stock (100 before)
+# v17.27: how many stocks are fetched is decided in ONE place, max_symbols of
+# fetch_nse_fundamentals. The passes below take every stock they are given: a limit of
+# their own (100 / 150 before) left 60 of 210 stocks without quarter and growth.
 
 
 def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
@@ -1921,7 +1923,7 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
 
     # Second pass: balance_sheet fetch for stocks still missing CR
     # Fixes: correct row names (no 'Total' prefix), .NS + .BO, quarterly fallback,
-    #        proper QR = (CA - Inventory) / CL, cap raised to 100
+    #        proper QR = (CA - Inventory) / CL
     missing_cr = [s for s, d in result.items()
                   if d.get("current_ratio", 0) == 0 and d.get("_cr_computed", 0) == 0]
     if missing_cr:
@@ -1941,7 +1943,7 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
             except Exception:
                 return 0.0
 
-        for sym in missing_cr[:CR_SECOND_PASS_CAP]:
+        for sym in missing_cr:
             _cr_val = 0.0
             _qr_val = 0.0
             for suffix in (".NS", ".BO"):
@@ -1988,9 +1990,7 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
     # Runs on the FULL symbols list (not just those that got basic info in pass 1)
     # because quarterly_income_stmt uses a different Yahoo endpoint from .info —
     # it works independently even when the batch .info call fails.
-    # Capped at 150 symbols to stay within rate limits.
-    _syms_for_income = symbols[:150]
-    if _syms_for_income:
+    if symbols:
         import yfinance as _yf3
 
         def _is_val(df, row_keywords, col_idx):
@@ -2085,7 +2085,7 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
         # We separate "ebitda" (no qualifier) from "normalized ebitda" by checking
         # that "normalized" is NOT in the row name for the first attempt.
 
-        for _sym in _syms_for_income:
+        for _sym in symbols:
             # v12.8 (#14): skip if recently 404'd
             if (_sym, ".NS") in _yf_skip:
                 continue
@@ -2212,7 +2212,7 @@ def fetch_nse_fundamentals(conn, symbols: list, max_symbols: int = 500):
            WHERE date >= ? AND pe_ttm > 0
            AND (div_yield IS NOT NULL AND div_yield > 0 AND div_yield <= 25)
            AND (current_ratio IS NOT NULL AND current_ratio > 0)
-           AND q_end IS NOT NULL""",
+           AND q_end > ''""",      # '' = no quarter found: ask again
         (cutoff,)
     ).fetchall()}
     already_cn = {r[0] for r in conn.execute(
