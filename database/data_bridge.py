@@ -1565,7 +1565,8 @@ def get_prior_analysis_map(run_date: str = None) -> dict:
     if df.empty:
         return out
 
-    today = _dt.date.today()
+    # v17.27: counted from the trading day of the run, not the runner's clock.
+    today = _dt.date.fromisoformat(run_date) if run_date else _dt.date.today()
     for _, row in df.iterrows():
         sym = str(row.get("symbol", "") or "").strip()
         if not sym:
