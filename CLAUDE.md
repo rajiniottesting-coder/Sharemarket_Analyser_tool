@@ -1,5 +1,5 @@
 # CLAUDE.md — NSE/BSE Stock Analyser Tool
-## AI Context File · v17.27 · January 2027
+## AI Context File · v17.28 · January 2027
 
 This file gives Claude (or any AI assistant) the project context needed to understand, debug or extend this codebase. **Read it first** before making any change.
 
@@ -45,7 +45,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above
 ├── reset_performance_tracking.py Guarded wipe of the 3 outcome tables (workflow manual-dispatch only;
 │                                 since v17.21 bump GOLD_RULE_VERSION instead for a rule change)
-├── test_v13_v14_consolidated.py  Regression suite — 142 guards, all green on Linux and in the Windows-like run (v17.27)
+├── test_v13_v14_consolidated.py  Regression suite — 143 guards, all green on Linux and in the Windows-like run (v17.28)
 │                                 (the deep ScoringEngine suite test_v11.0.2_full_withdummies.py lives in
 │                                  git history at 088cf23 — its stale repo copy was removed in v17.22.1; §20)
 ├── test_run.py · test_yfinance.py    Manual helpers (not part of the suite)
@@ -312,9 +312,8 @@ Overrides (at most 20 % of the list, priority O1 > O2 > O3 > O4 > O5): O1 watchl
 ### Composite Score (0–100) — `analysis/scoring_engine.py::calculate_composite_score`
 
 ```
-Canonical:     Fund×0.35 + Tech×0.30 + EE×0.15 + Sent×0.10 + Safe×0.10
-Redistributed: Fund×0.389 + Tech×0.333 + EE×0.167 + Safe×0.111
-               (when sentiment is not informed — see below)
+Fund×0.389 + Tech×0.333 + EE×0.167 + Safe×0.111      (35 : 30 : 15 : 10 among each other)
++ (Sent − 50)×0.10   only when sentiment is informed — see below (v17.28)
 + MoS adjustment (−10 to +12)
 (Spike bonus: coded, NOT LIVE — spike_count is computed after this call; see §20)
 + Early Mover bonus (+5 if early_entry_score ≥ 50)
@@ -329,7 +328,7 @@ Redistributed: Fund×0.389 + Tech×0.333 + EE×0.167 + Safe×0.111
 
 **Session 24 refinements:**
 
-1. **Sentiment informedness check** — if none of the paid/AI sentiment signals fired (FII/Promoter/DII QoQ, insider buy, news sentiment, pledge direction), the 10% sentiment weight **redistributes** proportionally to Fundamental/Technical/Early/Safety. No "free 5 points" for missing data.
+1. **Sentiment informedness check** — if none of the paid/AI sentiment signals fired (FII/Promoter/DII QoQ, insider buy, news sentiment, pledge direction), sentiment is left out. Otherwise it is added around its neutral value of 50: good signals only add (at most +5), bad ones only subtract. Until v17.27 an informed stock got 0.9 × the four parts + 0.1 × sentiment, so any signal pulled strong stocks down and weak ones up.
 2. **Fundamental-gated spike bonus (never live — v17.23 audit)** — full +10 only when `fundamental_score ≥ 55`. Otherwise capped at +3.
 3. **Confidence dots** — HIGH ●●● (≥ 5 points clear of threshold), MEDIUM ●●○ (2–5), LOW ●○○ (< 2; cliff zone).
 4. **OVERVALUED verdict** — distinct from WATCHLIST; styled in soft orange (`FED7AA` / `7C2D12`). Stocks that clear BUY score threshold but fail the MoS gate.
@@ -659,7 +658,7 @@ NSE answers a residential client (browser/XHR headers + warm-up cookies) but ret
 Gemini and the `google-genai` SDK were removed in v17.10. Both modules call `{OPENAI_API_BASE}/chat/completions` over plain HTTPS with `OPENAI_API_KEY` and `LLM_MODEL`. Without credentials everything else runs; news is skipped (sentiment weight redistributes) and cards show a placeholder. The endpoint is a **reasoning model**: hidden reasoning tokens count against `max_tokens`.
 
 ### News & catalyst sentiment — `analysis/news_sentiment.py` (Section 5A.6)
-Google News RSS, up to 15 headlines from the last 14 days (`NEWS_MAX_HEADLINES`, `NEWS_LOOKBACK_DAYS`) → LLM at temperature 0 with a strict JSON schema, `max_tokens` 3,000 (`NEWS_MAX_TOKENS`), optional `LLM_REASONING_EFFORT`. Verdicts below confidence 0.6 become NEUTRAL. Live mode sets `news_sentiment` (POSITIVE +4 / NEGATIVE −5 in the sentiment sub-score; an informed verdict switches the composite to canonical weights), `key_catalyst`, `primary_risk`. v17.11 evidenced facts: `news_insider` (a news-evidenced BUY may raise `insider_buy_alert` NO → YES, never lowers a SAST YES), `news_bulk_deal` and `regulatory_flag` are dropped unless the model quotes the headline (enforced in code); results tone, catalyst and risk carry no evidence field; the prompt forbids numbers not in a headline (a prompt rule, not code-enforced). `NEWS_SENTIMENT_SHADOW=1` logs without touching scores; `NEWS_SENTIMENT_ENABLED=0` disables. Logs: `📰 News sentiment: N/M stocks got an informed signal` and `📰   not informed (K): headlines neutral ×a · downgraded (confidence < 0.6) ×b · …` — every reason since v17.22.5 (it showed the 4 most common, which hid 2 of 84 stocks on 26-Nov-2026), per-confidence downgrades in one bucket, counts add up to K. A failed call prints `⚠️  News LLM failed for N stock(s): SYM (HTTP 500 …), … — not stored; asked again next run`. Rows already flagged as ETF / fund (`_v158_etf_filtered`) are not sent to the LLM (v17.22.5; reason `ETF/fund row — not sent to the LLM`) — they are pruned before anything renders; 8 such rows were in the 26-Nov run, each sent whenever it had headlines. **LLM budget used up or key refused (v17.24.1, `ai/llm_errors.stop_reason`: HTTP 402 / 401):** after the first such error no further news call is made (stored replies are still used; log `· not asked: N`), stocks whose headlines were not judged show `—` instead of NEUTRAL / NONE / NO, cards stop after one request, and `missing_ai_note()` puts one line on Full Dashboard row 2 and at the top of the e-mail. Scores treat it as no news (weight redistributed).
+Google News RSS, up to 15 headlines from the last 14 days (`NEWS_MAX_HEADLINES`, `NEWS_LOOKBACK_DAYS`) → LLM at temperature 0 with a strict JSON schema, `max_tokens` 3,000 (`NEWS_MAX_TOKENS`), optional `LLM_REASONING_EFFORT`. Verdicts below confidence 0.6 become NEUTRAL. Live mode sets `news_sentiment` (POSITIVE +4 / NEGATIVE −5 in the sentiment sub-score; the score moves by +0.4 / −0.5, v17.28), `key_catalyst`, `primary_risk`. v17.11 evidenced facts: `news_insider` (a news-evidenced BUY may raise `insider_buy_alert` NO → YES, never lowers a SAST YES), `news_bulk_deal` and `regulatory_flag` are dropped unless the model quotes the headline (enforced in code); results tone, catalyst and risk carry no evidence field; the prompt forbids numbers not in a headline (a prompt rule, not code-enforced). `NEWS_SENTIMENT_SHADOW=1` logs without touching scores; `NEWS_SENTIMENT_ENABLED=0` disables. Logs: `📰 News sentiment: N/M stocks got an informed signal` and `📰   not informed (K): headlines neutral ×a · downgraded (confidence < 0.6) ×b · …` — every reason since v17.22.5 (it showed the 4 most common, which hid 2 of 84 stocks on 26-Nov-2026), per-confidence downgrades in one bucket, counts add up to K. A failed call prints `⚠️  News LLM failed for N stock(s): SYM (HTTP 500 …), … — not stored; asked again next run`. Rows already flagged as ETF / fund (`_v158_etf_filtered`) are not sent to the LLM (v17.22.5; reason `ETF/fund row — not sent to the LLM`) — they are pruned before anything renders; 8 such rows were in the 26-Nov run, each sent whenever it had headlines. **LLM budget used up or key refused (v17.24.1, `ai/llm_errors.stop_reason`: HTTP 402 / 401):** after the first such error no further news call is made (stored replies are still used; log `· not asked: N`), stocks whose headlines were not judged show `—` instead of NEUTRAL / NONE / NO, cards stop after one request, and `missing_ai_note()` puts one line on Full Dashboard row 2 and at the top of the e-mail. Scores treat it as no news.
 
 **Reply cache (v17.22.3).** Every reply that parsed as JSON is stored in `downloads/ai_cache/news/<sha1>.json`, key = sha1(model + `LLM_REASONING_EFFORT` + system prompt + the exact user message — symbol and every headline with its date and source). The same prompt is never sent twice: a re-run, a "Re-run jobs" attempt, or the next day for a stock whose headlines did not change reads the stored reply (and skips the 0.4 s pause); new or changed headlines change the key. The confidence floor and evidence rule run on the stored reply as on a fresh one. Failed / non-JSON replies are never stored. Files unused for `NEWS_CACHE_KEEP_DAYS` (lookback + 1 = 15) are deleted at the start of 5A.6; a hit refreshes the file time. `AI_CACHE=0` or `NEWS_CACHE=0` turns it off. Each result carries `news_llm_source` (`llm` / `cache` / '' when no LLM was needed); log `📰 News LLM calls: M · failed: F · from cache: N · no LLM needed: K` (`failed` since v17.22.5).
 
@@ -847,7 +846,7 @@ TRAIL tiers              = peak ≥25% → +12% · ≥20% → +9% · ≥15% → 
 _TRAIL_BREAKEVEN_THRESHOLD = 12.0 · _TRAIL_MIN_HOLDING_DAYS = 10    # v17.0
 _SHADOW_N_BY_HORIZON     = {SHORT 2.5, POSITIONAL 3.0, LONG 3.5}; regime 1.20/0.80 → ×1.10/×0.90
 _SHADOW_ATR_LOOKBACK_DAYS = 60       # v17.21: pre-entry calendar days that seed the shadow ATR
-GOLD_RULE_VERSION        = "v17.27"  # v17.27 = 300 stocks instead of 100, same conditions; v17.26.2 = price-based figures at the close; v17.26.1 = P/B after splits, unknown indicators neutral; v17.26 = corrected figures (units, latest quarter, yearly sales); v17.25 = 40 % fair-value limit; stamped on every logged pick; v17.24 = DEEP VALUE gate, ETF test by ISIN, ownership changes
+GOLD_RULE_VERSION        = "v17.28"  # v17.28 = sentiment added around neutral; v17.27 = 300 stocks instead of 100, same conditions; v17.26.2 = price-based figures at the close; v17.26.1 = P/B after splits, unknown indicators neutral; v17.26 = corrected figures (units, latest quarter, yearly sales); v17.25 = 40 % fair-value limit; stamped on every logged pick; v17.24 = DEEP VALUE gate, ETF test by ISIN, ownership changes
 
 # DEEP VALUE probation (analysis/deep_value_probation.py, v17.22)
 PROBATION_LABEL = "DEEP VALUE" · PROBATION_SINCE = "2026-11-23" · PROBATION_MIN_CLOSED = 30 · PROBATION_MIN_PER_GROUP = 5
@@ -1119,7 +1118,8 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 45. **Every price-based figure stands at the close of the trading day**, the Nifty of the regime gate too (`price_factor` / `at_close` / `_closes_until`, G87). A new figure from Yahoo: check on two reports of one day whether it follows the price before restating it.
 46. **Count days, not runs** (G88). A counter must give the same result after a second run for the same trading day.
 47. **More picks come from more stocks, not from softer conditions** (v17.27, §20). A condition leaves only when a study with marks fixed before its run says so.
-48. **Fair value before news** (G89): each judged stock costs an LLM call; `—` in the news columns means not looked at, never NEUTRAL.
+48. **Fair value before news** (G89): each judged stock costs an LLM call; `—` in the news columns means not looked at, never NEUTRAL. The first 100, open Gold picks at any rank (`_open_pick` / `_held_monitor`, G91) and stocks that can still become Gold are read.
+49. **A good signal never lowers the score, a bad one never raises it** (G91). Do not blend a part that is only sometimes known as a share of 100 %: add it around its neutral value.
 
 ---
 
@@ -1127,6 +1127,7 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 
 - [ ] **Book value after a demerger** stays Yahoo's until the next balance sheet; watch margins of safety of such stocks.
 - [x] **Rating study (v17.26), run 52696601366, 30-Dec-2026** (44,774 trades on 37 dates; 1,878 dashboard rows on 20 dates). Technical points: NO EVIDENCE (top against bottom third −0.039 R, t −1.79, then +0.054 R, t +1.37). Early Entry points: NO EVIDENCE (−0.022, t −1.20, then +0.096, t +6.59). 3-day move ≥ 0: NO EVIDENCE (−0.045, t −2.85, then +0.022, t +1.69). Storm ≥ 5: HURTS → left the Gold conditions. For information only, not a rule: stocks down more than 5 % in 3 days won 59.9 % and +0.319 R, the best group of all, on the same prices the study used, so it needs a test of its own on later data.
+- [x] **Sentiment around neutral (v17.28), checked 1-Jan-2027 before building** on 1,893 rated stocks of 20 past reports, marks fixed first: 42 stock-days newly reach 70 points, −0.186 R against −0.187 R of the 478 that had them; rank correlation of score and result 0.0053 against 0.0052. So it is neither better nor worse at picking, only right. The old scores were taken apart from the dashboard columns; on two reports of 31-Dec the parts agree within 0.02.
 - [x] **RSI limit (rating study test E), run 53091981337, 1-Jan-2027: NO EVIDENCE → the condition stays** (44,458 trades on 37 dates; stocks at or below 70 against those above: +0.056 R, t +0.75, then −0.061 R, t −0.76). What 20 past dashboards had suggested did not hold on the whole market.
 - [ ] **Promoter 0 for ITC, HDFC Bank, L&T** needs one `fetch_nse_now.bat` with the v17.26 code (first `git pull`).
 - [ ] **Do the corrected figures rate better?** Rating Check shows it from about 28-Jan-2027 (20 trading days), with 30 ratings per verdict.
@@ -1187,12 +1188,12 @@ If N is 0, NSE API is being blocked (common on GitHub Actions, typically works o
 git pull origin main --rebase      # keep-alive bot and the weekly NSE snapshot commit to main
 git checkout -b fix/vXX-description
 # replace files
-python test_v13_v14_consolidated.py     # expect ALL green (142/142 at v17.27)
+python test_v13_v14_consolidated.py     # expect ALL green (143/143 at v17.28)
 git add <files> && git commit -m "..." && git push -u origin fix/vXX-description
 # PR → green check → merge
 ```
 
-**Test suite.** `test_v13_v14_consolidated.py` — 142 guards in 6 groups (v13_R1, v13_R2, v13_REG, v13_R3, v14_0, v14_1); run from the repo root; ~15 s. Since v17.19 every test reads sources relative to the repo, and since v17.19.1 scratch DBs / workbooks go to the OS temp dir (`tempfile.gettempdir()`, unique names, best-effort deletes) instead of `/tmp`, so the suite runs the same on Windows and Linux and a failure is always real (before v17.19, 4–7 "expected" sandbox-path failures hid a genuine G9 regression from v17.7 to v17.18; before v17.19.1, 29 DB-backed tests failed on Windows). G45 rejects any `/tmp` or `/home/` string literal in the project's .py files. G46 (v17.20) checks every Gold gate on both sides of its threshold and that an empty Gold sheet is explained in the log. G47 (v17.20.1) checks that a partial NSE fetch keeps a usable previous snapshot (exit 3) and still writes over a stale or missing one. G48–G54 (v17.21): single Target + gap fills + restatement, shadow stop, Performance metrics, sizing + held levels, report display, rule_version, replay tool — each was mutation-checked (every reverted fix makes its guard fail; run mutants with bytecode caching off, since a same-size edit can survive in a stale .pyc). G55–G57 (v17.22): price bars under the trading date + one-time repair + outcome re-check (15 mutants), DEEP VALUE probation display-only + decision rule + forward test (12), replay one-position-per-stock + R + p + R4 n/a + R5 + workflow env inputs (10) — 37 mutants, all killed. G58 (v17.22.2) runs master_funnel's real Section 1.2–1.5 code with stubbed downloads (10 mutants); G59 checks the probation evidence keeps its decision-time line and adds the re-check on both sheets (5) — 15 mutants, all killed. G60 (v17.22.3) runs the real news enrichment and card code with only the HTTP layer stubbed and counts the calls that reach it: re-runs make none, a changed stock costs one, failures are not stored, the trading date and the workflow's run attempt are wired (18 mutants, all killed). G61 (v17.22.4) runs master_funnel's real snapshot → tracker → held-levels block on a temp DB with the real tracker (a position it closes keeps today's levels and the closed-in-this-run rationale; the old order reproduces the 25-Nov bug), and checks that the Delivery Preview shows the subject the real `send_analysis_email()` sets, in the India date (12 mutants incl. the old order and the old code, all killed). G62 (v17.22.5) runs the real news enrichment (HTTP stubbed), snapshot loader, `_compute_all_indicators` on a temp DB and Stage 3 (DB helpers stubbed): every not-informed reason listed and the counts add up, failed calls counted and named, ETF rows not sent, `quiet` silent, the stored-symbol count from the DB, no empty verdict count, and the workflow's `PYTHONUNBUFFERED` (12 mutants and the old code, all killed). Needs `pip install -r requirements.txt` (several tests import `pytz` / `yfinance`).
+**Test suite.** `test_v13_v14_consolidated.py` — 143 guards in 6 groups (v13_R1, v13_R2, v13_REG, v13_R3, v14_0, v14_1); run from the repo root; ~15 s. Since v17.19 every test reads sources relative to the repo, and since v17.19.1 scratch DBs / workbooks go to the OS temp dir (`tempfile.gettempdir()`, unique names, best-effort deletes) instead of `/tmp`, so the suite runs the same on Windows and Linux and a failure is always real (before v17.19, 4–7 "expected" sandbox-path failures hid a genuine G9 regression from v17.7 to v17.18; before v17.19.1, 29 DB-backed tests failed on Windows). G45 rejects any `/tmp` or `/home/` string literal in the project's .py files. G46 (v17.20) checks every Gold gate on both sides of its threshold and that an empty Gold sheet is explained in the log. G47 (v17.20.1) checks that a partial NSE fetch keeps a usable previous snapshot (exit 3) and still writes over a stale or missing one. G48–G54 (v17.21): single Target + gap fills + restatement, shadow stop, Performance metrics, sizing + held levels, report display, rule_version, replay tool — each was mutation-checked (every reverted fix makes its guard fail; run mutants with bytecode caching off, since a same-size edit can survive in a stale .pyc). G55–G57 (v17.22): price bars under the trading date + one-time repair + outcome re-check (15 mutants), DEEP VALUE probation display-only + decision rule + forward test (12), replay one-position-per-stock + R + p + R4 n/a + R5 + workflow env inputs (10) — 37 mutants, all killed. G58 (v17.22.2) runs master_funnel's real Section 1.2–1.5 code with stubbed downloads (10 mutants); G59 checks the probation evidence keeps its decision-time line and adds the re-check on both sheets (5) — 15 mutants, all killed. G60 (v17.22.3) runs the real news enrichment and card code with only the HTTP layer stubbed and counts the calls that reach it: re-runs make none, a changed stock costs one, failures are not stored, the trading date and the workflow's run attempt are wired (18 mutants, all killed). G61 (v17.22.4) runs master_funnel's real snapshot → tracker → held-levels block on a temp DB with the real tracker (a position it closes keeps today's levels and the closed-in-this-run rationale; the old order reproduces the 25-Nov bug), and checks that the Delivery Preview shows the subject the real `send_analysis_email()` sets, in the India date (12 mutants incl. the old order and the old code, all killed). G62 (v17.22.5) runs the real news enrichment (HTTP stubbed), snapshot loader, `_compute_all_indicators` on a temp DB and Stage 3 (DB helpers stubbed): every not-informed reason listed and the counts add up, failed calls counted and named, ETF rows not sent, `quiet` silent, the stored-symbol count from the DB, no empty verdict count, and the workflow's `PYTHONUNBUFFERED` (12 mutants and the old code, all killed). Needs `pip install -r requirements.txt` (several tests import `pytz` / `yfinance`).
 
 **Hard lessons — do not repeat.**
 1. **Tests must be bidirectional.** Reintroduce the bug, confirm the test fails, restore, confirm it passes (G35 once passed while the bug shipped; G40's first draft too).
@@ -1213,6 +1214,14 @@ git add <files> && git commit -m "..." && git push -u origin fix/vXX-description
 # PART B — VERSION HISTORY (newest first)
 
 Entries from v17.3 downwards are preserved as written at the time. Where they describe behaviour that later changed, Part A is authoritative.
+
+### v17.28 — Good news only adds points · 1 Jan 2027
+
+**Why.** Checking the first live report with 300 stocks (run 53109817842) against the morning's: EICHERMOT's news went from NEUTRAL to POSITIVE and its score fell from 75.98 to 74.10; EMAMILTD lost 2.1 on an insider-buy headline. An informed stock was scored as 0.9 × the other four parts + 0.1 × sentiment, and sentiment sits near 50, so any signal cost a strong stock about 2 points, enough to fall below the Gold limit of 70. Second gap: an open Gold pick ranked 101–300 got no news (v17.27 read it only when the stock was not on the list at all); no pick was affected yet.
+
+**Change.** `scoring_engine`: the four parts as for a stock without a signal, plus (sentiment − 50) × 0.10 when there is one. `weights_used` is "with sentiment" / "without sentiment". `_open_pick` marks open picks on the list for the news step. Weights among the four parts, thresholds and the 15 conditions are unchanged. `GOLD_RULE_VERSION = "v17.28"`, because scores change: on the 31-Dec report 6 more of 300 stocks reach 70, none of them with a margin of safety of 15–40 %.
+
+**Verification.** Past reports: §20. G91 (any mix of parts, each signal alone; master_funnel's real held-position and news steps).
 
 ### v17.27 — 300 stocks a day, the same conditions · 1 Jan 2027
 
@@ -4587,4 +4596,4 @@ v17.3 does not improve returns and should not be read as if it does. What it cha
 
 ---
 
-*Last updated: 31 December 2026 · v17.26.2 · Maintained by: Rajkumar + Claude (Anthropic) working sessions*
+*Last updated: 1 January 2027 · v17.28 · Maintained by: Rajkumar + Claude (Anthropic) working sessions*

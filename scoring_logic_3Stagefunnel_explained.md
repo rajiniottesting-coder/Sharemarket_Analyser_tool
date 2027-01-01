@@ -309,38 +309,26 @@ Every stock enters scoring with 5 sub-scores already computed upstream (in `mast
 
 ## 2.2 Stage A — Base Weighted Score
 
-### Canonical weights (when sentiment is "informed")
-
-```
-base_score = f_raw × 0.35
-           + t_raw × 0.30
-           + e_raw × 0.15
-           + sent_raw × 0.10
-           + safe_raw × 0.10
-```
-
-### Redistributed weights (when sentiment is NOT informed)
-
-**Why:** On free data sources (no paid FII/promoter/insider feed, no AI news), `sent_raw` defaults to 50 ("neutral"). That would give every stock a free 5 points (50 × 0.10) regardless of real signals. Unfair to stocks with informed bad sentiment.
-
-**Rule:** If NONE of these signals fired, sentiment is "not informed":
-- FII 3Q trend is `UP` or `DOWN`
-- Insider Buy Alert is `YES`
-- Promoter QoQ Δ has meaningful magnitude (>0.1 ppt)
-- DII QoQ Δ has meaningful magnitude
-- News Sentiment is `POSITIVE` or `NEGATIVE`
-- Pledge Direction is `FALLING` or `RISING`
-
-Redistribute sentiment's 10% across the four informed sub-scores **proportionally to original weights:**
-
 ```
 base_score = f_raw × 0.389
            + t_raw × 0.333
            + e_raw × 0.167
            + safe_raw × 0.111
+           + (sent_raw − 50) × 0.10      ← only when sentiment is "informed"
 ```
 
-The `weights_used` field in the output tells you which branch was taken: `"canonical"` or `"redistributed (no paid sentiment)"`.
+The four parts keep the proportions 35 : 30 : 15 : 10 among each other. Sentiment moves the result by at most 5 points either way, around its neutral value of 50: **good signals only add, bad ones only take away**.
+
+**Informed** means that at least one of these fired (otherwise the part is left out):
+- FII 3Q trend is `UP` or `DOWN`
+- Insider Buy Alert is `YES`
+- Promoter QoQ Δ or DII QoQ Δ is not zero
+- News Sentiment is `POSITIVE` or `NEGATIVE`
+- Pledge Direction is `FALLING` or `RISING`
+
+**Until v17.27** an informed stock was scored as 0.35 / 0.30 / 0.15 / 0.10 + sentiment × 0.10, which is 0.9 × the four parts + 0.1 × sentiment. As sentiment sits near 50, any signal pulled a strong stock down and a weak one up, whatever the signal said: EICHERMOT fell from 75.98 to 74.10 on POSITIVE news (31-Dec-2026).
+
+The `weights_used` field in the output is `"with sentiment"` or `"without sentiment"`.
 
 ## 2.3 Stage B — Adjustments & Bonuses
 
@@ -498,18 +486,18 @@ Inputs:
   Altman Z = 4.5, Earn Quality = HIGH, ND/EBITDA = 0.5, Int Coverage = 12×
   Cap = LARGE
 
-Stage A (canonical): 72×.35 + 65×.30 + 35×.15 + 55×.10 + 70×.10
-                   = 25.2 + 19.5 + 5.25 + 5.5 + 7.0 = 62.45
+Stage A: 72×.389 + 65×.333 + 35×.167 + 70×.111 + (55−50)×.10
+       = 28.01 + 21.65 + 5.85 + 7.77 + 0.50 = 63.77
 
 Stage B: + MoS adj (+4 for 10-25% band) + spike (2×2=4, f≥55 so full)
          + Early (EE<50, no bonus) − Risk (no flag)
-       = 62.45 + 4 + 4 + 0 − 0 = 70.45
+       = 63.77 + 4 + 4 + 0 − 0 = 71.77
 
 Stage C forensic: +3 (Altman≥3) + 2 (EQ HIGH) + 1 (ND<1) + 2 (IC>5×) = +8 (capped)
-       = 70.45 + 8 = 78.45
+       = 71.77 + 8 = 79.77
 
-Stage D: LARGE cap, threshold 60. Score 78 ≥ 60. MoS +18 > −10 → BUY.
-         Distance = 78.45 − 60 = 18.45 → HIGH confidence.
+Stage D: LARGE cap, threshold 60. Score 80 ≥ 60. MoS +18 > −10 → BUY.
+         Distance = 79.77 − 60 = 19.77 → HIGH confidence.
 
 Output: "BUY ●●●" with forensic_factors="AltmanZ≥3:+3|EQ=HIGH:+2|ND/EBITDA<1:+1|IC>5x:+2"
 ```
@@ -523,14 +511,14 @@ Inputs:
   Altman Z = 3.2, Earn Quality = HIGH, ND/EBITDA = 0.3, Int Coverage = 15×
   Cap = MID
 
-Stage A: 80×.35 + 75×.30 + 40×.15 + 60×.10 + 75×.10 = 28 + 22.5 + 6 + 6 + 7.5 = 70.0
+Stage A: 80×.389 + 75×.333 + 40×.167 + 75×.111 + (60−50)×.10 = 31.12 + 24.98 + 6.68 + 8.33 + 1.0 = 72.1
 
-Stage B: − MoS adj (−5 for −15 to −30%) + spike (3×2=6) + 0 + 0 = 71.0
+Stage B: − MoS adj (−5 for −15 to −30%) + spike (3×2=6) + 0 + 0 = 73.1
 
 Stage C forensic: +3 + 2 + 1 + 2 = +8 (capped)
-       = 79.0
+       = 81.1
 
-Stage D: MID cap threshold 63. Score 79 ≥ 63. But MoS = −25 < −10 → OVERVALUED
+Stage D: MID cap threshold 63. Score 81 ≥ 63. But MoS = −25 < −10 → OVERVALUED
          (unless Tech Override fires: score ≥ 70 ✓, but need to check Supertrend=BUY
           AND Sector Stage 2 too — let's say Sector Stage = Stage 1, override doesn't fire)
 
@@ -546,7 +534,7 @@ Inputs:
   Altman Z = 1.2 (DISTRESS), Earn Quality = LOW, ND/EBITDA = 7.5, Int Coverage = 0.8
   Cap = SMALL
 
-Stage A (redistributed — no paid sentiment): 45×.389 + 40×.333 + 20×.167 + 35×.111
+Stage A (no sentiment signal): 45×.389 + 40×.333 + 20×.167 + 35×.111
        = 17.5 + 13.3 + 3.3 + 3.9 = 38.0
 
 Stage B: + MoS (+8 for 25-40%) + spike 0 + 0 + 0 = 46.0
@@ -587,12 +575,12 @@ Imagine INFY trades today with:
 - No risk flag
 - Altman Z 4.1 → +3, Earn Quality HIGH → +2, ND/EBITDA 0.4 → +1, Int Coverage 8× → +2 → total +8 (capped)
 
-**Stage A base (canonical):** 70×.35 + 75×.30 + 45×.15 + 55×.10 + 72×.10 = 24.5 + 22.5 + 6.75 + 5.5 + 7.2 = **66.45**
-**+ Stage B:** 66.45 + 4 (MoS) + 4 (spike) = **74.45**
-**+ Stage C forensic:** 74.45 + 8 = **82.45**
-**Stage D:** LARGE threshold 60 → score 82 ≥ 60. MoS +12 > −10 → **BUY**. Distance 22.45 → **HIGH confidence**.
+**Stage A base:** 70×.389 + 75×.333 + 45×.167 + 72×.111 + (55−50)×.10 = 27.23 + 24.98 + 7.52 + 7.99 + 0.5 = **68.21**
+**+ Stage B:** 68.21 + 4 (MoS) + 4 (spike) = **76.21**
+**+ Stage C forensic:** 76.21 + 8 = **84.21**
+**Stage D:** LARGE threshold 60 → score 84 ≥ 60. MoS +12 > −10 → **BUY**. Distance 24.21 → **HIGH confidence**.
 
-**Excel shows:** `BUY ●●●` with composite score 82.45.
+**Excel shows:** `BUY ●●●` with composite score 84.21.
 
 **Section 7/8:** in today's pipeline INFY gets an LLM Block H note only if it also passes the Gold filter (or is an open position); the note then appears on the Gold sheet and in the Performance sheet's AI Card column.
 
@@ -636,8 +624,8 @@ Beyond scoring, v10.9 also improved three other analyses:
 
 These core pieces of the scoring system are unchanged from v10.0 (Session 24):
 
-- **Canonical weights 35/30/15/10/10** — still the base
-- **Sentiment informedness logic** — same redistribution rule
+- **Proportions 35 : 30 : 15 : 10** of the four parts (sentiment is added around its neutral value since v17.28)
+- **Which signals make sentiment count**
 - **Spike bonus fundamental gate** — in the code, not live (see Stage B note)
 - **Early Mover bonus** — still +5 at EE ≥ 50
 - **Anti-trigger penalty** — still −10 on risk flag
@@ -823,6 +811,8 @@ A user hovering over the **Score /100** or **Verdict** column headers sees exact
 **Document version (October 2026):** funnel and scoring sections re-verified against the code at v17.19 — unchanged since v16.4. Stage counts updated from production logs. LLM, Gold-filter, trade-plan and outcome-tracking changes since v12.6.1 are summarised in the current-state note at the top.
 
 **v17.26 (December 2026):** weights and thresholds unchanged; the inputs were corrected (units of D/E, ROE and margins, latest quarter, yearly sales, dividend yield). A figure that contradicts the stock's other figures is left out and not scored; an unknown D/E scores nothing, a real 0 scores as "no debt".
+
+**v17.28 (January 2027):** sentiment (news, FII, promoter, insider, pledge) is added around its neutral value, so good signals only add points and bad ones only take them. The other weights, the thresholds and the Gold conditions are unchanged.
 
 **v17.27 (January 2027):** weights, thresholds and Gold conditions unchanged. 300 stocks are analysed instead of 100. News is read for the first 100 and for the others only when they can still become a Gold pick; a stock whose news was not read is scored like one without news.
 

@@ -144,8 +144,8 @@ class ScoringEngine:
         Implements Section 6: Weighted Composite Scoring (0-100).
 
         Session 24 refinements (five fixes, one coherent pass):
-         1. Sentiment weight redistributes if sentiment is weakly-informed
-            (no paid/AI inputs fired). Prevents "5 free points" for ignorance.
+         1. Sentiment counts only when a paid/AI input fired, and then as its
+            distance from neutral (v17.28). No points for ignorance.
          2. Spike bonus gated by fundamental quality — full +10 only when
             fundamental_score ≥ 55. Momentum enhances quality; doesn't rescue junk.
          3. Confidence indicator (HIGH/MEDIUM/LOW) tells user how far from
@@ -157,7 +157,7 @@ class ScoringEngine:
         """
         # A. Base weighted sub-scores (unchanged weights for strong scores)
         # ────────────────────────────────────────────────────────────────────
-        # Canonical weights: fundamental 35% / technical 30% / EE 15% / sentiment 10% / safety 10%
+        # Fundamental 35 / technical 30 / EE 15 / safety 10 among each other, sentiment ±5 points
         f_raw = data.get('fundamental_score', 50)
         t_raw = data.get('technical_score',   50)
         e_raw = data.get('early_entry_score',  0)
@@ -169,8 +169,7 @@ class ScoringEngine:
         # insider alert, pledge direction) and 1 is AI (news_sentiment). Only
         # smart_money_sentiment and delivery_pct are reliable free inputs.
         # If the stock has none of the paid/AI signals, sentiment_score was
-        # built on weak evidence — redistribute its 10% weight instead of
-        # letting a default 50 give "free 5 points".
+        # built on weak evidence and is left out.
         _has_paid_sentiment = any([
             data.get('fii_3q_trend') in ('UP', 'DOWN'),
             data.get('insider_buy_alert') == 'YES',
@@ -181,30 +180,23 @@ class ScoringEngine:
         ])
         sentiment_is_informed = _has_paid_sentiment
 
-        # Compute base with canonical or redistributed weights
+        # The four parts that every stock has, at the 35 / 30 / 15 / 10 they have
+        # among each other (sum 90, so each divided by 0.90).
+        base_score = (
+            f_raw * 0.389 + t_raw * 0.333 + e_raw * 0.167
+            + safe_raw * 0.111
+        )
+        _weights_used = "without sentiment"
         if sentiment_is_informed:
-            # Canonical weights as originally designed
-            base_score = (
-                f_raw * 0.35 + t_raw * 0.30 + e_raw * 0.15
-                + sent_raw * 0.10 + safe_raw * 0.10
-            )
-            _weights_used = "canonical"
-        else:
-            # Redistribute sentiment's 10% across the 4 remaining sub-scores
-            # proportionally to their original weights (sum = 0.90):
-            #   fundamental: 0.35/0.90 = 0.389  → +0.0389 boost
-            #   technical:   0.30/0.90 = 0.333  → +0.0333 boost
-            #   early:       0.15/0.90 = 0.167  → +0.0167 boost
-            #   safety:      0.10/0.90 = 0.111  → +0.0111 boost
-            # Final adjusted weights:
-            #   fundamental 0.389, technical 0.333, early 0.167, safety 0.111
-            base_score = (
-                f_raw * 0.389 + t_raw * 0.333 + e_raw * 0.167
-                + safe_raw * 0.111
-            )
-            _weights_used = "redistributed (no paid sentiment)"
+            # v17.28: added around its neutral value of 50, so good news only adds
+            # (at most +5) and bad news only subtracts. Before, the signal switched
+            # the score to 0.9 x the line above + 0.1 x sentiment: a stock with 75
+            # elsewhere fell from 75 to 73 on POSITIVE news, and a weak one rose on
+            # NEGATIVE news.
+            base_score += (sent_raw - 50) * 0.10
+            _weights_used = "with sentiment"
 
-        # B. Adjustments & Bonuses (applied the same in both branches)
+        # B. Adjustments & Bonuses
         # ────────────────────────────────────────────────────────────────────
         # MoS Adjustment (from fair_value_engine)
         final_score = base_score + data.get('score_adjustment',

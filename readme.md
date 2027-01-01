@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Pipeline](https://img.shields.io/badge/pipeline-daily%20cron-orange)](./.github/workflows/market_run.yml)
-[![Version](https://img.shields.io/badge/version-v17.27-informational)](#version-history)
+[![Version](https://img.shields.io/badge/version-v17.28-informational)](#version-history)
 
 > **Fully automated · Daily pre-market intelligence for Indian equities**
 > ~5,200 NSE/BSE stocks → scored Excel dashboard with regime-gated Gold picks → your inbox every trading morning.
@@ -32,7 +32,7 @@ Single-user personal research tool. No UI, no server to manage. Runs on GitHub A
 
 - **Three-stage funnel** — ~5,200 stocks (NSE + BSE consolidated, a dual-listed company counted once; ~7,600 raw exchange rows) → ~1,900 (Stage 1 eligibility: ETFs, penny stocks, low delivery, circuits) → ~1,600 (Stage 2 quality ≥ 15/35) → **300 candidates** (100 until v17.26.2; Stage 3 priority ranker + overrides + cap diversification). Typical counts from the run logs of 28-Aug to 22-Oct-2026 (22-Oct: 5,270 → 1,838 → 1,522 → 100). BSE-only stocks currently drop at Stage 1 — see Known limitations.
 - **7 Fair-Value models** per stock — DCF, Graham, PE, PB, EV/EBITDA, DDM, PEG — weighted into a Composite Fair Value with a Margin-of-Safety gate and sector-alias normalisation.
-- **Composite score /100** from five sub-scores (fundamental 35 · technical 30 · early-entry 15 · sentiment 10 · safety 10), cap-adjusted verdicts, confidence dots (●●● / ●●○ / ●○○), and a distinct **OVERVALUED** verdict.
+- **Composite score /100** from four sub-scores (fundamental 39 · technical 33 · early-entry 17 · safety 11), plus or minus up to 5 points for sentiment (news, FII, promoter, insider), cap-adjusted verdicts, confidence dots (●●● / ●●○ / ●○○), and a distinct **OVERVALUED** verdict.
 - **Market-regime gate** — Gold picks are suppressed only when the Nifty is **more than 2% below** its 20-day SMA (a tolerance band, so early-recovery days are not mistaken for downtrends).
 - **15-condition Gold filter** — BUY verdict, score, MoS, RSI, balance-sheet health, pledge, spike suppression, Altman Z, earnings quality, interest cover, ROE, PEG, 3-day momentum, sector cycle and a Quick Pick label other than plain DEEP VALUE must *all* pass. When the sheet is empty, the run log names the gate that emptied it (v17.20).
 - **Regime-aware stop & target** — ATR-based stop-loss scaled by horizon, sector and the stock's own volatility regime; a single **Target = regime multiplier × SL** (1.3× calm · 1.5× normal · 1.8× volatile).
@@ -64,7 +64,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (the only way it runs; no schedule)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (142 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (143 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -202,7 +202,7 @@ NEWS_MAX_TOKENS=3000       # news-sentiment output budget
 
 On Actions only `NEWS_SENTIMENT_SHADOW` and `AI_CACHE` are wired up (as repository Variables); the other knobs use their defaults unless added to the workflow's `env:` block.
 
-Without LLM credentials the pipeline still runs end to end: news sentiment is skipped (scoring redistributes that weight) and cards show a clear placeholder.
+Without LLM credentials the pipeline still runs end to end: news sentiment is skipped (the score is made without it) and cards show a clear placeholder.
 
 ---
 
@@ -308,8 +308,8 @@ Sub-scores
                    news sentiment (POSITIVE +4 / NEGATIVE −5; only confident verdicts ≥ 0.6)
   • safety       — pledge %, beta, D/E, FCF, BS health, net cash, interest cover, ND/EBITDA, Piotroski
   ↓
-Composite = Fund×0.35 + Tech×0.30 + EE×0.15 + Sent×0.10 + Safe×0.10
-  (sentiment weight redistributed only when no informed sentiment signal exists)
+Composite = Fund×0.389 + Tech×0.333 + EE×0.167 + Safe×0.111
+  + (Sentiment − 50)×0.10, only when a sentiment signal exists: good only adds, bad only subtracts
   + MoS adjustment, early-mover bonus, anti-trigger penalty (Spike Score is shown, not added)
   + forensic quality adjustment (Altman Z, earnings quality, ND/EBITDA, interest cover)
   → cap-aware verdict + confidence dots
@@ -417,6 +417,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.28** | **Good news only adds points.** Any news or ownership signal used to pull a strong stock's score down and a weak one's up, whatever it said: EICHERMOT fell from 75.98 to 74.10 on POSITIVE news. Sentiment is now added around its neutral value. Checked on 1,893 rated stocks of 20 past reports with marks fixed beforehand. An open Gold pick gets its news read at any rank. |
 | **v17.27** | **300 stocks a day, the same Gold conditions.** Only 8 of 20 past reports had a stock that met them, and softer conditions gave more stocks but worse results, so more stocks are analysed instead. The 100 stocks of the old list come first and are unchanged; news is read for them and, of the others, only for those that can still become a Gold pick. |
 | **v17.26.2** | **One trading day, one rating.** Yahoo's P/E, P/B, P/S and yields use the price of the moment they are fetched; they are now put at the close of the trading day, as the rest of the report. Before, a run at 09:02 rated PLAZACABLE BUY and one at 10:38 WATCHLIST, for the same day. The market regime, which switches Gold picks on or off, also uses the Nifty's close of that day now, not its live price. Also corrected: the P/B of a newly listed company was left out wrongly (from v17.26.1), and the streak in Bearish-Regime Standouts counted runs instead of days. Weights and conditions unchanged. |
 | **v17.26.1** | **Not known is not zero; a book value in today's shares.** After a split or bonus Yahoo's P/B can count the old shares for months (JSWDULUX: a margin of safety of +33 % where about −21 % is right); it is now corrected from the company's totals, or left out. RSI, ADX and the like of a stock with too few trading days show "—" and are neutral in the score instead of 0. The Alert Log says CONSIDER ENTRY only for the day's Gold picks. Weights and conditions unchanged. |

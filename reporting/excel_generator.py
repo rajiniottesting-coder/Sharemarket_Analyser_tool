@@ -302,7 +302,7 @@ GLOSSARY_DATA = [
      "disagreed with the post-bonus EE in the same row (3 stocks affected: MOCAPITAL, "
      "KIRLFER, KAMAHOLD). The recompute runs only when the bonus actually fires, so "
      "non-trigger stocks see zero change.","All sheets"),
-    ("SCORES","Score /100","Composite: Fundamental 35% + Technical 30% + Early 15% + Sentiment 10% + Safety 10%. Session 24: if no paid/AI sentiment signals fired (no FII/Promoter/DII QoQ, no insider buy, no news sentiment, no pledge direction), the 10% sentiment weight redistributes proportionally to the other 4 sub-scores (Fundamental→0.389, Technical→0.333, Early→0.167, Safety→0.111) — no 'free 5 points' for missing data. Spike Score is shown beside it and is NOT part of it. v10.17: a high composite score alone does not guarantee BUY — the verdict also requires at least 3 of 5 sub-score dimensions to be 'informed' (real data fired, not just sat at base). Otherwise BUY is demoted to WATCHLIST with a 'thin data' annotation. See the Verdict tooltip for details.","All sheets"),
+    ("SCORES","Score /100","Composite: Fundamental 38.9% + Technical 33.3% + Early 16.7% + Safety 11.1%, then ± up to 5 points for Sentiment: a tenth of its distance from 50, counted only when a signal is there (FII / Promoter / DII change, insider buy, news, pledge direction). Good signals only add, bad ones only take away. Spike Score is shown beside it and is NOT part of it. v10.17: a high composite score alone does not guarantee BUY — the verdict also requires at least 3 of 5 sub-score dimensions to be 'informed' (real data fired, not just sat at base). Otherwise BUY is demoted to WATCHLIST with a 'thin data' annotation. See the Verdict tooltip for details.","All sheets"),
     ("SCORES","Early Entry /100","12-signal system measuring how early vs consensus. ≥50 = EARLY MOVER badge | ≥35 = AHEAD OF CONSENSUS. Session 23: low EE on a Gold-sheet stock is not a bug — Gold admits two archetypes: MOMENTUM (high EE from firing trend/volume signals) and VALUE (low EE but high Score + MoS + clean safety; quietly accumulating without momentum triggers yet)","All sheets"),
     ("SCORES","Spike Score /6","Count of active triggers from 6 IF-THEN spike conditions (Section 3H). Session 23: low Spike on a Gold stock is OK — VALUE-archetype candidates may be accumulating quietly without hot momentum triggers","All sheets"),
     ("SCORES","Storm Score /10","Volatility resilience score. Higher = more defensive in downturns (VIX>18)","Full Dashboard"),
@@ -988,7 +988,7 @@ GLOSSARY_DATA = [
      "LLM verdict on recent headlines: POSITIVE / NEUTRAL / NEGATIVE. "
      "Up to 15 Google News headlines from the last 14 days; only verdicts with "
      "confidence ≥ 0.6 count (others become NEUTRAL). POSITIVE adds +4 and "
-     "NEGATIVE −5 to the sentiment sub-score. — = headlines were not read today (LLM not available), or not looked at: beyond the first 100 stocks only those that can still become a Gold pick are read.","Full Dashboard"),
+     "NEGATIVE −5 to the sentiment sub-score (+0.4 / −0.5 points of Score /100). — = headlines were not read today (LLM not available), or not looked at: beyond the first 100 stocks only those that can still become a Gold pick are read.","Full Dashboard"),
     ("NEWS & RISK","Primary Risk",
      "The single most important risk factor for this stock right now. "
      "Examples: regulatory overhang, promoter pledge, client concentration, commodity exposure. "
