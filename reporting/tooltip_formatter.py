@@ -154,8 +154,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
                    "Source: scoring_engine._assign_quick_pick() (L494-507)."),
     "Score /100": ("≥70 strong · ≥60 watch · <38 avoid",
                    "Weighted composite (0-100):\n"
-                   "Fundamental 35% + Technical 30% + EarlyEntry 15%\n"
-                   "+ Sentiment 10% + Safety 10% + MoS adj (−10 to +12)\n"
+                   "Fundamental 39% + Technical 33% + EarlyEntry 17%\n"
+                   "+ Safety 11% ± Sentiment (−5 to +5) + MoS adj (−10 to +12)\n"
                    "+ Early Mover +5 − Risk −10.\n"
                    "Spike Score is shown beside it and is NOT part of it.\n"
                    "v10.9 Forensic Quality Adjustment (max +8, min −10):\n"
@@ -164,7 +164,8 @@ TIPS: Dict[str, Tuple[str, str]] = {
                    "  ND/EBITDA <1: +1 | >5: −2\n"
                    "  Int Coverage >5x: +2 | <1.5x: −3\n"
                    "BUY cutoffs by cap: LARGE≥60, MID≥63, SMALL≥66, MICRO≥70.\n"
-                   "Sentiment redistributes when no paid signals."),
+                   "Sentiment: news, FII, promoter and insider signals. Good ones\n"
+                   "only add points, bad ones only take them; none = no effect."),
     "Early Entry /100": ("≥50 Early Mover · ≥35 Ahead of Consensus",
                          "Detects stocks 4–12 weeks BEFORE institutional coverage.\n"
                          "Key triggers: Vol+RSI, Trend Confluence, Momentum,\n"
@@ -919,9 +920,9 @@ TIPS: Dict[str, Tuple[str, str]] = {
     "News Sentiment": ("POSITIVE = tailwind | NEGATIVE = headwind",
                        "AI-analysed sentiment from recent company news.\n"
                        "Sentiment score impact:\n"
-                       "  POSITIVE: Favourable → +4\n"
+                       "  POSITIVE: Favourable → +4 (score +0.4)\n"
                        "  NEUTRAL: No news movement → 0\n"
-                       "  NEGATIVE: Headwinds → −5\n"
+                       "  NEGATIVE: Headwinds → −5 (score −0.5)\n"
                        "— = headlines were not read today (LLM not available), or not\n"
                        "looked at: beyond the first 100 stocks only those that can\n"
                        "still become a Gold pick are read."),

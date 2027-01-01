@@ -6,7 +6,7 @@ PURPOSE
 The composite score reserves a 10% "sentiment" weight, and one of its inputs
 is `news_sentiment` (POSITIVE / NEGATIVE / NEUTRAL). Until v17.9 that field
 was NEVER populated — it always fell through to NEUTRAL, so the scoring engine
-correctly detected "no informed sentiment" and REDISTRIBUTED the 10% across the
+correctly detected "no informed sentiment" and spread its 10% across the
 other factors (see scoring_engine.calculate_composite_score, Fix #1).
 
 This module fills that empty slot with a real signal:
@@ -18,10 +18,9 @@ This module fills that empty slot with a real signal:
     3. Return {sentiment, confidence, catalyst, risk, headline_count}.
 
 Once `news_sentiment` is POSITIVE or NEGATIVE, scoring_engine's
-`sentiment_is_informed` flips to True and the CANONICAL 10% weight is used
-automatically. No change to the scoring engine is needed — this module only
-supplies the missing input. Redistribution remains the fallback for stocks
-with no news.
+`sentiment_is_informed` is True and the sentiment part counts: a tenth of its
+distance from 50, so good news adds points and bad news takes them (v17.28).
+Without news or any other signal the part is left out.
 
 CONFIG (environment / .env — OpenAI-compatible, ANY provider):
     OPENAI_API_KEY    required — bearer token
@@ -54,7 +53,7 @@ DESIGN RULES (accuracy)
     model actually saw and said.
   · Fully fail-safe: ANY error (no key, network, bad JSON, timeout) returns a
     NEUTRAL/uninformed result so the pipeline never breaks and the scoring
-    engine simply falls back to redistribution — exactly today's behaviour.
+    engine leaves the sentiment part out.
   · No app-specific vocabulary; stock symbol is the only input that varies.
 """
 
@@ -102,7 +101,7 @@ _NEWS_CACHE_VERSION = "v17.22.3"            # bump if the stored payload changes
 
 
 def _neutral(reason: str, headlines=None, raw: str = "") -> dict:
-    """Uninformed result — scoring engine will redistribute the weight."""
+    """Uninformed result — the scoring engine leaves sentiment out."""
     return {
         "news_sentiment": "NEUTRAL",
         "news_confidence": 0.0,
@@ -321,7 +320,7 @@ def _call_llm(symbol: str, headlines: list) -> tuple:
 def get_news_sentiment(symbol: str, company_name: str = "", stop: str = "") -> dict:
     """Fetch + score news for one stock. ALWAYS returns a dict with the keys
     shown in _neutral(); never raises. If NEWS_AVAILABLE is False the result
-    is uninformed NEUTRAL and the scoring engine redistributes as before.
+    is uninformed NEUTRAL and the scoring engine leaves the sentiment part out.
     v17.24.1: `stop` = why no LLM call can succeed in this run (budget used up,
     key refused); a stored reply is still used, but nothing is sent."""
     if not NEWS_AVAILABLE:
@@ -418,7 +417,7 @@ def enrich_stocks_with_news(stocks: list, log_fn=print) -> int:
     signal. Never raises."""
     if not NEWS_AVAILABLE:
         log_fn("   ℹ️  News sentiment: engine not configured — skipping "
-               "(scores will use redistributed weights as before)")
+               "(scores are made without it)")
         return 0
     mode = "SHADOW (log only, score untouched)" if _SHADOW else "LIVE (feeds score)"
     log_fn(f"   📰 News sentiment: {mode} · model={_MODEL} · {len(stocks)} stocks")

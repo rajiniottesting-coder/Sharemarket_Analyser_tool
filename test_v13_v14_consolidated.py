@@ -7177,7 +7177,7 @@ def test_g83_v17_26_storm_score_is_no_gold_condition():
     gen = xg.ExcelGeneratorV6(st, "20261230", run_time="10:00 IST", market_stats={"market_regime": "BULLISH"})
     assert set(gen._get_gold()["symbol"]) == {"LOW", "NONE", "HIGH"} and set(gen._gold_control()["symbol"]) == {"DV"}, "A"
     assert any(k == "storm_score" for *_x, k in xg.FULL_COLS) and any(k == "storm_score" for *_x, k in xg.GOLD_COLS), "A: column"
-    assert mf.GOLD_RULE_VERSION == "v17.27" and "HURTS → leaves" in rs.__doc__, "B"
+    assert mf.GOLD_RULE_VERSION == "v17.28" and "HURTS → leaves" in rs.__doc__, "B"
 
     gates = [label for _k, label, _m in gen._gold_gates()]
     assert len(gates) == 15 and gates[-1] == "not plain DEEP VALUE" and not any("torm" in g for g in gates), gates
@@ -7637,7 +7637,7 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
         assert all(by[s][k] == "—" for s in ("X0", "RISK") for k in ("news_sentiment", "news_insider", "news_bulk_deal", "regulatory_flag")), "C: not read is not NEUTRAL"
         assert by["NEAR"]["news_sentiment"] == by["C0"]["news_sentiment"] == "NEUTRAL" and missing_ai_note(rows, {}) == "", "C"
         pts = {"fundamental_score": 70, "technical_score": 60, "sentiment_score": 50, "safety_score": 60, "early_entry_score": 20, "cap_category": "MID CAP"}
-        sc = lambda v: ScoringEngine().calculate_composite_score(dict(good, **pts, news_sentiment=v))["composite_score"]
+        sc = lambda v: ScoringEngine().calculate_composite_score(dict(good, **dict(pts, sentiment_score=54 if v == "POSITIVE" else 50), news_sentiment=v))["composite_score"]
         assert sc("—") == sc("NEUTRAL") != sc("POSITIVE"), "C: scored like a stock without news"
     finally:
         ns.NEWS_AVAILABLE, ns.fetch_headlines, ns.get_news_sentiment, ns._SHADOW = saved
@@ -7689,6 +7689,55 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
         _restore(orig, db_path)
     assert 'get_top_candidates(stage2_qualified, run_date=target_date' in src, "F: wired"
     return "✅ 300 stocks analysed, the old 100 first; the same conditions; news only where it can matter"
+
+
+def test_g91_v17_28_good_news_only_adds_and_open_picks_keep_their_news():
+    """A. Sentiment is added around its neutral value: a good signal never lowers the score, a
+       bad one never raises it, whatever the other parts are. Until v17.27 EICHERMOT fell from
+       75.98 to 74.10 on POSITIVE news and a weak stock rose on NEGATIVE news.
+       B. An open Gold pick among today's stocks gets its news read at any rank."""
+    import contextlib, io, types
+    import master_funnel as mf
+    se = ScoringEngine()
+    def sc(f, t, e, s, sent=50, **k):
+        return se.calculate_composite_score(dict(fundamental_score=f, technical_score=t, early_entry_score=e, safety_score=s,
+                                                 sentiment_score=sent, cap_category="MID CAP", mos_pct=0, **k))
+    for f, t, e, s in ((90, 85, 60, 80), (75, 75, 40, 75), (60, 55, 20, 60), (40, 45, 10, 40), (20, 10, 0, 15)):
+        none = sc(f, t, e, s, 50, news_sentiment="NEUTRAL")
+        rest = f * .389 + t * .333 + e * .167 + s * .111 + 5 * (e >= 50)
+        assert abs(none["composite_score"] - rest) < 0.006 and none["weights_used"] == "without sentiment", none
+        for sent, k, pts in ((54, dict(news_sentiment="POSITIVE"), .4), (45, dict(news_sentiment="NEGATIVE"), -.5), (60, dict(fii_3q_trend="UP"), 1),
+                             (40, dict(fii_3q_trend="DOWN"), -1), (58, dict(insider_buy_alert="YES"), .8), (55, dict(promoter_qoq=0.9), .5),
+                             (45, dict(pledge_direction="RISING"), -.5), (100, dict(news_sentiment="POSITIVE"), 5), (0, dict(news_sentiment="NEGATIVE"), -5)):
+            r = sc(f, t, e, s, sent, **k)
+            assert abs(r["composite_score"] - rest - pts) < 0.011, f"A: {k} {r['composite_score']} against {rest} {pts:+}"
+            assert r["weights_used"] == "with sentiment"
+    assert sc(75, 75, 40, 75, 54, news_sentiment="—")["composite_score"] == sc(75, 75, 40, 75, 50)["composite_score"], "A: not read = no effect"
+    assert mf.GOLD_RULE_VERSION == "v17.28"
+
+    # ── B: the real lines that add held positions, then the real news step ──
+    import analysis.news_sentiment as ns
+    from database import data_bridge as bridge
+    rec = lambda s, d: {"symbol": s, "recommendation_date": d}
+    row = lambda s, **k: dict({"symbol": s, "close": 100.0, "sector": "Healthcare", "mos_pct": -60.0, "in_core": False}, **k)
+    stocks = [row("CORE", in_core=True), row("PICK"), row("OLDPICK"), row("OTHER")]
+    from analysis import performance_window as pw
+    saved = (ns.NEWS_AVAILABLE, ns.get_news_sentiment, ns._SHADOW, bridge.get_open_recommendations, pw.PERFORMANCE_SINCE)
+    asked = []
+    try:
+        pw.PERFORMANCE_SINCE = "2026-12-29"
+        ns.NEWS_AVAILABLE, ns._SHADOW = True, False
+        ns.get_news_sentiment = lambda sym, *a, **k: asked.append(sym) or dict(ns._neutral("ok", ["h"]), news_llm_source="llm")
+        bridge.get_open_recommendations = lambda **k: [rec("PICK", "2027-01-04"), rec("OLDPICK", "2026-12-01"), rec("AWAY", "2027-01-04")]
+        frame = pd.DataFrame(stocks)
+        env = {"final_100_list": stocks, "final_100_df": frame, "stage2_qualified": pd.DataFrame([row("AWAY")]), "stage1_candidates": [],
+               "all_stocks": pd.DataFrame(), "pd": pd, "_refresh_risk_guard": mf._refresh_risk_guard}
+        with contextlib.redirect_stdout(io.StringIO()):
+            exec(compile(_mf_block("        _held_monitor_syms = []", "\n\n        # "), "held", "exec"), env)
+            exec(compile(_mf_block("# SECTION 5A.6 (v17.9)", "# ─────────────────────────────────────────────────────────────────────\n        # SECTION 6: SCORING"), "news", "exec"), env)
+        assert asked == ["CORE", "PICK", "AWAY"], f"B: {asked}"
+    finally:
+        (ns.NEWS_AVAILABLE, ns.get_news_sentiment, ns._SHADOW, bridge.get_open_recommendations, pw.PERFORMANCE_SINCE) = saved
 
 
 def test_g90_v17_27_every_stock_of_the_list_gets_every_figure():
@@ -8914,7 +8963,7 @@ def test_g53_v17_21_rule_version_instead_of_resets():
     finally:
         _restore(original, test_db)
     mf = open(_src_path('master_funnel.py'), encoding='utf-8').read()
-    assert 'GOLD_RULE_VERSION = "v17.27"' in mf, "C: GOLD_RULE_VERSION missing"
+    assert 'GOLD_RULE_VERSION = "v17.28"' in mf, "C: GOLD_RULE_VERSION missing"
     assert '"rule_version":          GOLD_RULE_VERSION' in mf, "C: logged picks are not stamped"
     return "✅ v17.21: rule_version stored, BY RULE VERSION compares versions, picks stamped (A–C)"
 
@@ -10572,6 +10621,7 @@ if __name__ == '__main__':
     v14_1_results.append(_run_one_test(test_g88_v17_26_2_a_day_counts_once_in_the_streak))
     v14_1_results.append(_run_one_test(test_g89_v17_27_three_hundred_stocks_same_conditions))
     v14_1_results.append(_run_one_test(test_g90_v17_27_every_stock_of_the_list_gets_every_figure))
+    v14_1_results.append(_run_one_test(test_g91_v17_28_good_news_only_adds_and_open_picks_keep_their_news))
     v14_1_results.append(_run_one_test(test_g11_tracker_invoked_from_master_funnel))
     v14_1_results.append(_run_one_test(test_g10_v14_hook_fires_before_excel_generation))
     v14_1_results.append(_run_one_test(test_g9_column_name_consistency_time_horizon_everywhere))

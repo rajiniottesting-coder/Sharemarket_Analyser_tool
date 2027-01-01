@@ -581,7 +581,7 @@ def _refresh_risk_guard(stock: dict) -> None:
 # running reset_performance_tracking.py — the Performance sheet then shows
 # old and new rules side by side (BY RULE VERSION). Two resets (31-Aug and
 # 17-Sep-2026) deleted 26 open picks whose outcomes were never measured.
-GOLD_RULE_VERSION = "v17.27"
+GOLD_RULE_VERSION = "v17.28"
 
 # v17.22.2: gap-fill downloads missed trading days once at least this many
 # are missing (NSE holidays excluded). Was 2 weekdays before v17.22.2, so a
@@ -1340,6 +1340,8 @@ def run_master_pipeline():
             from analysis.performance_window import in_window as _in_window
             _want = [str(r.get("symbol", "")).strip() for r in (_gor_hm(gold_only=True) or [])
                      if _in_window(r.get("recommendation_date"))]
+            for _x in final_100_list:
+                _x["_open_pick"] = str(_x.get("symbol", "")).strip() in _want
             _want = [x for x in dict.fromkeys(_want) if x and x not in _in_top]
             if _want:
                 _cols = list(final_100_df.columns)
@@ -2776,18 +2778,19 @@ def run_master_pipeline():
         # ─────────────────────────────────────────────────────────────────────
         # SECTION 5A.6 (v17.9): NEWS / CATALYST SENTIMENT
         # Fills the news_sentiment input BEFORE the scoring loop (Section 6). An
-        # informed POSITIVE/NEGATIVE signal makes scoring_engine use the canonical
-        # 10% sentiment weight; stocks with no news keep the redistribution.
+        # informed POSITIVE/NEGATIVE signal adds to or takes from the score (v17.28);
+        # stocks with no news are scored without the sentiment part.
         # Fully fail-safe: any error leaves scores exactly as they were.
         # Set NEWS_SENTIMENT_SHADOW=1 to compute+log without touching scores.
         # v17.27: after the fair value, because each judged stock costs an LLM call:
-        # the first 100 stocks and held positions as before, of the others only
+        # the first 100 stocks and open Gold picks (v17.28: also when they are among
+        # today's stocks themselves), of the others only
         # those that meet every Gold condition that does not wait for the score.
         # ─────────────────────────────────────────────────────────────────────
         try:
             from analysis.news_sentiment import enrich_stocks_with_news, mark_not_read
             from reporting.excel_generator import can_still_be_gold
-            _extra = [s for s in final_100_list if not s.get("in_core") and not s.get("_held_monitor")]
+            _extra = [s for s in final_100_list if not (s.get("in_core") or s.get("_held_monitor") or s.get("_open_pick"))]
             for stock in _extra:
                 _refresh_risk_guard(stock)
             _near = can_still_be_gold(_extra)
