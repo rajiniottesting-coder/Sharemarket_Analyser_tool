@@ -23,7 +23,7 @@ Read it top-to-bottom and you'll understand the entire decision chain.
   - 1.2 Stage 2: Quality score /35
   - 1.3 Stage 3: Priority ranker + overrides + cap mix
   - 1.4 Worked example of a stock moving through the funnel
-- **Part 2 — The Scoring Engine** (how those 100 stocks get composite scores)
+- **Part 2 — The Scoring Engine** (how those 300 stocks get composite scores)
   - 2.1 Big picture — one stock's journey
   - 2.2 Stage A — Base weighted score
   - 2.3 Stage B — Adjustments & bonuses
@@ -39,7 +39,7 @@ Read it top-to-bottom and you'll understand the entire decision chain.
 
 # PART 1 — The Three-Stage Funnel
 
-Every morning, the pipeline has to decide which 100 stocks (out of ~5,200 traded on NSE+BSE) deserve the full treatment — yfinance fundamentals, forensics, technicals, news sentiment, scoring (and, for Gold picks and open positions, LLM investor notes). That decision is made in **three cascading stages**, from cheapest filter to most selective.
+Every morning, the pipeline has to decide which 300 stocks (100 until v17.26.2) (out of ~5,200 traded on NSE+BSE) deserve the full treatment — yfinance fundamentals, forensics, technicals, news sentiment, scoring (and, for Gold picks and open positions, LLM investor notes). That decision is made in **three cascading stages**, from cheapest filter to most selective.
 
 ```
 ~5,200 stocks (≈ 7,600 raw NSE + BSE bhav rows; a dual-listed stock counted once)
@@ -129,8 +129,8 @@ At the end of Stage 2, each row gets a cap category based on today's turnover (p
 
 ## 1.3 Stage 3 — Priority Ranker + Overrides + Cap Mix
 
-**File:** `screening/priority_ranker.py::get_top_100_candidates`
-**Goal:** pick exactly **100 stocks** from the ~1,500 Stage-2 survivors, balancing three objectives:
+**File:** `screening/priority_ranker.py::get_top_candidates`
+**Goal:** pick **300 stocks** (`ANALYSE_N`, v17.27; 100 before) from the ~1,600 Stage-2 survivors, balancing three objectives:
 
 1. Prefer stocks with the best **liquidity + quality signal today**
 2. Force-include stocks hitting **specific catalyst triggers** (override rules)
@@ -170,7 +170,7 @@ Weights sum to **100** — so priority_score is "percent of maximum possible sig
 
 ### Step 3 — Five override rules (v10.13 activated O4 & O5)
 
-Overrides force a stock into the top 100 REGARDLESS of priority_score. Rules fire in priority order `O1 > O2 > O3 > O4 > O5`, deduplicated, capped at **20 total** overrides. The remaining 80 slots fill by pure priority ranking.
+Overrides force a stock into the list REGARDLESS of priority_score. Rules fire in priority order `O1 > O2 > O3 > O4 > O5`, deduplicated, capped at **20 % of the list** (60 of 300). The remaining slots fill by pure priority ranking.
 
 | Rule | Condition | Status | Purpose |
 |---|---|---|---|
@@ -186,15 +186,15 @@ Overrides force a stock into the top 100 REGARDLESS of priority_score. Rules fir
 
 ### Step 4 — Cap-tier diversification
 
-After overrides lock in, the remaining ~80 slots fill from the priority-ranked pool with constraints:
+After overrides lock in, the remaining slots fill from the priority-ranked pool with constraints:
 
 ```python
-MIN_LARGE         = 20    # at least 20 LARGE CAP stocks in top 100
-MIN_MID           = 15    # at least 15 MID CAP stocks
-MAX_SMALL_MICRO   = 65    # at most 65 SMALL + MICRO combined
+SHARE_LARGE       = 0.20  # at least 20 % LARGE CAP (60 of 300)
+SHARE_MID         = 0.15  # at least 15 % MID CAP (45 of 300)
+SHARE_SMALL_MICRO = 0.65  # at most 65 % SMALL + MICRO combined (195 of 300)
 ```
 
-The filler loop walks priority-ranked non-override stocks, skipping SMALL/MICRO picks once the counter hits 65. This prevents a theme-day where 80 small-caps are all spiking from flooding the list.
+The filler loop walks priority-ranked non-override stocks, skipping SMALL/MICRO picks once the counter hits 195. This prevents a theme-day where 80 small-caps are all spiking from flooding the list.
 
 ### Step 5 — Selection reason + verdict-priority sort
 
@@ -205,7 +205,7 @@ The filler loop walks priority-ranked non-override stocks, skipping SMALL/MICRO 
 
 > Superseded in practice by v17.10: AI notes are now generated only for Gold picks and open positions, so AVOID stocks are out of scope anyway. The guard below is still in the code.
 
-Stage 3 returns 100 stocks. Section 6 then computes composite scores and verdicts. In the v10.13 design, Section 7/8 then called Gemini for every non-AVOID stock. Here's where v10.13 saved quota:
+Stage 3 returns 300 stocks, the ones a list of 100 would have held first (`in_core`). Section 6 then computes composite scores and verdicts. In the v10.13 design, Section 7/8 then called Gemini for every non-AVOID stock. Here's where v10.13 saved quota:
 
 ```python
 for _idx, _stock in enumerate(final_100_list):
@@ -274,7 +274,7 @@ Scoring:
 
 **Overrides:** no watchlist flag, no announcement, vol spike 1.28× is below O3's 3× threshold. Assume TATAMOTORS was analysed yesterday (days_since_analysis = 1) with last_score = 72 → O4 needs today's stage2 < 15 (stage2 is 30, doesn't fire), O5 needs days_since ≥ 7 (doesn't fire). **No override.**
 
-**Ranking placement:** priority_score 69.9 is solid — comfortably in the top 80 ranked picks. TATAMOTORS makes the top 100 via pure priority ranking.
+**Ranking placement:** priority_score 69.9 is solid — comfortably in the top 80 ranked picks. TATAMOTORS makes the list via pure priority ranking.
 
 ### Then what?
 
@@ -284,7 +284,7 @@ Sections 3–6 run: yfinance pulls fundamentals, forensics engine computes Altma
 
 # PART 2 — The Scoring Engine
 
-Now that we have 100 stocks, each one goes through `ScoringEngine.calculate_composite_score()` which runs **four stages in this exact order**:
+Now that we have the stocks, each one goes through `ScoringEngine.calculate_composite_score()` which runs **four stages in this exact order**:
 
 ```
 Stage A: Base Weighted Score    (sub-scores × weights)        →  0-100 baseline
@@ -577,7 +577,7 @@ Imagine INFY trades today with:
 - Priority score: vol-spike ~11.5 + stage2-quality 30 + delivery 15.6 + cap 15 + turnover 10 = **82.1** (very high)
 - O5 (expiry) doesn't fire because days_since = 1 (analysed yesterday)
 - No override needed — ranks in top 10 by priority
-- Makes top 100 via priority ranking
+- Makes the list via priority ranking
 
 **Section 6 computes:**
 - fundamental_score 70, technical_score 75 (RSI 61, MACD BUY, ST BUY), early_entry 45, sentiment 55 (informed via FII 3Q trend UP), safety 72
@@ -777,7 +777,7 @@ Zero behavioural change for stocks with real valuations; arithmetic-noise outlie
 |---|---|---|
 | **Stage 1 (structural filter)** | `screening/pre_screener.py` | `stage_1_filter` (lines 20–133) |
 | **Stage 2 (quality score /35)** | `screening/pre_screener.py` | `stage_2_fundamental_scorer` (lines 138–228) |
-| **Stage 3 (priority ranker)** | `screening/priority_ranker.py` | `calculate_priority_score` + `get_top_100_candidates` |
+| **Stage 3 (priority ranker)** | `screening/priority_ranker.py` | `calculate_priority_score` + `get_top_candidates` |
 | **Batch vol-avg helper** (v10.13) | `database/data_bridge.py` | `get_20d_avg_vol_batch` |
 | **Prior-analysis map** (v10.13) | `database/data_bridge.py` | `get_prior_analysis_map` |
 | **AVOID AI-skip** (v10.13) | `master_funnel.py` | Section 7/8 pre-filter (around line 2580) |
@@ -823,6 +823,8 @@ A user hovering over the **Score /100** or **Verdict** column headers sees exact
 **Document version (October 2026):** funnel and scoring sections re-verified against the code at v17.19 — unchanged since v16.4. Stage counts updated from production logs. LLM, Gold-filter, trade-plan and outcome-tracking changes since v12.6.1 are summarised in the current-state note at the top.
 
 **v17.26 (December 2026):** weights and thresholds unchanged; the inputs were corrected (units of D/E, ROE and margins, latest quarter, yearly sales, dividend yield). A figure that contradicts the stock's other figures is left out and not scored; an unknown D/E scores nothing, a real 0 scores as "no debt".
+
+**v17.27 (January 2027):** weights, thresholds and Gold conditions unchanged. 300 stocks are analysed instead of 100. News is read for the first 100 and for the others only when they can still become a Gold pick; a stock whose news was not read is scored like one without news.
 
 **v17.26.2 (December 2026):** weights and thresholds unchanged. P/E, P/B, P/S, market cap and yields are put at the close of the trading day instead of Yahoo's price at the moment of the fetch, so two runs for one day score alike.
 
