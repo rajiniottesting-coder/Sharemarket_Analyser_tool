@@ -1780,6 +1780,9 @@ def _record_yf_404(conn, symbol: str, suffix: str):
         pass
 
 
+CR_SECOND_PASS_CAP = 300      # v17.27: one per analysed stock (100 before)
+
+
 def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
     """
     Fetch PE, EPS, PB, Beta, MCap, Sector via yfinance (Yahoo Finance).
@@ -1938,7 +1941,7 @@ def _fetch_yfinance_data(symbols: list, conn=None) -> dict:
             except Exception:
                 return 0.0
 
-        for sym in missing_cr[:100]:
+        for sym in missing_cr[:CR_SECOND_PASS_CAP]:
             _cr_val = 0.0
             _qr_val = 0.0
             for suffix in (".NS", ".BO"):

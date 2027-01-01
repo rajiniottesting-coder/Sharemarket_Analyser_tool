@@ -1,6 +1,6 @@
 name: Rating_Study
 
-# Do the rating's points and two Gold conditions say anything about what follows?
+# Do the rating's points and three Gold conditions say anything about what follows?
 # (backtest/rating_study.py; pass marks and consequences fixed in its header.)
 # READ-ONLY for the pipeline: it works on a copy of the latest market_data.db
 # artifact and never uploads it. The table is on the run page (Summary).

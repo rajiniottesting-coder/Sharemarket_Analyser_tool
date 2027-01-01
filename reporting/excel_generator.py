@@ -988,7 +988,7 @@ GLOSSARY_DATA = [
      "LLM verdict on recent headlines: POSITIVE / NEUTRAL / NEGATIVE. "
      "Up to 15 Google News headlines from the last 14 days; only verdicts with "
      "confidence ≥ 0.6 count (others become NEUTRAL). POSITIVE adds +4 and "
-     "NEGATIVE −5 to the sentiment sub-score. — = headlines were not read today (LLM not available).","Full Dashboard"),
+     "NEGATIVE −5 to the sentiment sub-score. — = headlines were not read today (LLM not available), or not looked at: beyond the first 100 stocks only those that can still become a Gold pick are read.","Full Dashboard"),
     ("NEWS & RISK","Primary Risk",
      "The single most important risk factor for this stock right now. "
      "Examples: regulatory overhang, promoter pledge, client concentration, commodity exposure. "
@@ -1600,6 +1600,25 @@ def _flag01(value, default=1):
         return default
 
 
+# The Gold conditions that are settled before the score is known (v17.27).
+BEFORE_SCORE = ("mos", "rsi", "pledge", "spike", "altman", "eq", "intcov", "roe", "peg", "roc3d", "sector")
+
+
+def can_still_be_gold(stocks) -> set:
+    """Symbols that meet every Gold condition not waiting for the score, with the
+    conditions of _gold_gates() themselves. Used before the news is read: news can
+    only change what happens to these stocks' Gold status (v17.27)."""
+    if not stocks:
+        return set()
+    g = ExcelGeneratorV6.__new__(ExcelGeneratorV6)
+    g.df = pd.DataFrame(stocks).assign(verdict="BUY", composite_score=100, label="")
+    ok = pd.Series(True, index=g.df.index)
+    for key, _, mask in g._gold_gates():
+        if key in BEFORE_SCORE:
+            ok &= mask
+    return {str(s) for s in g.df.loc[ok, "symbol"]}
+
+
 class ExcelGeneratorV6:
     REQUIRED_COLS = {
         "early_entry_score":0,"composite_score":0,"spike_count":0,"storm_score":0,
@@ -1647,7 +1666,7 @@ class ExcelGeneratorV6:
         # default NEUTRAL label and got filtered out here, even though Stage 3
         # had already selected them as worth analysing.
         #
-        # Stage 3 (priority_ranker.get_top_100_candidates) is the single
+        # Stage 3 (priority_ranker.get_top_candidates) is the single
         # authoritative quality gate. If a stock makes it into final_100_list,
         # it belongs in the dashboard regardless of verdict tier — including
         # NEUTRAL. Sorting by VERDICT_ORDER in priority_ranker already places
@@ -2284,7 +2303,7 @@ class ExcelGeneratorV6:
         for f in (self.market_stats or {}).get("buy_followup") or []:
             left = f.get("verdict_now") is None
             at = "📤 BUY LEFT REPORT" if left else "🔁 NO LONGER A BUY"
-            det = f"BUY on {_day(f['date'])}" + (" · not among today's 100 stocks" if left else f" · now {f['verdict_now']}")
+            det = f"BUY on {_day(f['date'])}" + (f" · not among today's {len(self.df)} stocks" if left else f" · now {f['verdict_now']}")
             if f.get("change") is not None:
                 det += f" · price ₹{f['price_then']:,.2f} → ₹{f['price_now']:,.2f} ({f['change']:+.1f}%)"
             s0, s1 = f.get("score"), f.get("score_now")
@@ -3071,7 +3090,7 @@ class ExcelGeneratorV6:
                      # are NOT repeated here.
                      ("Score Band",13),("Archetype",20),("Sector",22),
                      # v17.10.1: narrative card for each HELD position. Held stocks
-                     # usually rotate out of the top-100, so their card cannot live on
+                     # usually rotate out of today's list, so their card cannot live on
                      # the dashboard row — it is surfaced here instead. Appended LAST
                      # so every existing column index is unchanged.
                      ("AI Card",70)]
@@ -3174,7 +3193,7 @@ class ExcelGeneratorV6:
                     str(row_o.get("quick_pick_label", "—") or "—"),
                     str(row_o.get("sector", "—") or "—"),
                     # v17.10.1: held-position card (from market_stats["held_cards"] if
-                    # the stock rotated out of the top-100; else the dashboard card).
+                    # the stock rotated out of today's list; else the dashboard card).
                     str((self.market_stats.get("held_cards") or {}).get(
                         str(row_o.get("symbol","")).strip(), "") or
                         row_o.get("Analysis_Summary_Block_H","") or "—"),

@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from analysis.deep_value_probation import fair_value_too_high, is_on_probation  # noqa: E402
 from analysis.performance_window import PERFORMANCE_SINCE  # noqa: E402
 from database.corporate_actions import parse_factor  # noqa: E402
+from screening.priority_ranker import ANALYSE_N  # noqa: E402
 
 LEVELS = ("cmp_at_recommendation", "stop_loss", "original_stop_loss", "t1")
 
@@ -69,7 +70,7 @@ def figures(wb, fd, a, check) -> list[str]:
     show = ("Verdict", "Score /100", "D/E Ratio", "ROE %", "Div Yield %", "Altman Z", "Promoter %", "Latest Qtr Rev (₹Cr)", "Rev YoY %", "PAT YoY %",
             "CFV (₹)", "FV Low (₹)", "FV High (₹)", "Data Check")
     L += ["", "| Stock | " + " | ".join(show) + " |", "|---" * (len(show) + 1) + "|"]
-    L += [f"| {s} | " + " | ".join(str(x.get(h)) for h in show) + " |" for s, x in list(st.items())[:100:4]]
+    L += [f"| {s} | " + " | ".join(str(x.get(h)) for h in show) + " |" for s, x in list(st.items())[::12]]
     was = {r["symbol"]: r for r in rows(a.before, "SELECT symbol, composite_score, verdict, date FROM latest_analysis_results")}
     both = [(s, was[s]["composite_score"], x["Score /100"], was[s]["verdict"], str(x["Verdict"]).split(" ●")[0].split(" ○")[0])
             for s, x in st.items() if s in was and num(x.get("Score /100")) is not None and was[s]["composite_score"] is not None]
@@ -231,7 +232,7 @@ def main(argv=None) -> int:
         L.append(f"- Sheets: {wb.sheetnames}")
         fd = next(wb[n] for n in wb.sheetnames if "Full Dash" in n)
         n_rows = sum(1 for r in range(5, fd.max_row + 1) if fd.cell(r, 1).value)
-        check(n_rows >= 95, f"dashboard rows: {n_rows}")
+        check(n_rows >= 0.95 * ANALYSE_N, f"dashboard rows: {n_rows} of {ANALYSE_N}")
         pf = next(wb[n] for n in wb.sheetnames if "Performance" in n)
         cells = [[str(c.value) for c in row if c.value is not None] for row in pf.iter_rows()]
         flat = {v for r in cells for v in r}
@@ -252,8 +253,8 @@ def main(argv=None) -> int:
         L += ["", f"## Run log {'(second run on the same day)' if name == 'log2' else ''}", ""]
         check("Traceback" not in txt and "UnboundLocalError" not in txt, "no crash in the log")
         check("Execute" in txt or "✅ Gate passed" in txt, "gate passed")
-        want = ("Universe:", "✂️", "🗞️", "📦", "🥇", "🧪", "👥", "Market regime", "logged", "Pipeline", "AI cards", "beta:", "CONTINUATION", "Closed this run", "Gate passed", "🔎", "🔍")
-        L += [f"  - {x.strip()[:260]}" for x in txt.splitlines() if any(w in x for w in want)][:45]
+        want = ("Universe:", "✂️", "🗞️", "📦", "🥇", "🧪", "👥", "Market regime", "logged", "Pipeline", "AI cards", "beta:", "CONTINUATION", "Closed this run", "Gate passed", "🔎", "🔍", "News scope", "Cap mix")
+        L += [f"  - {x.strip()[:260]}" for x in txt.splitlines() if any(w in x for w in want)][:60]
         warn = [x.strip()[:220] for x in txt.splitlines() if re.search(r"⚠|❌|skipped \(|failed|Error", x)]
         L += ["", f"Warnings ({len(warn)}):", ""] + [f"  - {x}" for x in dict.fromkeys(warn)][:60]
     L[2:2] = [f"**{'PASS' if not bad else 'FAIL: ' + '; '.join(b[:90] for b in bad)}**", ""]

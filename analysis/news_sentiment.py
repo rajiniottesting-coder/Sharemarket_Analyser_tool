@@ -514,6 +514,16 @@ def enrich_stocks_with_news(stocks: list, log_fn=print) -> int:
     return informed
 
 
+def mark_not_read(stocks: list) -> None:
+    """v17.27: "—" in the news columns of stocks whose news is not looked at. They
+    are scored like a stock without news; "NEUTRAL" would claim it had been read."""
+    if _SHADOW:
+        return
+    for st in stocks:
+        for k in ("news_sentiment", "news_insider", "news_bulk_deal", "regulatory_flag"):
+            st[k] = "—"
+
+
 _NOT_SENT_ETF = "ETF/fund row — not sent to the LLM"
 
 

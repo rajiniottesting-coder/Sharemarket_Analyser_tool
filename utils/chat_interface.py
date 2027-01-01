@@ -36,7 +36,7 @@ class StockChatAI:
                 # Trigger the parser
                 response = self.parser.execute(user_input)
                 
-                # Special Case: If user asks for a stock NOT in our Top 100 list
+                # Special Case: If user asks for a stock NOT in today's list
                 if "not found" in str(response).lower() and "analyse" in user_input.lower():
                     symbol = user_input.split()[-1].upper()
                     response = self._run_on_demand_analysis(symbol)
@@ -51,9 +51,9 @@ class StockChatAI:
     def _run_on_demand_analysis(self, symbol):
         """
         Executes the full V7 Logic chain for a single stock 
-        that wasn't picked up in the daily Top 100 scan.
+        that wasn't picked up in the daily scan.
         """
-        print(f"🔍 Stock '{symbol}' not in daily Top 100. Triggering Deep-Search Engine...")
+        print(f"🔍 Stock '{symbol}' not in today's list. Triggering Deep-Search Engine...")
         
         # 1. Fetch live data for this specific symbol
         history = get_symbol_history(symbol)
