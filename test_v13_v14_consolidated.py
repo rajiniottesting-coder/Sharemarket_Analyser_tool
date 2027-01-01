@@ -7574,6 +7574,25 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
         few = df[df.cap_category.isin(["SMALL CAP", "MICRO CAP"]) & ~df.watchlist_override & ~df.announcement_today].head(900)
         with quiet():
             assert len(pr.get_top_candidates(pd.concat([few, df[df.cap_category == "MID CAP"].head(10)]))) == 195 + 10, "A: at most 65 % small and micro caps"
+        big = df.cap_category.isin(["LARGE CAP", "MID CAP"])
+        weak = df[~df.watchlist_override & ~df.announcement_today].assign(volume=1, delivery_pct=lambda x: x.delivery_pct.where(~big, 40), turnover=lambda x: x.turnover.where(~big, 1e5),
+                                                                         stage2_score=lambda x: x.stage2_score.where(~big, 15))
+        with quiet():
+            w = pr.get_top_candidates(weak)
+        cnt = w.cap_category.value_counts()
+        assert (cnt["LARGE CAP"], cnt["MID CAP"], cnt["SMALL CAP"] + cnt["MICRO CAP"]) == (60, 45, 195), f"A: the shares when large and mid caps rank last {dict(cnt)}"
+        mids = weak.assign(cap_category=weak.cap_category.where(weak.cap_category == "LARGE CAP", "MID CAP"))
+        with quiet():
+            assert (pr.get_top_candidates(mids).cap_category == "LARGE CAP").sum() == 60, "A: 20 % large caps even when mid caps rank higher"
+        left = weak[~weak.symbol.isin(w.symbol)]
+        rank = lambda row: pr.calculate_priority_score(row.to_dict(), avg_vol_cache=avg)
+        for cap in ("LARGE CAP", "MID CAP"):
+            assert w[w.cap_category == cap].priority_score.min() >= left[left.cap_category == cap].apply(rank, axis=1).max(), f"A: the best {cap} are taken"
+        news = df.assign(watchlist_override=False, announcement_today=False)
+        news.loc[news.index[:80], ["announcement_today", "volume", "delivery_pct", "turnover", "stage2_score", "cap_category"]] = [True, 1, 40.0, 1e5, 15, "MICRO CAP"]
+        with quiet():
+            got = [pr.get_top_candidates(news, k).symbol.isin(news.symbol[:80]).sum() for k in (100, 300)]
+        assert got == [20, 60], f"A: overrides fill at most 20 % of the list {got}"
         twice = pd.concat([df, df.head(50)])
         with quiet():
             assert pr.get_top_candidates(twice).symbol.nunique() == 300, "A: a symbol listed twice"
@@ -7590,7 +7609,7 @@ def test_g89_v17_27_three_hundred_stocks_same_conditions():
     assert {k.rstrip("2") for k in out} == set(xg.BEFORE_SCORE), "B: every condition tried"
     keys = [k for k, _l, _m in xg.ExcelGeneratorV6([dict(good, verdict="BUY", composite_score=80)], "20261231", market_stats={})._gold_gates()]
     assert set(keys) - set(xg.BEFORE_SCORE) == {"buy", "score", "bs", "notdv"}, keys
-    got = xg.can_still_be_gold([good] + [dict(good, symbol=k, **v) for k, v in out.items()] + [dict(good, symbol="WEAK", verdict="AVOID", composite_score=12, label="DEEP VALUE")])
+    got = xg.can_still_be_gold([good] + [dict(good, symbol=k, **v) for k, v in out.items()] + [dict(good, symbol="WEAK", verdict="AVOID", composite_score=12, label="DEEP VALUE", bs_status="ALERT")])
     assert got == {"OK", "WEAK"} and xg.can_still_be_gold([]) == set(), got
 
     # ── C ──

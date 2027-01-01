@@ -4,12 +4,12 @@
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Pipeline](https://img.shields.io/badge/pipeline-daily%20cron-orange)](./.github/workflows/market_run.yml)
-[![Version](https://img.shields.io/badge/version-v17.26.2-informational)](#version-history)
+[![Version](https://img.shields.io/badge/version-v17.27-informational)](#version-history)
 
 > **Fully automated · Daily pre-market intelligence for Indian equities**
 > ~5,200 NSE/BSE stocks → scored Excel dashboard with regime-gated Gold picks → your inbox every trading morning.
 
-A cloud-hosted, zero-intervention research engine for the Indian markets. It harvests NSE and BSE data overnight, refreshes technical indicators for the ~6,200 NSE/BSE ticker symbols active in the past week, funnels every stock traded that day (~5,200, a company listed on both exchanges counted once) down to the top 100 through a three-stage screener, runs fundamental, technical, forensic and news-sentiment analysis on each, writes AI investor notes for Gold picks and open positions, holds back Gold picks when the market regime turns bearish, tracks every Gold pick's real outcome, and emails a colour-coded Excel dashboard — every trading morning.
+A cloud-hosted, zero-intervention research engine for the Indian markets. It harvests NSE and BSE data overnight, refreshes technical indicators for the ~6,200 NSE/BSE ticker symbols active in the past week, funnels every stock traded that day (~5,200, a company listed on both exchanges counted once) down to 300 through a three-stage screener, runs fundamental, technical, forensic and news-sentiment analysis on each, writes AI investor notes for Gold picks and open positions, holds back Gold picks when the market regime turns bearish, tracks every Gold pick's real outcome, and emails a colour-coded Excel dashboard — every trading morning.
 
 Single-user personal research tool. No UI, no server to manage. Runs on GitHub Actions + Gmail + any OpenAI-compatible LLM endpoint, with one small fetch, run by hand on the owner's machine about once a week, for exchange data NSE will not serve to cloud runners.
 
@@ -30,7 +30,7 @@ Single-user personal research tool. No UI, no server to manage. Runs on GitHub A
 
 ## Highlights
 
-- **Three-stage funnel** — ~5,200 stocks (NSE + BSE consolidated, a dual-listed company counted once; ~7,600 raw exchange rows) → ~1,900 (Stage 1 eligibility: ETFs, penny stocks, low delivery, circuits) → ~1,600 (Stage 2 quality ≥ 15/35) → **100 candidates** (Stage 3 priority ranker + overrides + cap diversification). Typical counts from the run logs of 28-Aug to 22-Oct-2026 (22-Oct: 5,270 → 1,838 → 1,522 → 100). BSE-only stocks currently drop at Stage 1 — see Known limitations.
+- **Three-stage funnel** — ~5,200 stocks (NSE + BSE consolidated, a dual-listed company counted once; ~7,600 raw exchange rows) → ~1,900 (Stage 1 eligibility: ETFs, penny stocks, low delivery, circuits) → ~1,600 (Stage 2 quality ≥ 15/35) → **300 candidates** (100 until v17.26.2; Stage 3 priority ranker + overrides + cap diversification). Typical counts from the run logs of 28-Aug to 22-Oct-2026 (22-Oct: 5,270 → 1,838 → 1,522 → 100). BSE-only stocks currently drop at Stage 1 — see Known limitations.
 - **7 Fair-Value models** per stock — DCF, Graham, PE, PB, EV/EBITDA, DDM, PEG — weighted into a Composite Fair Value with a Margin-of-Safety gate and sector-alias normalisation.
 - **Composite score /100** from five sub-scores (fundamental 35 · technical 30 · early-entry 15 · sentiment 10 · safety 10), cap-adjusted verdicts, confidence dots (●●● / ●●○ / ●○○), and a distinct **OVERVALUED** verdict.
 - **Market-regime gate** — Gold picks are suppressed only when the Nifty is **more than 2% below** its 20-day SMA (a tolerance band, so early-recovery days are not mistaken for downtrends).
@@ -64,7 +64,7 @@ Sharemarket_Analyser_tool/
 ├── fetch_nse_now.bat             One-click manual trigger for the above (the only way it runs; no schedule)
 ├── reset_performance_tracking.py Guarded one-shot wipe of outcome-tracking tables (manual dispatch only;
 │                                 for a rule change bump GOLD_RULE_VERSION instead)
-├── test_v13_v14_consolidated.py  Regression suite (140 guards) — `python test_v13_v14_consolidated.py`
+├── test_v13_v14_consolidated.py  Regression suite (141 guards) — `python test_v13_v14_consolidated.py`
 ├── requirements.txt
 ├── .env                          (local only — never committed)
 │
@@ -268,17 +268,17 @@ Section 3J/K    Bulk deals + SAST insider trades (downloaded to DB)
 Section 1.2–1.4 Gap detection → DB sync (+ dual-listed allowlist recorder) → gap-fill
 Section 1.5     Technicals refreshed with today's prices
                 (~6,200 symbols that traded in the past 7 days)
-Section 0       Three-stage funnel   ~5,200 → ~1,900 → ~1,600 → 100
-                + open positions outside the top 100 (held monitoring)
+Section 0       Three-stage funnel   ~5,200 → ~1,900 → ~1,600 → 300
+                + open positions not among them (held monitoring)
 Section 3       Per-stock overlays — valuation, forensics, capital allocation,
                 ownership trends, growth quality, anti-trigger guard, rotation
-Section 4B      NSE fundamentals + shareholding refresh (top 100)
+Section 4B      NSE fundamentals + shareholding refresh (selected stocks)
 Section 5       DB enrichment — technicals, fundamentals, weekly momentum
 Section 5A.3b   NSE snapshot fallback — pledge for blanks, promoter % from the filing (≤ 14d old)
 Section 5A.4    Ownership changes — promoter (NSE filings), FII, pledge direction
 Section 5A.5    Forensics re-run — Altman Z, Beneish M, earnings quality
-Section 5A.6    News & catalyst extraction (LLM) — before scoring
 Section 5B      Fair-value engine — 7 models + composite FV + MoS
+Section 5A.6    News & catalyst extraction (LLM) — before scoring; first 100 stocks + those that can still become Gold
 Section 6       Scoring — sub-scores → composite → verdict → storm/spike →
                 horizon → regime-aware SL + Target → risk-parity size
 Section 9/10    Held-monitor rows set aside · ETF-leak prune
@@ -366,7 +366,7 @@ Verdicts are cap-aware; thresholds live in `analysis/scoring_engine.py`.
 
 ## Excel output — 9 sheets
 
-1. **📊 Full Dashboard** — up to 100 stocks × 128 columns (fewer when ETF/fund leakers are pruned). Row 2 states the header colour legend and the NSE snapshot's fetch time and age. AI analyst notes are not on this sheet — they appear on the Gold sheet and, for open positions, in the Performance sheet's AI Card column. News columns include Key Catalyst, News Sentiment, Primary Risk, *Insider (news)*, *Bulk Deal* and *Reg Flag*. Red headers mark the few columns that genuinely have no free source.
+1. **📊 Full Dashboard** — up to 300 stocks × 128 columns (v17.27; 100 before) (fewer when ETF/fund leakers are pruned). Row 2 states the header colour legend and the NSE snapshot's fetch time and age. AI analyst notes are not on this sheet — they appear on the Gold sheet and, for open positions, in the Performance sheet's AI Card column. News columns include Key Catalyst, News Sentiment, Primary Risk, *Insider (news)*, *Bulk Deal* and *Reg Flag*. Red headers mark the few columns that genuinely have no free source.
 2. **⭐ Gold – Early Movers** — the 15-condition filter; row 2 shows the criteria and, on bearish days, the suppression notice. One line below the picks names the stocks left out only because of the DEEP VALUE label (v17.24) or the 40 % limit (v17.25). Below it, the **Bearish-Regime Standouts** watchlist (or a greyed *Recent Resilience* strip on bullish days).
 3. **📊 Trade Summary** — Entry range / Stop Loss / Target / R:R / horizon / risk level for Gold picks (one value per header since v17.21).
 4. **🔔 Alert Log** — today's score vs the previous trading date's (also on a second run the same day, v17.21) with an action label; CONSIDER ENTRY is given only to stocks on the Gold sheet of the same day (v17.26.1) (`SCORE DEGRADED` fires only on a genuine ≥ 3-point drop; weak-but-stable names show `LOW SCORE`).
@@ -406,7 +406,7 @@ Since v17.26 the figures of each stock are checked against each other every day;
 | Trade Summary R:R colours | The bands (green ≥ 3, amber ≥ 2) predate the v17.8 single target, whose R:R is ~1.3–1.8 by construction | Every pick currently shows red; re-banding is an open decision |
 | Earnings-week SL widening | No free, reliable earnings-date source for Indian stocks | Built in, never fires |
 | NSE fetch returning 0 pledge rows | NSE sometimes answers the pledge call with nothing while shareholding works — so far on both Sunday runs (27-Sep, 11-Oct-2026), never on a weekday | Since v17.20.1 the fetcher keeps the previous snapshot when it is still usable and exits 3; that file still expires 14 days after its own fetch. Run `fetch_nse_now.bat` on a weekday |
-| BSE delivery and BSE SME files | Both downloads fail on every run in the logs checked (trading days 28-Aug, 16-Sep, 24-Sep and 22-Oct-2026): `BSE-Deliv ⚠️` and `BSE SME download failed: File is not a zip file` | Dual-listed stocks use NSE delivery %. BSE-only stocks get delivery 0 and are dropped at Stage 1 (delivery < 40 %), so in practice the top 100 comes from NSE-listed stocks. Open item — the fix (treat missing delivery as unknown, or another BSE delivery source) changes Stage 1, so it waits for the logic review |
+| BSE delivery and BSE SME files | Both downloads fail on every run in the logs checked (trading days 28-Aug, 16-Sep, 24-Sep and 22-Oct-2026): `BSE-Deliv ⚠️` and `BSE SME download failed: File is not a zip file` | Dual-listed stocks use NSE delivery %. BSE-only stocks get delivery 0 and are dropped at Stage 1 (delivery < 40 %), so in practice the list comes from NSE-listed stocks. Open item — the fix (treat missing delivery as unknown, or another BSE delivery source) changes Stage 1, so it waits for the logic review |
 | Scheduled-run timing | GitHub queues scheduled workflows | Delivery time varies |
 
 ---
@@ -417,6 +417,7 @@ Most recent first. Earlier entries are preserved as written at the time.
 
 | Version | Key change |
 |---|---|
+| **v17.27** | **300 stocks a day, the same Gold conditions.** Only 8 of 20 past reports had a stock that met them, and softer conditions gave more stocks but worse results, so more stocks are analysed instead. The 100 stocks of the old list come first and are unchanged; news is read for them and, of the others, only for those that can still become a Gold pick. |
 | **v17.26.2** | **One trading day, one rating.** Yahoo's P/E, P/B, P/S and yields use the price of the moment they are fetched; they are now put at the close of the trading day, as the rest of the report. Before, a run at 09:02 rated PLAZACABLE BUY and one at 10:38 WATCHLIST, for the same day. The market regime, which switches Gold picks on or off, also uses the Nifty's close of that day now, not its live price. Also corrected: the P/B of a newly listed company was left out wrongly (from v17.26.1), and the streak in Bearish-Regime Standouts counted runs instead of days. Weights and conditions unchanged. |
 | **v17.26.1** | **Not known is not zero; a book value in today's shares.** After a split or bonus Yahoo's P/B can count the old shares for months (JSWDULUX: a margin of safety of +33 % where about −21 % is right); it is now corrected from the company's totals, or left out. RSI, ADX and the like of a stock with too few trading days show "—" and are neutral in the score instead of 0. The Alert Log says CONSIDER ENTRY only for the day's Gold picks. Weights and conditions unchanged. |
 | **v17.26** | **Correct figures, and a report that says what it knows.** An audit of 22 past dashboards found wrong units (D/E about 100 times too high for 88 stocks, small ROE values ×100), an old quarter under the heading "latest", a distress score built on one quarter's sales and applied to banks, and a fair-value range that was always ± 15 %. All corrected, and a daily self-check now leaves out figures that contradict each other. New: the 🔍 Rating Check sheet with the results of all earlier ratings, a follow-up of yesterday's BUY stocks, the reason for an empty Gold sheet, and a "not investment advice" notice everywhere. A test on past prices, with its rules fixed beforehand, removed Storm Score ≥ 5 from the Gold conditions (now 15); weights are unchanged. |
